@@ -27,7 +27,15 @@ fn calibration_view(
   } else {
     ""
   }
-  @html.main_(class="calibration", [
+  let exit = fullscreen(false, emit)
+  let keys = @html.Attrs::build().on_keydown(event => {
+    if event.key() == "Escape" && !event.is_composing() && !event.repeat() {
+      exit
+    } else {
+      @cmd.none
+    }
+  })
+  @html.main_(class="calibration", attrs=keys, [
     @html.canvas(
       id="surface",
       attrs=@html.Attrs::build().aria_hidden("true"),
@@ -35,7 +43,7 @@ fn calibration_view(
     ),
     @html.header([
       @html.strong("GaborSight Lab"),
-      @html.button(id="exit", on_click=fullscreen(false, emit), "退出全屏"),
+      @html.button(id="exit", on_click=exit, "退出全屏"),
     ]),
     @html.div(class="workspace", [
       @html.div(class="stage", [

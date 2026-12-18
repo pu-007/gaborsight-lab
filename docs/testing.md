@@ -2,7 +2,15 @@
 
 [文档目录](README.md) · [运行环境](../README.md) · [自动化脚本](../tests/preview.py)
 
-在仓库根运行 `moon build`、`moon test --deny-warn`、`python tests/preview.py`。如使用本机 Chromium，最后一步可运行 `CHROMIUM_PATH=$(command -v chromium) python tests/preview.py`。Playwright 读取本地 `index.html`，无需启动 Web 服务。`_build/visual` 写入按视口标记的 JSON 和 PNG。CI 将其作为 `preview-<SHA>` 附件保留 14 天。检查前确认本次命令成功并核对本次产物，不采用历史截图。
+在仓库根运行 `moon build`、`moon test --deny-warn`、`python tests/preview.py`。Playwright 读取本地 `index.html`，无需启动 Web 服务。`_build/visual` 写入按视口标记的 JSON 和 PNG。CI 将其作为 `preview-<SHA>` 附件保留 14 天。检查前确认本次命令成功并核对本次产物，不采用历史截图。
+
+本地仅在 WSL 内使用 Linux Playwright Chromium，CI 同样使用 Linux。两个测试入口共用[无头启动器](../tests/browser.py)，显式 `headless=True`，每种视口新建并关闭独立的临时上下文。启动前只从测试进程移除显示、会话和调试变量。不连接 WSLg、Windows 浏览器或用户会话，不使用 Xvfb 或有界面回退。默认使用 Playwright 安装的 Chromium，另可用以下命令指定 Linux ELF 二进制并验证无显示运行。
+
+```sh
+env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
+  -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS -u MIR_SOCKET -u PWDEBUG \
+  CHROMIUM_PATH=/usr/sbin/chromium python tests/preview.py
+```
 
 | 操作顺序 | 时段一 / 二的图标数量 | 看图时检查 |
 |---|---|---|
@@ -24,12 +32,12 @@
 | `wide` | 模拟 1920×1080，DPR 2 | 3840×2160 缓冲，确认后显示 856 缓冲像素 |
 | `laptop` | 模拟 1440×900，DPR 1.25 | 1800×1125 缓冲，确认后显示 535 缓冲像素 |
 | `narrow` | 模拟 360×820，DPR 1 | 注入 API 缺失和拒绝，恢复原生接口后重试，检查单栏和焦点 |
-| `desktop` | 有界面桌面，不指定视口 | 另跑 `python tests/calibration.py --desktop`，用 CDP 将测试浏览器窗口置于全屏，再由页面按钮请求 Fullscreen API，核对屏幕、窗口与视口 |
+| `desktop` | 模拟 2560×1440，DPR 1 | 2560×1440 缓冲，确认后显示 428 缓冲像素 |
 
-两个宽屏场景均用 Enter 请求浏览器全屏，向右 28 次，Tab 到视距，先输入非法值再填合成值 500 mm。检查对齐区中心偏差不超过 0.5 CSS 像素，目视核查轮廓、焦点框、错误和确认提示。用临时空白 iframe 转移真实 DOM 焦点再返回。确认后通过 CDP 分别改变 DPR、视口及可见屏幕宽度，另直接改变缓冲宽度并置零。全屏下 Chromium 可能忽略页面缩放指令，也可能拒绝调整原生窗口大小，因此脚本核对每次模拟的实际读数。测试通过 `document.exitFullscreen()` 和键盘操作退出按钮两条路径离开，重新进入时必须清除视距和确认，预览保留侧翼选择。
+三个宽屏场景均用 Enter 请求浏览器全屏，向右 28 次，Tab 到视距，先输入非法值再填合成值 500 mm。检查对齐区中心偏差不超过 0.5 CSS 像素，目视核查轮廓、焦点框、错误和确认提示。用临时空白 iframe 转移 DOM 焦点再返回。确认后通过 CDP 分别改变 DPR、视口及可见屏幕宽度，另直接改变缓冲宽度并置零。全屏下 Chromium 可能忽略页面缩放指令，也可能拒绝调整窗口大小，因此脚本核对每次模拟的实际读数。测试通过 `document.exitFullscreen()`、Esc 和键盘操作退出按钮三条路径离开，重新进入时必须清除视距和确认，预览保留侧翼选择。
 
 初版在 1920×1080、DPR 2 下，填写 `500` 并点击确认中心 (1536, 712.71)，面板随结果出现上移 44.86 CSS 像素。再次点击原坐标会误触「重新校准」，输入丢失。修复后面板固定预留三行反馈。回归脚本取一次确认中心坐标，首次确认后仍点原坐标，核对按钮位置、视距及确认状态。对照 `before-click`、`after-click` 和 JSON 的 `click`。窄屏另用 End 滚到底部查看 `scrolled`，再用 Shift+Tab 逐项返回退出按钮。
 
-本地 Chromium 159.0.8154.58、Playwright 1.66.0 的 `desktop` 运行在 2560×1440 远程桌面，DPR 1。无头场景也实际调用 Fullscreen API。API 成功本身不能证明窗口铺满物理屏幕。未验证实体换屏、操作系统切换窗口、浏览器菜单缩放、实际卡片与视距、光度和时序。
+本地 WSL2、Chromium 159.0.8154.58、Playwright 1.66.0 中，发送 Escape 后无头浏览器默认仍处于全屏。页面收到 Esc 时主动请求退出，浏览器自行退出也会触发状态清除。宽屏、DPR、Fullscreen API 成功、焦点与按键仅反映受控的无头浏览器。未验证真实设备全屏、实体换屏、系统切换窗口、浏览器菜单缩放或原生 Esc 行为、实际卡片与视距、光度和时序。
 
 后续真实呈现需要基于测试种子捕获指定帧，对照原始缓冲和位置，不在正式计时路径中截图。另测存储失败和导出。审查者应写出观察位置、预期与实际差异，不能查看图片时标记未验证。

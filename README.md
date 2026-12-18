@@ -24,7 +24,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。HTML 直接加载默认 debug 构建产物，仅供本地开发。不要将仓库根目录作为线上静态目录。
 
-浏览器回归可在 Python 虚拟环境运行 `python -m pip install playwright==1.66.0`、`python -m playwright install chromium`、`python tests/preview.py`。已有 Chromium 可用 `CHROMIUM_PATH` 指定浏览器可执行文件。测试直接打开构建后的页面，覆盖时段交换、全屏校准与失效恢复。另见[有界面桌面检查](docs/testing.md)。
+浏览器回归在 WSL 内的 Linux 或 Linux CI 中进行。在 Python 虚拟环境运行 `python -m pip install playwright==1.66.0`、`python -m playwright install chromium`、`python tests/preview.py`。可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试只用无头浏览器和隔离的临时上下文，覆盖时段交换、全屏校准与失效恢复。另见[宽屏模拟和验证边界](docs/testing.md)。
 
 [实现边界](docs/application.md) · [MIT](LICENSE)。本项目供研究、教学和训练辅助，不是医疗器械，不提供诊断或疗效保证。灵感来自同一作者的 [Vue 旧作](https://github.com/pu-007/gaborsight-archive)（原创代码 MIT）。未复用旧应用的第三方素材。Rabbita 采用 Apache-2.0，分发构建包时应随附相应许可与适用的版权声明。
 
