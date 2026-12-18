@@ -1,6 +1,8 @@
 # GaborSight Lab
 
-GaborSight Lab 是用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发的视觉实验 Web 应用。它将用 [GaborSight Science](https://github.com/pu-007/gaborsight-science) 搭建一次从显示校准、刺激呈现到逐试次导出的实验。
+GaborSight Lab 是面向成人弱视视觉感知训练的实验性 Web 应用，使用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发。长期目标是让用户从第一次校准开始，在多次训练中使用五种模式，中断后接着上次的进度练习，并能查清每一条记录对应的刺激与作答。它也承担 [GaborSight Science](https://github.com/pu-007/gaborsight-science) 的实际接入验证。
+
+[文档目录](docs/README.md) · [五种模式与训练数据](docs/training.md) · [应用状态](docs/application.md) · [复现视觉检查](docs/testing.md)
 
 **当前能体验的是协议预览。** 选择单目标检测或侧向掩蔽，再交换两个时段。掩蔽条件下两边都有侧翼，只有一个时段含中心目标。页面同时展示两张示意图，条纹圆点只是位置标记。尚未接入 Science、校准或计时，没有可用于研究的测量结果。
 
@@ -23,3 +25,13 @@ python3 -m http.server 4178 --bind 127.0.0.1
 浏览器回归可在 Python 虚拟环境运行 `python -m pip install playwright==1.66.0`、`python -m playwright install chromium`、`python tests/preview.py`。已有 Chromium 可用 `CHROMIUM_PATH` 指定浏览器可执行文件。测试直接打开构建后的页面，覆盖两种屏幕宽度和时段交换。
 
 [实现边界](docs/application.md) · [MIT](LICENSE)。本项目供研究、教学和训练辅助，不是医疗器械，不提供诊断或疗效保证。灵感来自同一作者的 [Vue 旧作](https://github.com/pu-007/gaborsight-archive)（原创代码 MIT）。未复用旧应用的第三方素材。Rabbita 采用 Apache-2.0，分发构建包时应随附相应许可与适用的版权声明。
+
+## 从预览到长期训练
+
+| 阶段 | 用户能做什么 | 范围 |
+|---|---|---|
+| 当前 | 切换刺激位置示意图、交换两个时段 | 仅预览，不写训练记录 |
+| 首个可用版本 | 校准后进行单图和侧翼检测，保存、恢复和导出实际作答 | 计划中，先验证从开始到下一次回来能否接上 |
+| 完整应用 | 单图、三图、清晰图像、移图、拥挤五种模式，适应与正式训练、单模式练习、个人历史和成长报告 | 长期目标，以旧版功能范围为参照，独立核对科学方法 |
+
+使用者应能从一次结果回查输入条件和无效原因，跨次比较时识别设备、协议和版本的变化。训练编排、休息提示、冷却和反馈属于应用策略。刺激、计量和试次状态将通过正式发布的科学库接入。产品用于训练辅助和研究，未经临床有效性验证。
