@@ -24,3 +24,11 @@ moon info
 - `moon ide hover --loc 文件:行:列` 和 `moon ide peek-def` 核对回调签名及目标限制。`moon ide rename` 先看预览再应用。错误优先用 `moon explain --diagnostic 编号` 查明，避免忽略警告。模块依赖写 `moon.mod`，包导入写 `moon.pkg`，启动包使用 `pkgtype(kind: "executable")`。
 - 私有状态转移放在 `*_wbtest.mbt`，跨包契约在 `*_test.mbt` 从调用方验证。文档中的可执行示例用 `mbt check`。禁止手改 `.mbti`、`.mooncakes/`、`_build/`。新增自动化优先 `moonx` 运行 `.mbtx`，浏览器行为继续用 Playwright 独立验证。
 - 跑过 MoonBit 单测仍要实际打开页面。输出报告区分状态测试、浏览器自动化和物理测量。参考 [Rabbita 源码](https://github.com/moonbit-community/rabbita) 和 [MoonBit 官方技能](https://github.com/moonbitlang/skills)。
+
+## 长期训练与证据
+
+[文档导航](docs/README.md) → [五模式和数据要求](docs/training.md) → [应用状态](docs/application.md) → [视觉回归](docs/testing.md)。Lab 是跨会话的实验性弱视训练应用。预览只是早期入口。每次设计检验对历史数据和恢复的影响。优先实现 E 视标的拥挤任务。不同协议的阈值和训练评分分开存储。
+
+- 按[官方技能](https://github.com/moonbitlang/skills/tree/964304f806ba0892f2df26bfa41259e1e8116ce4/skills)选择 `moonbit-orientation`、`moonbit-agent-guide` 和 `moonbit-refactoring`，状态契约用 `moonbit-spec-test-development`，从历史测试还原行为用 `moonbit-extract-spec-test`。遇到可证明的数据不变量参考 `moonbit-proof`，纯浏览器事件仍需运行验证。`moonbit-c-binding` 仅适用于 C 绑定，不用于 DOM。
+- 页面变更须打开真实截图。查看两种宽度、切换前后、焦点与控制台。以该提交的 CI 附件或本地运行目录为据，标注软件版本和未验证项。禁止用 DOM 断言代替目视结论，禁止提交真实用户截图。
+- 修改存储前先记录旧格式、迁移和恢复方案。验证失败保留可复现的合成输入。跨仓问题给出库版本、最小调用和实际结果。清理旧数据、基线或分支须由维护者确认。

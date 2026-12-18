@@ -10,7 +10,7 @@ license = "MIT"
 
 preferred_target = "js"
 
-description = "A Rabbita web application for visual psychophysics experiments with GaborSight Science."
+description = "An experimental five-mode amblyopia training application built with MoonBit and Rabbita, currently at protocol preview."
 
 import {
   "moonbit-community/rabbita@0.18.0",
