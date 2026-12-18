@@ -1,14 +1,23 @@
 ///|
-/// Called only from the button command. Never substitute a CSS fullscreen mode.
+/// A native change can precede delivery of the promise. Both callbacks carry
+/// the same request number into the model. The active watcher observes exits.
 extern "js" fn set_fullscreen(enter : Bool, done : (Bool, Bool) -> Unit) =
   #| (enter, done) => {
   #|   const root = document.documentElement
   #|   if (!root.requestFullscreen || !document.exitFullscreen) return done(false, false)
+  #|   const entered = () => {
+  #|     if (document.fullscreenElement === root) finish(true)
+  #|   }
+  #|   const finish = ok => {
+  #|     document.removeEventListener('fullscreenchange', entered)
+  #|     done(true, ok)
+  #|   }
+  #|   if (enter) document.addEventListener('fullscreenchange', entered)
   #|   try {
   #|     const request = enter ? root.requestFullscreen() : document.exitFullscreen()
-  #|     request.then(() => done(true, (document.fullscreenElement === root) === enter),
-  #|                  () => done(true, false))
-  #|   } catch { done(true, false) }
+  #|     request.then(() => finish((document.fullscreenElement === root) === enter),
+  #|                  () => finish(false))
+  #|   } catch { finish(false) }
   #| }
 
 ///|
@@ -50,9 +59,10 @@ extern "js" fn read_surface(
 ///|
 /// Watch only during this fullscreen session. Browsers need not fire resize
 /// on a move between monitors. Resample on focus and before confirmation too.
-extern "js" fn watch_display(sample : (Bool) -> Unit) =
-  #| sample => {
+extern "js" fn watch_display(sample : (Bool, Bool) -> Unit, exit : () -> Unit) =
+  #| (sample, exit) => {
   #|   const canvas = document.getElementById('surface')
+  #|   if (!canvas) return
   #|   const controller = new AbortController()
   #|   const options = {signal: controller.signal}
   #|   const refresh = () => {
@@ -62,14 +72,18 @@ extern "js" fn watch_display(sample : (Bool) -> Unit) =
   #|       observer?.disconnect()
   #|       mutations.disconnect()
   #|     }
-  #|     if (canvas.isConnected) sample(false)
+  #|     if (canvas.isConnected) sample(false, false)
   #|   }
   #|   const timer = setInterval(refresh, 500)
   #|   const observer = window.ResizeObserver && new ResizeObserver(refresh)
   #|   observer?.observe(canvas)
   #|   observer?.observe(document.getElementById('ruler'))
-  #|   const mutations = new MutationObserver(refresh)
-  #|   mutations.observe(canvas, {attributeFilter: ['width', 'height']})
+  #|   const mutations = new MutationObserver(records => {
+  #|     // A batch can contain width -> 0 -> width before the next sample.
+  #|     if (canvas.isConnected && records.some(r => r.oldValue !== canvas.getAttribute(r.attributeName))) {
+  #|       sample(false, true)
+  #|     }
+  #|   })
   #|   const watchDpr = () => {
   #|     window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener?.('change', () => {
   #|       refresh()
@@ -77,8 +91,13 @@ extern "js" fn watch_display(sample : (Bool) -> Unit) =
   #|     }, {...options, once: true})
   #|   }
   #|   watchDpr()
-  #|   window.addEventListener('blur', () => sample(true), options)
-  #|   window.addEventListener('pagehide', () => sample(true), options)
+  #|   document.addEventListener('keydown', event => {
+  #|     if (event.key === 'Escape' && !event.isComposing && !event.repeat &&
+  #|         canvas.isConnected && document.fullscreenElement === document.documentElement) exit()
+  #|   }, options)
+  #|   const blur = () => { if (canvas.isConnected) sample(true, false) }
+  #|   window.addEventListener('blur', blur, options)
+  #|   window.addEventListener('pagehide', blur, options)
   #|   for (const event of ['focus', 'resize', 'pageshow']) window.addEventListener(event, refresh, options)
   #|   for (const event of ['visibilitychange', 'fullscreenchange']) document.addEventListener(event, refresh, options)
   #|   window.visualViewport?.addEventListener('resize', refresh, options)
@@ -86,28 +105,33 @@ extern "js" fn watch_display(sample : (Bool) -> Unit) =
   #|   canvas.addEventListener('contextlost', refresh, options)
   #|   canvas.addEventListener('contextrestored', refresh, options)
   #|   refresh()
+  #|   if (!controller.signal.aborted) mutations.observe(canvas, {
+  #|     attributeFilter: ['width', 'height'], attributeOldValue: true
+  #|   })
   #| }
 
 ///|
-fn fullscreen(enter : Bool, emit : @cmd.Emit[CalibrationMsg]) -> @cmd.Cmd {
+fn fullscreen(
+  enter : Bool,
+  request : Int32,
+  emit : @cmd.Emit[CalibrationMsg],
+) -> @cmd.Cmd {
   @cmd.custom_cmd(scheduler => {
     set_fullscreen(enter, (supported, ok) => {
-      let event : CalibrationMsg = if !supported {
-        Failed(
+      let failure = if !supported {
+        Some(
           "浏览器不支持全屏。请用支持全屏的桌面浏览器打开此页后重试。",
         )
       } else if !ok && enter {
-        Failed(
+        Some(
           "无法进入全屏。请允许此页使用全屏，或在独立窗口打开后重试。",
         )
       } else if !ok {
-        Failed("退出失败，请按 Esc 离开全屏。")
-      } else if enter {
-        Entered
+        Some("退出失败，请按 Esc 离开全屏。")
       } else {
-        Left
+        None
       }
-      scheduler.add(emit(event))
+      scheduler.add(emit(Finished(request, failure)))
     })
   })
 }
@@ -117,6 +141,7 @@ fn sample_display(
   scheduler : &@cmd.Scheduler,
   emit : @cmd.Emit[CalibrationMsg],
   blurred~ : Bool = false,
+  changed~ : Bool = false,
   confirm~ : Bool = false,
 ) -> Unit {
   read_surface(blurred, () => scheduler.add(emit(Left)), (
@@ -139,7 +164,15 @@ fn sample_display(
       conditions,
     }
     scheduler.add(
-      emit(if confirm { Confirm(d, measured) } else { Observed(d) }),
+      emit(
+        if confirm {
+          Confirm(d, measured)
+        } else if changed {
+          BufferChanged(d)
+        } else {
+          Observed(d)
+        },
+      ),
     )
   })
 }
@@ -152,17 +185,25 @@ fn calibration_update(
 ) -> (Calibration, @cmd.Cmd) {
   let next = transition(state, event)
   let effect = match event {
-    Entered =>
+    Request(enter) if next.request != state.request =>
+      fullscreen(enter, next.request, emit)
+    _ if !state.active && next.active =>
       @cmd.custom_cmd(kind=AfterRender, scheduler => {
-        watch_display(blurred => sample_display(scheduler, emit, blurred~))
+        watch_display(
+          (blurred, changed) => {
+            sample_display(scheduler, emit, blurred~, changed~)
+          },
+          () => scheduler.add(emit(Request(false))),
+        )
         focus_control("card-width")
       })
-    Left => @cmd.custom_cmd(kind=AfterRender, _ => focus_control("enter"))
-    Observed(d) | Confirm(d, _) if d.focused &&
+    _ if state.active && !next.active =>
+      @cmd.custom_cmd(kind=AfterRender, _ => focus_control("enter"))
+    Observed(d) | BufferChanged(d) | Confirm(d, _) if d.focused &&
       state.confirmed is Some(_) &&
       next.confirmed is None =>
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("card-width"))
-    Restart =>
+    Restart if next.active =>
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("card-width"))
     _ => @cmd.none
   }

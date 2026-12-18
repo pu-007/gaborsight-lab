@@ -4,15 +4,11 @@ fn calibration_view(
   emit : @cmd.Emit[CalibrationMsg],
 ) -> @rabbita.Html {
   let limit = if c.display is Some(d) { d.available.max(1) } else { c.width }
-  let valid = distance_mm(c.distance) is Some(_)
-  let invalid = !valid && c.distance != ""
-  let usable = c.display is Some(d) &&
-    d.width > 0 &&
-    d.height > 0 &&
-    d.available > 0 &&
-    d.pixels_x > 0 &&
-    d.pixels_y > 0
-  let status = if !usable {
+  let invalid = c.distance != "" && distance_mm(c.distance) is None
+  let usable = c.display is Some(d) && d.usable()
+  let status = if c.display is None {
+    "正在检查绘图区域。"
+  } else if !usable {
     "绘图区域不可用，请调整窗口大小或退出后重试。"
   } else if c.confirmed is Some(inputs) {
     let pixels = @double.round(inputs.card_pixels * 1000) / 1000
@@ -27,15 +23,7 @@ fn calibration_view(
   } else {
     ""
   }
-  let exit = fullscreen(false, emit)
-  let keys = @html.Attrs::build().on_keydown(event => {
-    if event.key() == "Escape" && !event.is_composing() && !event.repeat() {
-      exit
-    } else {
-      @cmd.none
-    }
-  })
-  @html.main_(class="calibration", attrs=keys, [
+  @html.main_(class="calibration", [
     @html.canvas(
       id="surface",
       attrs=@html.Attrs::build().aria_hidden("true"),
@@ -43,7 +31,7 @@ fn calibration_view(
     ),
     @html.header([
       @html.strong("GaborSight Lab"),
-      @html.button(id="exit", on_click=exit, "退出全屏"),
+      @html.button(id="exit", on_click=emit(Request(false)), "退出全屏"),
     ]),
     @html.div(class="workspace", [
       @html.div(class="stage", [
@@ -108,9 +96,11 @@ fn calibration_view(
         @html.button(
           id="confirm",
           class="primary",
-          disabled=!valid ||
-            !usable ||
-            !(c.display is Some({ focused: true, .. })),
+          // Keep a stable Tab stop while the latest input awaits DOM patching.
+          // Confirm validates the current model again, including keyboard clicks.
+          attrs=@html.Attrs::build().aria_disabled(
+            (!c.can_confirm()).to_string(),
+          ),
           on_click=@cmd.custom_cmd(scheduler => {
             sample_display(scheduler, emit, confirm=true)
           }),

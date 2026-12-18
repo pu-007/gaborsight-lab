@@ -12,12 +12,7 @@ fn distance_mm(text : String) -> Double? {
 ///|
 fn prepare(display : Display, card_css : Double, distance : String) -> Inputs? {
   guard display.focused &&
-    display.width.is_finite() &&
-    display.height.is_finite() &&
-    display.width > 0 &&
-    display.height > 0 &&
-    display.pixels_x > 0 &&
-    display.pixels_y > 0 &&
+    display.usable() &&
     card_css > 0 &&
     card_css <= display.width &&
     card_css <= display.available.to_double() else {
@@ -33,6 +28,8 @@ fn prepare(display : Display, card_css : Double, distance : String) -> Inputs? {
 fn calibration() -> Calibration {
   {
     active: false,
+    request: 0,
+    pending: false,
     display: None,
     width: 400,
     distance: "",
@@ -42,18 +39,50 @@ fn calibration() -> Calibration {
 }
 
 ///|
+fn Display::usable(self : Display) -> Bool {
+  self.width.is_finite() &&
+  self.height.is_finite() &&
+  self.width > 0 &&
+  self.height > 0 &&
+  self.available > 0 &&
+  self.pixels_x > 0 &&
+  self.pixels_y > 0
+}
+
+///|
+fn Calibration::can_confirm(self : Calibration) -> Bool {
+  self.display is Some(d) &&
+  d.usable() &&
+  d.focused &&
+  distance_mm(self.distance) is Some(_)
+}
+
+///|
 fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
   match event {
-    Entered => { ..calibration(), active: true, }
+    Request(enter) => {
+      guard !state.pending && state.active != enter else { return state }
+      { ..state, request: state.request + 1, pending: true, }
+    }
+    Finished(request, failure) => {
+      guard state.pending && state.request == request else { return state }
+      if failure is Some(notice) {
+        { ..state, pending: false, confirmed: None, notice, }
+      } else if state.active {
+        transition(state, Left)
+      } else {
+        { ..calibration(), request, active: true, }
+      }
+    }
+    _ if !state.active => state
     Left =>
       {
         ..calibration(),
+        request: state.request,
         notice: "已退出全屏，校准输入已清除。可重新进入全屏校准。",
       }
-    Failed(notice) => { ..state, confirmed: None, notice, }
-    _ if !state.active => state
-    Observed(display) => {
-      if state.display == Some(display) {
+    Observed(display) | BufferChanged(display) => {
+      if event is Observed(_) && state.display == Some(display) {
         return state
       }
       let notice = if !display.focused {
@@ -106,6 +135,7 @@ fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
       guard state.display == Some(display) else {
         return transition(state, Observed(display))
       }
+      guard state.can_confirm() else { return state }
       guard measured == state.width.to_double() &&
         prepare(display, measured, state.distance) is Some(inputs) else {
         return {
@@ -117,7 +147,12 @@ fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
       { ..state, confirmed: Some(inputs), notice: "", }
     }
     Restart => {
-      let reset = { ..calibration(), active: true, }
+      let reset = {
+        ..calibration(),
+        active: true,
+        request: state.request,
+        pending: state.pending,
+      }
       if state.display is Some(d) {
         transition(reset, Observed(d))
       } else {

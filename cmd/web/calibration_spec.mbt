@@ -24,6 +24,9 @@ priv struct Inputs {
 #derive(Eq)
 priv struct Calibration {
   active : Bool
+  // Never recycle an outstanding request number on exit or restart.
+  request : Int32
+  pending : Bool
   display : Display?
   width : Int32
   distance : String
@@ -33,10 +36,13 @@ priv struct Calibration {
 
 ///|
 priv enum CalibrationMsg {
-  Entered
+  Request(Bool)
+  // None means the requested fullscreen state was observed in the browser.
+  Finished(Int32, String?)
   Left
-  Failed(String)
   Observed(Display)
+  // At least one dimension changed, even if the final sample looks identical.
+  BufferChanged(Display)
   Adjust(Int32)
   Distance(String)
   Confirm(Display, Double)

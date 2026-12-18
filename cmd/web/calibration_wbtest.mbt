@@ -49,9 +49,15 @@ test "reject invalid distances, clipped cards and empty surfaces" {
 }
 
 ///|
+fn entered(state : Calibration) -> Calibration {
+  let waiting = transition(state, Request(true))
+  transition(waiting, Finished(waiting.request, None))
+}
+
+///|
 test "a stale fullscreen measurement cannot be confirmed or restored" {
   let d = desktop()
-  let start = transition(transition(calibration(), Entered), Observed(d))
+  let start = transition(entered(calibration()), Observed(d))
   let ready = transition(transition(start, Adjust(428)), Distance("500"))
   let ok = transition(ready, Confirm(d, 428))
   assert_true(ok.confirmed is Some(_))
@@ -72,5 +78,37 @@ test "a stale fullscreen measurement cannot be confirmed or restored" {
   }
   let left = transition(ok, Left)
   assert_true(transition(left, Confirm(d, 428)).confirmed is None)
-  assert_eq(transition(left, Entered).distance, "")
+  assert_eq(entered(left).distance, "")
+  assert_true(transition(ok, Observed(d)) == ok)
+  let restored = transition(ok, BufferChanged(d))
+  assert_true(restored.confirmed is None)
+  assert_eq(restored.distance, "")
+  assert_true(transition(restored, Confirm(d, 428)).confirmed is None)
+}
+
+///|
+test "only one request can be pending and stale completions cannot change a later session" {
+  let first = transition(calibration(), Request(true))
+  assert_true(first.pending && !first.active)
+  assert_true(transition(first, Request(true)) == first)
+  let rejected = transition(first, Finished(first.request, Some("denied")))
+  assert_true(!rejected.pending && !rejected.active)
+  let retry = transition(rejected, Request(true))
+  assert_true(transition(retry, Finished(first.request, None)) == retry)
+  let active = transition(retry, Finished(retry.request, None))
+  let leaving = transition(active, Request(false))
+  assert_true(leaving.pending && leaving.active)
+  assert_true(transition(leaving, Request(false)) == leaving)
+  let failed = transition(leaving, Finished(leaving.request, Some("failed")))
+  assert_true(failed.active && !failed.pending)
+  let exit = transition(failed, Request(false))
+  let again = entered(transition(exit, Left))
+  let d = desktop()
+  let ready = transition(transition(again, Observed(d)), Distance("500"))
+  let ok = transition(ready, Confirm(d, 400))
+  assert_true(ok.confirmed is Some(_))
+  for id in [first.request, retry.request, exit.request] {
+    assert_true(transition(ok, Finished(id, Some("late"))) == ok)
+    assert_true(transition(ok, Finished(id, None)) == ok)
+  }
 }

@@ -36,7 +36,7 @@ fn preview() -> @rabbita.Val[@rabbita.Html] {
           @html.button(
             id="enter",
             class="primary",
-            on_click=fullscreen(true, adjust),
+            on_click=adjust(Request(true)),
             "全屏校准",
           ),
         ]),

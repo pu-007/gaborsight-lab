@@ -35,7 +35,9 @@ def metrics(page):
       return {
         screen: [screen.width, screen.height], viewport: [innerWidth, innerHeight],
         window: [outerWidth, outerHeight], fullscreen: document.fullscreenElement?.tagName || null,
-        dpr: devicePixelRatio, scale: visualViewport?.scale, focus: document.activeElement.id,
+        dpr: devicePixelRatio, scale: visualViewport?.scale,
+        focus: document.activeElement.id || document.activeElement.tagName,
+        distance: document.querySelector('#distance')?.value,
         font: getComputedStyle(document.body).fontFamily, scroll: scrollY,
         css: box && [box.width, box.height], buffer: canvas && [canvas.width, canvas.height],
         card: card?.width, centerError: card && (card.left+card.right-ruler.left-ruler.right)/2,
@@ -80,6 +82,7 @@ def enter(page):
     page.wait_for_function("document.fullscreenElement === document.documentElement && document.querySelector('#surface').dataset.size")
     expect(page.locator("#distance")).to_have_value("")
     expect(page.locator("#confirm")).to_be_disabled()
+    expect(page.locator("#result")).to_contain_text("仅本次全屏有效")
 
 
 def confirm(page, distance="500"):
@@ -107,6 +110,7 @@ def repeat_click(page, record):
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     capture(page, record, "after-click")
     expect(distance).to_have_value("500")
+    expect(button).to_be_focused()
     expect(page.locator("#result")).to_contain_text("输入已确认")
     assert button.bounding_box() == box
 
@@ -129,6 +133,11 @@ def exercise(page, record, expected):
         expect(distance).to_have_attribute("aria-invalid", "true")
     expect(page.locator("#hint")).to_contain_text("例如 500")
     capture(page, record, "invalid")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(page.locator("#confirm")).to_be_focused()
+    expect(distance).to_have_value("50 cm")
+    expect(result).to_contain_text("仅本次全屏有效")
     confirm(page)
     data = capture(page, record, "confirmed")
     assert data["fullscreen"] == "HTML" and data["css"] == data["viewport"]
@@ -259,7 +268,141 @@ def fallback(page, record):
     expect(entry).to_be_in_viewport(ratio=1)
 
 
-def run(browser, case, viewport, dpr=1, expected=None):
+def aligned(page):
+    enter(page)
+    for _ in range(28):
+        page.keyboard.press("ArrowRight")
+    expect(page.locator("#card-width")).to_have_value("428")
+    confirm(page)
+    assert metrics(page)["card"] == 428
+
+
+def escape(page, record, target, delay):
+    aligned(page)
+    page.evaluate("""() => document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') window.escapeKey = [e.isTrusted, e.target.id || e.target.tagName]
+    }, true)""")
+    if target == "card":
+        page.locator("#card").click(position={"x": 24, "y": 32})
+    elif target == "blank":
+        page.mouse.click(100, 250)
+    before = capture(page, record, "before")
+    assert before["distance"] == "500" and "输入已确认" in before["result"]
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(delay)
+    record["escapeKey"] = page.evaluate("window.escapeKey")
+    assert record["escapeKey"] == [True, "confirm" if target == "control" else "BODY"]
+    after = capture(page, record, "after")
+    assert not after["fullscreen"] and after["focus"] == "enter" and "已清除" in after["result"]
+    expect(page.locator("#distance")).to_have_count(0)
+    enter(page)
+    expect(page.locator("#card-width")).to_have_value("400")
+    capture(page, record, "reentry")
+
+
+def fast_keys(page, record):
+    # No assertion, delay or frame barrier between slider focus and activation.
+    page.evaluate("""() => document.addEventListener('click', e => {
+      window.lastClick = [e.isTrusted, e.target.id]
+    }, true)""")
+    page.locator("#enter").press("Enter")
+    page.wait_for_function("document.activeElement.id === 'card-width'")
+    page.keyboard.press("Tab")
+    page.keyboard.type("500")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    record["click"] = page.evaluate("window.lastClick")
+    expect(page.locator("#result")).to_contain_text("输入已确认")
+    data = capture(page, record, "after")
+    assert record["click"] == [True, "confirm"] and data["focus"] == "confirm"
+    assert data["distance"] == "500" and data["card"] == 400 and "400 缓冲像素" in data["result"]
+
+
+def transient_buffer(page, record, axis):
+    aligned(page)
+    before = capture(page, record, "before")
+    # An injected same-value write and a full polling interval are stable controls.
+    page.evaluate("axis => { const c = document.querySelector('#surface'); c[axis] = c[axis] }", axis)
+    page.wait_for_timeout(650)
+    assert capture(page, record, "stable") == before
+    record["injected"] = page.evaluate("""axis => {
+      const c = document.querySelector('#surface'), n = c[axis], values = [n]
+      c[axis] = 0
+      values.push(c[axis])
+      c[axis] = n
+      values.push(c[axis])
+      return values
+    }""", axis)
+    n = record["viewport"][axis]
+    assert record["injected"] == [n, 0, n]
+    page.wait_for_timeout(650)
+    after = capture(page, record, "restored")
+    assert after["buffer"] == before["buffer"] and "校准已失效" in after["result"]
+    assert after["distance"] == "" and after["focus"] == "card-width"
+    expect(page.locator("#confirm")).to_be_disabled()
+    confirm(page)
+
+
+def late_promise(page, record, entering):
+    # Allow the native change event, delay only the first promise notification.
+    page.evaluate("""entering => {
+      const obj = entering ? document.documentElement : document
+      const key = entering ? 'requestFullscreen' : 'exitFullscreen'
+      const native = obj[key].bind(obj)
+      obj[key] = () => {
+        delete obj[key]
+        return native().then(() => new Promise((resolve, reject) => {
+          window.release = () => entering ? reject(new TypeError()) : resolve()
+        }))
+      }
+    }""", entering)
+    enter(page)
+    page.locator("#exit").click()
+    expect(page.locator("#enter")).to_be_focused()
+    aligned(page)
+    before = capture(page, record, "before")
+    page.evaluate("window.release()")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    assert capture(page, record, "released") == before
+
+
+def pending(page, record):
+    for control, text in [("enter", "无法进入全屏"), ("exit", "退出失败")]:
+        page.evaluate("""control => {
+          const obj = control === 'enter' ? document.documentElement : document
+          const key = control === 'enter' ? 'requestFullscreen' : 'exitFullscreen'
+          window.calls = 0
+          obj[key] = () => new Promise((_, reject) => {
+            window.calls++
+            window.release = () => { delete obj[key]; reject(new TypeError()) }
+          })
+        }""", control)
+        page.locator(f"#{control}").press("Enter")
+        page.keyboard.press("Enter")
+        record[control] = page.evaluate("window.calls")
+        assert record[control] == 1
+        page.evaluate("window.release()")
+        expect(page.get_by_role("status")).to_contain_text(text)
+        capture(page, record, control + "-rejected")
+        if control == "enter":
+            enter(page)
+        else:
+            page.keyboard.press("Escape")
+            expect(page.locator("#enter")).to_be_focused()
+
+
+def native_denial(page, record):
+    # Playwright evaluate normally grants user activation. Explicitly omit it.
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Runtime.evaluate", {"expression": "document.querySelector('#enter').click()",
+                                  "userGesture": False})
+    expect(page.get_by_role("status")).to_contain_text("无法进入全屏")
+    assert not capture(page, record, "denied")["fullscreen"]
+    enter(page)
+    capture(page, record, "retry")
+
+
+def run(browser, case, viewport, dpr, action, *args):
     context = browser.new_context(viewport=viewport, device_scale_factor=dpr)
     page = context.new_page()
     errors = []
@@ -270,10 +413,7 @@ def run(browser, case, viewport, dpr=1, expected=None):
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     try:
         page.goto((ROOT / "index.html").as_uri())
-        if case == "narrow":
-            fallback(page, record)
-        else:
-            exercise(page, record, expected)
+        action(page, record, *args)
         assert not errors, errors
     except Exception:
         capture(page, record, "failure")
@@ -284,10 +424,26 @@ def run(browser, case, viewport, dpr=1, expected=None):
 
 
 def check_calibration(browser):
-    run(browser, "wide", {"width": 1920, "height": 1080}, 2, (856, [3840, 2160]))
-    run(browser, "laptop", {"width": 1440, "height": 900}, 1.25, (535, [1800, 1125]))
-    run(browser, "desktop", {"width": 2560, "height": 1440}, 1, (428, [2560, 1440]))
-    run(browser, "narrow", {"width": 360, "height": 820})
+    base = {"width": 1440, "height": 900}
+    for name, viewport, dpr, expected in [
+        ("wide", {"width": 1920, "height": 1080}, 2, (856, [3840, 2160])),
+        ("laptop", base, 1.25, (535, [1800, 1125])),
+        ("desktop", {"width": 2560, "height": 1440}, 1, (428, [2560, 1440])),
+        ("baseline", base, 1, (428, [1440, 900])),
+    ]:
+        run(browser, name, viewport, dpr, exercise, expected)
+        for target in ["control", "blank", "card"]:
+            run(browser, f"{name}-{target}", viewport, dpr, escape, target,
+                700 if name == "baseline" else 1100)
+    run(browser, "narrow", {"width": 360, "height": 820}, 1, fallback)
+    run(browser, "native-denial", base, 1, native_denial)
+    run(browser, "pending", base, 1, pending)
+    run(browser, "late-entry", base, 1, late_promise, True)
+    run(browser, "late-exit", base, 1, late_promise, False)
+    for axis in ["width", "height"]:
+        run(browser, f"transient-{axis}", base, 1, transient_buffer, axis)
+    for i in range(12):
+        run(browser, f"fast-{i}", base, 1, fast_keys)
 
 
 if __name__ == "__main__":
