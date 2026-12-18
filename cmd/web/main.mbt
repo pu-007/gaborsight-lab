@@ -1,0 +1,58 @@
+///|
+fn interval(state : Preview, first~ : Bool) -> @rabbita.Html {
+  let target = state.target_first == first
+  let flank = if state.protocol == Masking { "patch" } else { "" }
+  @html.article([
+    @html.small(if first { "时段 01" } else { "时段 02" }),
+    @html.div(class="field", [
+      @html.span(class=flank, ""),
+      @html.span(class=if target { "patch" } else { "" }, ""),
+      @html.span(class=flank, ""),
+    ]),
+    @html.strong(state.label(first~)),
+  ])
+}
+
+///|
+fn preview() -> @rabbita.Val[@rabbita.Html] {
+  let initial : Preview = { protocol: Detection, target_first: true, }
+  let (state, emit) = @rabbita.create_pure_state(initial, update~)
+  state.view(s => {
+    @html.main_([
+      @html.header([
+        @html.strong("GaborSight Lab"),
+        @html.a(
+          href="https://github.com/pu-007/gaborsight-science",
+          "Science ↗",
+        ),
+      ]),
+      @html.small("协议预览  /  2IFC"),
+      @html.h1("哪一段出现了中心目标？"),
+      @html.p(
+        "切换任务，比较两次呈现的差别。图中用条纹圆点标出刺激位置。",
+      ),
+      @html.div(class="options", [
+        @html.button(
+          disabled=s.protocol == Detection,
+          on_click=emit(Select(Detection)),
+          "单目标检测",
+        ),
+        @html.button(
+          disabled=s.protocol == Masking,
+          on_click=emit(Select(Masking)),
+          "侧向掩蔽",
+        ),
+      ]),
+      @html.section([interval(s, first=true), interval(s, first=false)]),
+      @html.button(on_click=emit(Swap), "交换时段顺序"),
+      @html.footer(
+        "仅展示任务结构。示意图未经校准，不计时、不记录作答，也不提供医学评估。",
+      ),
+    ])
+  })
+}
+
+///|
+fn main {
+  @rabbita.new(preview).mount("app")
+}

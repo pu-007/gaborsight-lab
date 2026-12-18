@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pu-007/gaborsight-lab/cmd/web"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type Msg
+
+#derive(Eq)
+type Preview
+
+#derive(Eq, @debug.Debug)
+type Protocol
+
+// Type aliases
+
+// Traits
