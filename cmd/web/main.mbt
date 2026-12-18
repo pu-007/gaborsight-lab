@@ -17,15 +17,35 @@ fn interval(state : Preview, first~ : Bool) -> @rabbita.Html {
 fn preview() -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
-  state.view(s => {
+  let (screen, adjust) = @rabbita.create_state(
+    calibration(),
+    update=calibration_update,
+  )
+  state.view2(screen, (s, c) => {
+    if c.active {
+      return calibration_view(c, adjust)
+    }
     @html.main_([
       @html.header([
         @html.strong("GaborSight Lab"),
-        @html.a(
-          href="https://github.com/pu-007/gaborsight-science",
-          "Science ↗",
-        ),
+        @html.div(class="tools", [
+          @html.a(
+            href="https://github.com/pu-007/gaborsight-science",
+            "Science ↗",
+          ),
+          @html.button(
+            id="enter",
+            class="primary",
+            on_click=fullscreen(true, adjust),
+            "全屏校准",
+          ),
+        ]),
       ]),
+      @html.div(
+        class="notice",
+        attrs=@html.Attrs::build().role("status"),
+        c.notice,
+      ),
       @html.small("协议预览  /  2IFC"),
       @html.h1("哪一段出现了中心目标？"),
       @html.p(

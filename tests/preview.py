@@ -5,6 +5,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from calibration import check_calibration
+
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "_build" / "visual"
 OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -46,4 +48,5 @@ with sync_playwright() as playwright:
                         "device_scale_factor": 1, "errors": errors}
             (OUTPUT / f"{width}.json").write_text(json.dumps(metadata, indent=2))
             page.close()
+    check_calibration(browser)
     browser.close()

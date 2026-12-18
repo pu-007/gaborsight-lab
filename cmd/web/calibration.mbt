@@ -1,0 +1,128 @@
+///|
+fn distance_mm(text : String) -> Double? {
+  guard !text.contains("_") else { return None }
+  let mm = @string.parse_double(text) catch { _ => return None }
+  if mm.is_finite() && mm > 0 {
+    Some(mm)
+  } else {
+    None
+  }
+}
+
+///|
+fn prepare(display : Display, card_css : Double, distance : String) -> Inputs? {
+  guard display.focused &&
+    display.width.is_finite() &&
+    display.height.is_finite() &&
+    display.width > 0 &&
+    display.height > 0 &&
+    display.pixels_x > 0 &&
+    display.pixels_y > 0 &&
+    card_css > 0 &&
+    card_css <= display.width &&
+    card_css <= display.available.to_double() else {
+    return None
+  }
+  guard distance_mm(distance) is Some(mm) else { return None }
+  let card_pixels = card_css * (display.pixels_x.to_double() / display.width)
+  guard card_pixels.is_finite() && card_pixels > 0 else { return None }
+  Some({ card_mm: 85.60, card_pixels, distance_mm: mm, })
+}
+
+///|
+fn calibration() -> Calibration {
+  {
+    active: false,
+    display: None,
+    width: 400,
+    distance: "",
+    confirmed: None,
+    notice: "",
+  }
+}
+
+///|
+fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
+  match event {
+    Entered => { ..calibration(), active: true, }
+    Left =>
+      {
+        ..calibration(),
+        notice: "已退出全屏，校准输入已清除。可重新进入全屏校准。",
+      }
+    Failed(notice) => { ..state, confirmed: None, notice, }
+    _ if !state.active => state
+    Observed(display) => {
+      if state.display == Some(display) {
+        return state
+      }
+      let notice = if !display.focused {
+        "窗口失去焦点，校准已失效。返回后请重新对齐并输入视距。"
+      } else if state.display is Some(previous) {
+        if !previous.focused {
+          "焦点已恢复，请重新对齐并输入视距。"
+        } else {
+          "屏幕、尺寸或缩放已变化，校准已失效。请重新对齐并输入视距。"
+        }
+      } else {
+        ""
+      }
+      {
+        ..state,
+        display: Some(display),
+        width: state.width.clamp(min=1, max=display.available.max(1)),
+        distance: "",
+        confirmed: None,
+        notice,
+      }
+    }
+    Adjust(width) => {
+      guard state.display is Some(d) && width > 0 && width <= d.available else {
+        return state
+      }
+      {
+        ..state,
+        width,
+        confirmed: None,
+        notice: if state.confirmed is Some(_) {
+          "卡宽已更改，请重新确认。"
+        } else {
+          ""
+        },
+      }
+    }
+    Distance(distance) =>
+      {
+        ..state,
+        distance,
+        confirmed: None,
+        notice: if state.confirmed is Some(_) {
+          "视距已更改，请重新确认。"
+        } else {
+          ""
+        },
+      }
+    Confirm(display, measured) => {
+      guard state.display == Some(display) else {
+        return transition(state, Observed(display))
+      }
+      guard measured == state.width.to_double() &&
+        prepare(display, measured, state.distance) is Some(inputs) else {
+        return {
+          ..state,
+          confirmed: None,
+          notice: "请检查视距、窗口焦点及卡片是否完整显示，再次确认。",
+        }
+      }
+      { ..state, confirmed: Some(inputs), notice: "", }
+    }
+    Restart => {
+      let reset = { ..calibration(), active: true, }
+      if state.display is Some(d) {
+        transition(reset, Observed(d))
+      } else {
+        reset
+      }
+    }
+  }
+}

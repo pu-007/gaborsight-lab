@@ -1,6 +1,9 @@
 import {
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",
+  "moonbit-community/rabbita/cmd",
+  "moonbitlang/core/string",
+  "moonbitlang/core/double",
 }
 
 pkgtype(kind: "executable")
