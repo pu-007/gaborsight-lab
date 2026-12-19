@@ -91,6 +91,39 @@ test "retry during focus handoff needs its own grant before confirmation" {
 }
 
 ///|
+test "a completed old exit can interrupt only the adjacent granted retry" {
+  let first = entered(calibration())
+  let cleanup = CleanupExited(first.request)
+  let idle = transition(first, Cancel)
+  let retry = transition(idle, Request(true))
+  let active = transition(retry, Finished(retry.request, None))
+  let ready = transition(
+    transition(active, Observed(desktop())),
+    Distance("500"),
+  )
+  let confirmed = transition(ready, Confirm(desktop(), 400))
+  assert_true(confirmed.confirmed is Some(_))
+  let restoring = transition(confirmed, cleanup)
+  assert_true(restoring.request == active.request + 1)
+  assert_true(restoring.pending && !restoring.active)
+  assert_true(restoring.distance == "" && restoring.confirmed is None)
+  let restored = transition(restoring, Finished(restoring.request, None))
+  assert_true(restored.active && !restored.pending)
+  for
+    state in [
+      idle,
+      retry,
+      transition(active, Cancel),
+      transition(active, Request(false)),
+      restoring,
+      restored,
+      transition(restoring, Cancel),
+    ] {
+    assert_true(transition(state, cleanup) == state)
+  }
+}
+
+///|
 test "escape cancels entry before the first frame and permits immediate retry" {
   let waiting = transition(calibration(), Request(true))
   let cancelled = transition(waiting, Cancel)

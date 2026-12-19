@@ -354,6 +354,51 @@ def escape(page, record, target, delay):
     capture(page, record, "reentry")
 
 
+def slider_keys(page, record, settled):
+    page.evaluate("""() => {
+      window.steps = []
+      const sample = (kind, event) => {
+        const slider = document.querySelector('#card-width')
+        if (!slider) return
+        steps.push({ms: performance.now(), kind, key: event?.key, target: event?.target.id,
+          trusted: event?.isTrusted, prevented: event?.defaultPrevented,
+          focus: document.activeElement.id, max: slider.max, value: slider.value,
+          label: document.querySelector('label[for=card-width] span').textContent,
+          width: document.querySelector('#card').getBoundingClientRect().width})
+      }
+      for (const kind of ['focusin', 'keydown', 'input', 'keyup']) {
+        window.addEventListener(kind, event => sample(kind, event))
+      }
+      requestAnimationFrame(function frame() {
+        sample('frame')
+        if (steps.length < 240) requestAnimationFrame(frame)
+      })
+    }""")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#enter")).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.activeElement.id === 'card-width'")
+    if settled:
+        expect(page.locator("#result")).to_contain_text("仅本次全屏有效")
+    for _ in range(28):
+        page.keyboard.press("ArrowRight")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    right = capture(page, record, "right")
+    page.keyboard.press("ArrowLeft")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    left = capture(page, record, "left")
+    steps = record["steps"] = page.evaluate("steps")
+    first = next(step for step in steps if step["kind"] == "focusin")
+    assert first["value"] == "400" and int(first["max"]) > 400, first
+    downs = [step for step in steps if step["kind"] == "keydown"]
+    assert [step["key"] for step in downs] == ["ArrowRight"] * 28 + ["ArrowLeft"]
+    assert all(step["trusted"] and not step["prevented"] and step["target"] == "card-width" for step in downs)
+    assert [int(step["value"]) for step in steps if step["kind"] == "input"] == [*range(401, 429), 427]
+    assert right["card"] == 428 and left["card"] == 427
+    expect(page.locator('label[for=card-width] span')).to_have_text("427 CSS px")
+
+
 def fast_keys(page, record):
     # No assertion, delay or frame barrier between slider focus and activation.
     page.evaluate("""() => document.addEventListener('click', e => {
@@ -500,6 +545,43 @@ def pause_frames(page):
       window.requestAnimationFrame = f => queue.push(f)
       window.resumeFrames = () => { window.requestAnimationFrame = frame; queue.forEach(f => frame(f)) }
     }""")
+
+
+def interrupted_retry(page, record, cancel):
+    trace_entry(page)
+    page.evaluate("""() => {
+      const root = document.documentElement, enter = root.requestFullscreen.bind(root)
+      const exit = document.exitFullscreen.bind(document)
+      window.calls = 0
+      root.requestFullscreen = () => ++calls === 2 ? Promise.resolve() : enter()
+      document.exitFullscreen = () => new Promise((resolve, reject) => {
+        delete document.exitFullscreen
+        window.releaseExit = () => exit().then(resolve, reject)
+      })
+    }""")
+    enter(page)
+    page.keyboard.press("Escape")
+    expect(page.locator("#enter")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect_entry(page)
+    if cancel:
+        page.keyboard.press("Escape")
+        expect(page.locator("#enter")).to_be_focused()
+        page.wait_for_function("!document.fullscreenElement")
+    page.evaluate("window.releaseExit()")
+    if cancel:
+        expect(page.locator("#enter")).to_be_focused()
+        check_listeners(page, record, "cancel", 0)
+        assert not capture(page, record, "cancel")["fullscreen"]
+    else:
+        page.wait_for_function("""calls === 3 && document.fullscreenElement === document.documentElement
+            && document.querySelector('#surface')?.dataset.size""", timeout=5000)
+        expect_entry(page)
+        check_listeners(page, record, "retry", 1)
+        capture(page, record, "retry")
+    record["events"] = page.evaluate("entryEvents")
+    record["calls"] = page.evaluate("calls")
+    assert record["calls"] == (2 if cancel else 3)
 
 
 def immediate_escape(page, record, hold_frame=False, retry_before_frame=False):
@@ -754,6 +836,12 @@ def check_calibration(browser):
     run(browser, "slider-handoff", base, 1, adjacent_retry, True)
     run(browser, "held-frame", base, 1, immediate_escape, True)
     run(browser, "held-frame-retry", base, 1, immediate_escape, True, True)
+    run(browser, "interrupted-retry", base, 1, interrupted_retry, False)
+    run(browser, "interrupted-cancel", base, 1, interrupted_retry, True)
+    for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2)]:
+        for settled in [False, True]:
+            run(browser, f"slider-{width}-{'stable' if settled else 'immediate'}",
+                {"width": width, "height": height}, dpr, slider_keys, settled)
     run(browser, "overlap", base, 1, overlapping_entry)
     for retry in [False, True]:
         for reject in [False, True]:

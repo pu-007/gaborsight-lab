@@ -45,7 +45,9 @@ fn release_fullscreen(
   @cmd.custom_cmd(scheduler => {
     if root_is_fullscreen() {
       set_fullscreen(false, (_, ok) => {
-        if !ok && root_is_fullscreen() {
+        if ok {
+          scheduler.add(emit(CleanupExited(request)))
+        } else if root_is_fullscreen() {
           scheduler.add(emit(CleanupFailed(request)))
         }
       })
@@ -244,8 +246,10 @@ fn calibration_update(
         watch_display((blurred, changed) => {
           sample_display(scheduler, emit, blurred~, changed~)
         })
-        focus_control("card-width")
       })
+    Observed(_) | BufferChanged(_) if state.display is None &&
+      next.display is Some(_) =>
+      @cmd.custom_cmd(kind=AfterRender, _ => focus_control("card-width"))
     _ if state.active && !next.active =>
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("enter"))
     Observed(d) | BufferChanged(d) | Confirm(d, _) if d.focused &&

@@ -42,6 +42,7 @@ priv enum CalibrationMsg {
   // Only a matching API promise can grant entry, never fullscreenchange.
   Finished(Int32, String?)
   CleanupFailed(Int32)
+  CleanupExited(Int32)
   Left
   Observed(Display)
   // At least one dimension changed, even if the final sample looks identical.

@@ -92,6 +92,12 @@ fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
         { ..calibration(), request, active: true, }
       }
     }
+    CleanupExited(request) =>
+      if state.active && !state.pending && state.request == request + 1 {
+        transition({ ..calibration(), request: state.request, }, Request(true))
+      } else {
+        state
+      }
     CleanupFailed(request) =>
       if !state.active && !state.pending && request == state.request {
         {
