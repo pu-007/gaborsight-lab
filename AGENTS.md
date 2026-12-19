@@ -7,6 +7,14 @@
 - 保留无效尝试与有效性原因，区分中断、重试和新试次。禁止上传个人数据。素材和测试记录要有来源或生成方法。
 - 使用 `moon fmt --check`、`moon check --deny-warn`、`moon build`、`moon test --deny-warn` 和 `python tests/preview.py`。变更交互后检查键盘操作、窄屏、失焦与恢复。发布时只打包静态入口、样式、所需构建产物及第三方许可。
 
+## 开发阶段的主线交付
+
+每仓同时只由一位作者写入。从最新的 `origin/main` 建独立工作树，不沿用旧分支。先核对仓库根、远端、分支、工作树和基线 SHA，记录改动范围与最小失败样本。验证命令见上文，文档配图另按[复现步骤](docs/README.md#复现预览截图)检查，核对链接和 `moon package` 实包。
+
+提交后再运行 `git fetch origin main`，核对 `git ls-remote origin refs/heads/main` 和 `git merge-base --is-ancestor origin/main HEAD`。若主线前进，先检查双方差异，安全接续后重测。只用 `git push origin HEAD:main` 普通快进推送，不建 PR，不等合并。遇到分歧或保护拒绝先停下报告，不强推、不绕过保护、不改权限、不合并 PR、不删分支或历史、不发布。
+
+推后核对实际远端和本地完整 SHA，检查该 SHA 的 `main` 推送 CI。网络异常先查远端结果再退避重试。修复用追加提交并重测。将固定 SHA、证据、局限和恢复点交给 `gs-lead` 安排独立工程与视觉复核。
+
 ## MoonBit 与 Rabbita 的开发路径
 
 基线 `moon 0.1.20261207` / `moonc v1.0.0-rc2`。先看 `moon.mod`、`cmd/web/moon.pkg`、`cmd/web/pkg.generated.mbti` 和 `moon tree`。Rabbita 升级前用 `moon view moonbit-community/rabbita --versions` 查版本，在本地用 `moon ide doc` 查当前 API。目标固定为 JS。
