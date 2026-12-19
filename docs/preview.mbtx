@@ -30,6 +30,7 @@ let fonts =
 /// Browser operations use the Python Playwright API, as in tests/preview.py.
 let capture =
   #|import platform
+  #|from math import ceil
   #|from pathlib import Path
   #|from playwright.sync_api import expect, sync_playwright
   #|
@@ -62,30 +63,65 @@ let capture =
   #|                print(selector, used)
   #|                assert family in {f['familyName'] for f in used}, family
   #|
-  #|            def shot(name, counts):
+  #|            swap = page.get_by_role('button', name='交换时段顺序')
+  #|            options = page.locator('.options')
+  #|            def shot(name, slots):
   #|                fields = page.locator('.field')
   #|                expect(fields).to_have_count(2)
-  #|                for i, n in enumerate(counts):
-  #|                    expect(fields.nth(i).locator('.patch')).to_have_count(n)
+  #|                for index, pattern in enumerate(slots):
+  #|                    expect(fields.nth(index).locator('.patch')).to_have_count(sum(pattern))
+  #|                    actual = fields.nth(index).locator('span').evaluate_all(
+  #|                        "els => els.map(el => Number(el.classList.contains('patch')))" )
+  #|                    assert actual == pattern, (name, actual)
   #|                page.evaluate('document.fonts.ready')
   #|                boxes = fields.evaluate_all('''els => els.map(e => {
   #|                  const {x,y,width,height} = e.getBoundingClientRect()
   #|                  return [x,y,width,height].map(Math.round)
   #|                })''')
-  #|                print(name, counts, boxes)
+  #|                print(name, slots, boxes)
   #|                page.screenshot(path=Path.home() / (name + '.png'), full_page=False)
-  #|                assert boxes == [[303,412,382,198], [755,412,382,198]], 'Check crop bounds'
+  #|                left, right = boxes
+  #|                assert left[2:] == right[2:] == [382, 198]
+  #|                assert right[0] - left[0] == 452 and right[1] == left[1]
+  #|                area = (left[0], left[1], right[0] + right[2] - left[0], left[3])
+  #|                top, button = options.bounding_box(), swap.bounding_box()
+  #|                controls = (round(top['x']) - 24, ceil(top['y']) - 24,
+  #|                            round(top['width']) + 48,
+  #|                            round(button['y'] + button['height']) - ceil(top['y']) + 50)
+  #|                assert controls[2:] == (928, 510) and area[2:] == (834, 198)
+  #|                assert (area[0] - controls[0], area[1] - controls[1]) == (47, 155)
+  #|                assert controls[0] >= 0 and controls[0] + controls[2] <= size['width']
+  #|                assert controls[1] >= 0 and controls[1] + controls[3] <= size['height']
+  #|                if name == 'swapped':
+  #|                    assert swap.evaluate('''el => {
+  #|                      const style = getComputedStyle(el)
+  #|                      return el.matches(':focus-visible') && style.outlineStyle === 'solid'
+  #|                        && style.outlineWidth === '3px' && style.outlineOffset === '3px'
+  #|                    }'''), 'Missing keyboard focus outline'
+  #|                    assert controls[0] + 6 <= button['x'] and controls[1] + 6 <= button['y']
+  #|                    assert button['x'] + button['width'] + 6 <= controls[0] + controls[2]
+  #|                    assert button['y'] + button['height'] + 6 <= controls[1] + controls[3]
+  #|                for suffix, rect in [('fields', area), ('controls', controls)]:
+  #|                    if suffix == 'controls' and name != 'swapped':
+  #|                        continue
+  #|                    clip = dict(zip(('x', 'y', 'width', 'height'), rect))
+  #|                    page.screenshot(path=Path.home() / f'{name}-{suffix}-ref.png',
+  #|                                    full_page=False, clip=clip)
   #|                assert not errors, errors
+  #|                return area, controls
   #|
-  #|            shot('single', [1, 0])
+  #|            layout = shot('single', [[0,1,0], [0,0,0]])
   #|            page.get_by_role('button', name='侧向掩蔽').click()
-  #|            shot('masked', [3, 2])
-  #|            swap = page.get_by_role('button', name='交换时段顺序')
+  #|            assert shot('masked', [[1,1,1], [1,0,1]]) == layout
   #|            page.keyboard.press('Tab')
   #|            expect(swap).to_be_focused()
   #|            page.keyboard.press('Enter')
   #|            expect(swap).to_be_focused()
-  #|            shot('swapped', [2, 3])
+  #|            assert shot('swapped', [[1,0,1], [1,1,1]]) == layout
+  #|            for label, (left, top, width, height) in zip(('fields', 'controls'), layout):
+  #|                geometry = f'{width}x{height}+{left}+{top}'
+  #|                print(label, geometry)
+  #|                (Path.home() / (label + '.txt')).write_text(geometry)
   #|    finally:
   #|        browser.close()
 
@@ -134,28 +170,44 @@ fn main {
     },
     accepted_exit_code=code => code == 0,
   )
+  let fields = @fs.read_text(out + "/fields.txt")
+  let controls = @fs.read_text(out + "/controls.txt")
   for state in ["single", "masked", "swapped"] {
     let source = "\{out}/\{state}.png"
     encode(out, state, "1440x900")
     magick([
       source,
       "-crop",
-      "834x198+303+412",
+      fields,
       "+repage",
       "-strip",
       "PNG24:\{out}/\{state}-fields.png",
     ])
     |> ignore
-    encode(out, state + "-fields", "834x198")
+    check_crop(out, state + "-fields", "834x198")
   }
   magick([
     out + "/swapped.png",
     "-crop",
-    "928x510+256+257",
+    controls,
     "+repage",
     "-strip",
     "PNG24:\{out}/swapped-controls.png",
   ])
   |> ignore
-  encode(out, "swapped-controls", "928x510")
+  check_crop(out, "swapped-controls", "928x510")
+}
+
+///|
+async fn check_crop(out : String, name : String, size : String) -> Unit {
+  magick([
+    "compare",
+    "-metric",
+    "AE",
+    "\{out}/\{name}-ref.png",
+    "\{out}/\{name}.png",
+    "null:",
+  ])
+  |> ignore
+  encode(out, name, size)
 }
