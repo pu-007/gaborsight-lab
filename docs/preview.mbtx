@@ -38,30 +38,81 @@ let capture =
   #|    raise RuntimeError('Use Linux Python in WSL')
   #|size = {'width': 1440, 'height': 900}
   #|errors = []
+  #|def open_page(ctx):
+  #|    page = ctx.new_page()
+  #|    page.on('pageerror', lambda error: errors.append(str(error)))
+  #|    page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+  #|    page.goto(Path('index.html').resolve().as_uri())
+  #|    page.evaluate('document.fonts.ready')
+  #|    return page
+  #|
+  #|def check_display(page, fullscreen):
+  #|    page.evaluate('document.fonts.ready')
+  #|    metrics = page.evaluate('''() => [screen.width, screen.height, innerWidth,
+  #|      innerHeight, devicePixelRatio, visualViewport.scale, document.fullscreenElement?.tagName]''')
+  #|    print('screen, viewport, DPR, scale, fullscreen', metrics)
+  #|    assert metrics == [1440, 900, 1440, 900, 1, 1, fullscreen]
+  #|    cdp = page.context.new_cdp_session(page)
+  #|    cdp.send('DOM.enable')
+  #|    cdp.send('CSS.enable')
+  #|    root = cdp.send('DOM.getDocument')['root']['nodeId']
+  #|    for selector, family in [('header strong', 'Noto Sans'), ('small', 'DejaVu Sans Mono'),
+  #|                             ('h1', 'Noto Sans CJK SC')]:
+  #|        node = cdp.send('DOM.querySelector', {'nodeId': root, 'selector': selector})
+  #|        used = cdp.send('CSS.getPlatformFontsForNode', node)['fonts']
+  #|        print(selector, used)
+  #|        assert family in {font['familyName'] for font in used}, family
+  #|    cdp.detach()
+  #|
+  #|def calibration(page):
+  #|    keys = page.keyboard
+  #|    keys.press('Tab')
+  #|    expect(page.locator('header a')).to_be_focused()
+  #|    keys.press('Tab')
+  #|    expect(page.locator('#enter')).to_be_focused()
+  #|    keys.press('Enter')
+  #|    slider = page.locator('#card-width')
+  #|    expect(slider).to_be_focused()
+  #|    expect(slider).to_have_value('400')
+  #|    expect(page.locator('#result')).to_contain_text('仅本次全屏有效')
+  #|    for _ in range(28):
+  #|        keys.press('ArrowRight')
+  #|    expect(slider).to_have_value('428')
+  #|    expect(page.locator('#card')).to_have_css('width', '428px')
+  #|    keys.press('Tab')
+  #|    expect(page.locator('#distance')).to_be_focused()
+  #|    keys.type('500')
+  #|    confirm = page.locator('#confirm')
+  #|    expect(confirm).to_be_enabled()
+  #|    keys.press('Tab')
+  #|    expect(confirm).to_be_focused()
+  #|    keys.press('Enter')
+  #|    expect(page.locator('#result.success')).to_have_text('输入已确认 · 85.6 mm 对应 428 缓冲像素，视距 500 mm。')
+  #|    check_display(page, 'HTML')
+  #|    def state():
+  #|        return page.evaluate('''() => {
+  #|          const canvas = document.querySelector('#surface')
+  #|          const box = canvas.getBoundingClientRect()
+  #|          return [document.fullscreenElement === document.documentElement,
+  #|                  box.width, box.height, canvas.width, canvas.height,
+  #|                  document.querySelector('#card').getBoundingClientRect().width,
+  #|                  document.querySelector('#distance').value,
+  #|                  !!document.querySelector('#confirm:focus-visible'),
+  #|                  document.querySelector('#result.success').innerText]
+  #|        }''')
+  #|    before = state()
+  #|    print('root, CSS, buffer, card, distance, focus, result', before)
+  #|    assert before[:-1] == [True, 1440, 900, 1440, 900, 428, '500', True]
+  #|    page.screenshot(path=Path.home() / 'confirmed.png', full_page=False)
+  #|    assert state() == before and not errors, errors
+  #|
   #|with sync_playwright() as pw:
   #|    browser = pw.chromium.launch(headless=True)
   #|    try:
   #|        print('Chromium', browser.version)
   #|        with browser.new_context(viewport=size, screen=size, device_scale_factor=1) as ctx:
-  #|            page = ctx.new_page()
-  #|            page.on('pageerror', lambda e: errors.append(str(e)))
-  #|            page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-  #|            page.goto(Path('index.html').resolve().as_uri())
-  #|            page.evaluate('document.fonts.ready')
-  #|            metrics = page.evaluate('''() => [screen.width, screen.height, innerWidth,
-  #|              innerHeight, devicePixelRatio, visualViewport.scale, !!document.fullscreenElement]''')
-  #|            print('screen, viewport, DPR, scale, fullscreen', metrics)
-  #|            assert metrics == [1440, 900, 1440, 900, 1, 1, False]
-  #|            cdp = ctx.new_cdp_session(page)
-  #|            cdp.send('DOM.enable')
-  #|            cdp.send('CSS.enable')
-  #|            root = cdp.send('DOM.getDocument')['root']['nodeId']
-  #|            for selector, family in [('header strong', 'Noto Sans'), ('small', 'DejaVu Sans Mono'),
-  #|                                     ('h1', 'Noto Sans CJK SC')]:
-  #|                node = cdp.send('DOM.querySelector', {'nodeId': root, 'selector': selector})
-  #|                used = cdp.send('CSS.getPlatformFontsForNode', node)['fonts']
-  #|                print(selector, used)
-  #|                assert family in {f['familyName'] for f in used}, family
+  #|            page = open_page(ctx)
+  #|            check_display(page, None)
   #|
   #|            swap = page.get_by_role('button', name='交换时段顺序')
   #|            options = page.locator('.options')
@@ -122,6 +173,8 @@ let capture =
   #|                geometry = f'{width}x{height}+{left}+{top}'
   #|                print(label, geometry)
   #|                (Path.home() / (label + '.txt')).write_text(geometry)
+  #|        with browser.new_context(viewport=size, screen=size, device_scale_factor=1) as ctx:
+  #|            calibration(open_page(ctx))
   #|    finally:
   #|        browser.close()
 
@@ -196,6 +249,7 @@ fn main {
   ])
   |> ignore
   check_crop(out, "swapped-controls", "928x510")
+  encode(out, "confirmed", "1440x900")
 }
 
 ///|

@@ -1,14 +1,14 @@
 # Lab 文档目录
 
-[首页与运行命令](../README.md) · [开发入口](../AGENTS.md) · [预览版 CI](https://github.com/pu-007/gaborsight-lab/blob/7d13bfc32299ba2c93044327cf60b8f85e7c260f/.github/workflows/ci.yml)
+[首页与运行命令](../README.md) · [开发入口](../AGENTS.md) · [主线 CI](https://github.com/pu-007/gaborsight-lab/blob/main/.github/workflows/ci.yml)
 
-1. 先看[单目标、侧翼与时段交换](training.md#预览操作对照)，再读[五种训练模式与记录要求](training.md#计划中的五种训练模式)，区分当前预览与后续计划。
+1. 先看[单目标、侧翼与时段交换](training.md#预览操作对照)和[全屏校准图解](training.md#全屏校准图解)，再读[五种训练模式与记录要求](training.md#计划中的五种训练模式)，区分当前功能与后续计划。
 2. 再读[应用状态和适配器](application.md)，确认由谁生成刺激、计时、判定和持久化。
 3. 修改 [Rabbita 视图](../cmd/web/main.mbt) 或 [状态](../cmd/web/preview.mbt) 时，按[交互与视觉验收](testing.md)执行。界面文字、DOM 断言、截图和物理测量分开报告。
 
 ## 复现预览截图
 
-首页和训练文档的七张图来自本仓 `7d13bfc` 的[预览页面](../index.html)，只使用页面自带的 CSS 位置标记。下列命令从包含[截图入口](preview.mbtx)的仓库根目录运行。需要 WSL 内的 Linux 版 MoonBit、Python 3、Fontconfig、支持 WebP 的 ImageMagick 7 和 Chromium 所需的系统库。确保 Linux 字体目录中有 Noto Sans、DejaVu Sans Mono 和 Noto Sans CJK SC。
+在仓库根目录运行下面的命令，可以重建七张预览图和一张校准图。页面来自 [f00b3d5](https://github.com/pu-007/gaborsight-lab/tree/f00b3d54a35ec865f3d81376f736e0076b33d2ff)，采集请用本版[截图脚本](preview.mbtx)。运行环境需要 WSL 内的 Linux 版 MoonBit、Python 3、Fontconfig、支持 WebP 的 ImageMagick 7 和 Chromium 所需的系统库，并确保 Linux 字体目录中有 Noto Sans、DejaVu Sans Mono 和 Noto Sans CJK SC。
 
 ```sh
 moon build
@@ -25,8 +25,22 @@ moonx docs/preview.mbtx "$tools"
 
 1. 屏幕和视口均为 1440×900，DPR 1，缩放 100%。等待 `document.fonts.ready`，核对英文页眉使用 Noto Sans、等宽数字使用 DejaVu Sans Mono、中文标题使用 Noto Sans CJK SC。字体、浏览器或页面版本变化可能影响像素位置，先检查输出的字体名、图形区域坐标和原图。
 2. 从本地 `index.html` 依次截取[初始单目标](images/preview/single.webp)、[点击「侧向掩蔽」后](images/preview/masked.webp)、[按 Tab 聚焦交换按钮并按 Enter 后](images/preview/swapped.webp)的视口 PNG（`full_page=False`）。[默认回归](../tests/preview.py)用 `focus()` 直接聚焦，采集 360 和 1200 像素宽的全页图，不能代替这次键盘操作和宽屏采集。
-3. 以视口左上角为原点，按两栏图形区的外缘裁出 834×198 的对照图。首页图从任务选择区上方到交换按钮下方，保留键盘焦点框，尺寸为 928×510。脚本实测边界，检查三态位置一致。入库版本的两个起点分别为 `(303, 412)` 和 `(256, 257)`。页眉高度变化时，以本次输出的 `fields` 和 `controls` 坐标为准。
-4. 脚本把原始 PNG 的裁图与浏览器直接截取的同一区域逐像素比对，再将三张原图和四张局部图编码为无损 WebP。`AE=0` 表示解码后与本次 PNG 一致。原始 PNG、`-ref.png` 参照图、裁切坐标和 WebP 保留在打印的独立目录，仓库图片不会被覆盖。
+3. 以视口左上角为原点，按两栏图形区的外缘裁出 834×198 的对照图。首页图从任务选择区上方到交换按钮下方，保留键盘焦点框，尺寸为 928×510。脚本实测这两处区域的边界，核对三个预览状态的位置一致。本版两处裁切起点分别为 `(303, 425)` 和 `(256, 270)`；[旧版](https://github.com/pu-007/gaborsight-lab/tree/7d13bfc32299ba2c93044327cf60b8f85e7c260f)没有全屏入口，两处都比本版高 13 像素。实际复现时，请以本次输出的 `fields`、`controls` 和 PNG 为准。
+4. 脚本在另一个独立的浏览器上下文中，按[图解的键序](training.md#全屏校准图解)通过键盘请求原生全屏。本次使用一组示例数据：卡宽 428 CSS px、视距 500 mm。脚本用方向键调节卡宽滑块，再输入视距。接着确认根元素 `HTML` 已全屏、确认按钮有焦点，并在截图前后核对画布尺寸和确认结果（显示 428 缓冲像素）。这一步在 WSL Linux 的无头 Chromium 160.0.8195.19（Playwright 1.66.0）里模拟 1440×900、DPR 1 的宽屏浏览器环境，调用的是 Chromium 自带的全屏接口，未测实机全屏、实体尺寸、光度或时序。
+5. 脚本把四张裁图和浏览器直接截取的同一区域逐像素比对，再将全部八张图编码为无损 WebP；`AE=0` 表示解码后与本次 PNG 一致。原始 PNG、`-ref.png` 参照图、裁切坐标和 WebP 都会保留在脚本输出的独立目录里，不会覆盖仓库图片。
+
+下表记录本次生成的文件大小，单位为字节。`single`、`masked`、`swapped` 依次对应初始、掩蔽、交换三个预览状态，`confirmed` 是[校准确认画面](images/confirmed.webp)。
+
+| 文件名 | 尺寸（像素） | PNG | WebP |
+|---|---|---:|---:|
+| single | 1440×900 | 55210 | 21856 |
+| masked | 1440×900 | 58290 | 23632 |
+| swapped | 1440×900 | 59062 | 24180 |
+| single-fields | 834×198 | 2967 | 994 |
+| masked-fields | 834×198 | 5558 | 2170 |
+| swapped-fields | 834×198 | 5329 | 2128 |
+| swapped-controls | 928×510 | 21380 | 9176 |
+| confirmed | 1440×900 | 85446 | 35200 |
 
 ## 更新功能配图
 
