@@ -618,7 +618,9 @@ def queued_change(page, record, outcome, exit_mode, painted=False):
     page.evaluate("ok => window.finishRetry(ok)", outcome == "granted")
     if outcome == "denied":
         expect(page.get_by_role("status")).to_contain_text("无法进入全屏")
-        page.wait_for_function("!document.fullscreenElement")
+        page.wait_for_function("!document.fullscreenElement", polling=10)
+        record["deniedCounts"] = page.evaluate("[calls, exits]")
+        assert record["deniedCounts"] == [2, 2]
         page.evaluate("document.dispatchEvent(new Event('fullscreenchange'))")
         check_listeners(page, record, "denied", 0)
         assert capture(page, record, "denied")["focus"] == "enter"
