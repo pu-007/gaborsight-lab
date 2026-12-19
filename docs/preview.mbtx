@@ -1,0 +1,213 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Only use Linux fonts. Some distributions also ship DejaVu with TeX Live.
+let fonts =
+  #|<fontconfig>
+  #|  <dir>/usr/share/fonts</dir>
+  #|  <dir>/usr/share/texmf-dist/fonts/truetype/public/dejavu</dir>
+  #|  <cachedir prefix="xdg">fontconfig</cachedir>
+  #|  <match><edit name="family" mode="append_last" binding="strong">
+  #|    <string>Noto Sans</string><string>Noto Sans CJK SC</string>
+  #|  </edit></match>
+  #|  <alias binding="strong"><family>monospace</family>
+  #|    <prefer><family>DejaVu Sans Mono</family></prefer>
+  #|  </alias>
+  #|  <selectfont><rejectfont><pattern/></rejectfont><acceptfont>
+  #|    <pattern><patelt name="family"><string>Noto Sans</string></patelt></pattern>
+  #|    <pattern><patelt name="family"><string>Noto Sans CJK SC</string></patelt></pattern>
+  #|    <pattern><patelt name="family"><string>DejaVu Sans Mono</string></patelt></pattern>
+  #|  </acceptfont></selectfont>
+  #|</fontconfig>
+
+///|
+/// Browser operations use the Python Playwright API, as in tests/preview.py.
+let capture =
+  #|import platform
+  #|from math import ceil
+  #|from pathlib import Path
+  #|from playwright.sync_api import expect, sync_playwright
+  #|
+  #|if platform.system() != 'Linux' or 'microsoft' not in platform.release().lower():
+  #|    raise RuntimeError('Use Linux Python in WSL')
+  #|size = {'width': 1440, 'height': 900}
+  #|errors = []
+  #|with sync_playwright() as pw:
+  #|    browser = pw.chromium.launch(headless=True)
+  #|    try:
+  #|        print('Chromium', browser.version)
+  #|        with browser.new_context(viewport=size, screen=size, device_scale_factor=1) as ctx:
+  #|            page = ctx.new_page()
+  #|            page.on('pageerror', lambda e: errors.append(str(e)))
+  #|            page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+  #|            page.goto(Path('index.html').resolve().as_uri())
+  #|            page.evaluate('document.fonts.ready')
+  #|            metrics = page.evaluate('''() => [screen.width, screen.height, innerWidth,
+  #|              innerHeight, devicePixelRatio, visualViewport.scale, !!document.fullscreenElement]''')
+  #|            print('screen, viewport, DPR, scale, fullscreen', metrics)
+  #|            assert metrics == [1440, 900, 1440, 900, 1, 1, False]
+  #|            cdp = ctx.new_cdp_session(page)
+  #|            cdp.send('DOM.enable')
+  #|            cdp.send('CSS.enable')
+  #|            root = cdp.send('DOM.getDocument')['root']['nodeId']
+  #|            for selector, family in [('header strong', 'Noto Sans'), ('small', 'DejaVu Sans Mono'),
+  #|                                     ('h1', 'Noto Sans CJK SC')]:
+  #|                node = cdp.send('DOM.querySelector', {'nodeId': root, 'selector': selector})
+  #|                used = cdp.send('CSS.getPlatformFontsForNode', node)['fonts']
+  #|                print(selector, used)
+  #|                assert family in {f['familyName'] for f in used}, family
+  #|
+  #|            swap = page.get_by_role('button', name='交换时段顺序')
+  #|            options = page.locator('.options')
+  #|            def shot(name, slots):
+  #|                fields = page.locator('.field')
+  #|                expect(fields).to_have_count(2)
+  #|                for index, pattern in enumerate(slots):
+  #|                    expect(fields.nth(index).locator('.patch')).to_have_count(sum(pattern))
+  #|                    actual = fields.nth(index).locator('span').evaluate_all(
+  #|                        "els => els.map(el => Number(el.classList.contains('patch')))" )
+  #|                    assert actual == pattern, (name, actual)
+  #|                page.evaluate('document.fonts.ready')
+  #|                boxes = fields.evaluate_all('''els => els.map(e => {
+  #|                  const {x,y,width,height} = e.getBoundingClientRect()
+  #|                  return [x,y,width,height].map(Math.round)
+  #|                })''')
+  #|                print(name, slots, boxes)
+  #|                page.screenshot(path=Path.home() / (name + '.png'), full_page=False)
+  #|                left, right = boxes
+  #|                assert left[2:] == right[2:] == [382, 198]
+  #|                assert right[0] - left[0] == 452 and right[1] == left[1]
+  #|                area = (left[0], left[1], right[0] + right[2] - left[0], left[3])
+  #|                top, button = options.bounding_box(), swap.bounding_box()
+  #|                controls = (round(top['x']) - 24, ceil(top['y']) - 24,
+  #|                            round(top['width']) + 48,
+  #|                            round(button['y'] + button['height']) - ceil(top['y']) + 50)
+  #|                assert controls[2:] == (928, 510) and area[2:] == (834, 198)
+  #|                assert (area[0] - controls[0], area[1] - controls[1]) == (47, 155)
+  #|                assert controls[0] >= 0 and controls[0] + controls[2] <= size['width']
+  #|                assert controls[1] >= 0 and controls[1] + controls[3] <= size['height']
+  #|                if name == 'swapped':
+  #|                    assert swap.evaluate('''el => {
+  #|                      const style = getComputedStyle(el)
+  #|                      return el.matches(':focus-visible') && style.outlineStyle === 'solid'
+  #|                        && style.outlineWidth === '3px' && style.outlineOffset === '3px'
+  #|                    }'''), 'Missing keyboard focus outline'
+  #|                    assert controls[0] + 6 <= button['x'] and controls[1] + 6 <= button['y']
+  #|                    assert button['x'] + button['width'] + 6 <= controls[0] + controls[2]
+  #|                    assert button['y'] + button['height'] + 6 <= controls[1] + controls[3]
+  #|                for suffix, rect in [('fields', area), ('controls', controls)]:
+  #|                    if suffix == 'controls' and name != 'swapped':
+  #|                        continue
+  #|                    clip = dict(zip(('x', 'y', 'width', 'height'), rect))
+  #|                    page.screenshot(path=Path.home() / f'{name}-{suffix}-ref.png',
+  #|                                    full_page=False, clip=clip)
+  #|                assert not errors, errors
+  #|                return area, controls
+  #|
+  #|            layout = shot('single', [[0,1,0], [0,0,0]])
+  #|            page.get_by_role('button', name='侧向掩蔽').click()
+  #|            assert shot('masked', [[1,1,1], [1,0,1]]) == layout
+  #|            page.keyboard.press('Tab')
+  #|            expect(swap).to_be_focused()
+  #|            page.keyboard.press('Enter')
+  #|            expect(swap).to_be_focused()
+  #|            assert shot('swapped', [[1,0,1], [1,1,1]]) == layout
+  #|            for label, (left, top, width, height) in zip(('fields', 'controls'), layout):
+  #|                geometry = f'{width}x{height}+{left}+{top}'
+  #|                print(label, geometry)
+  #|                (Path.home() / (label + '.txt')).write_text(geometry)
+  #|    finally:
+  #|        browser.close()
+
+///|
+async fn magick(args : Array[String]) -> String {
+  @process.run("magick", args, stdout=Collect, stderr=Collect, accepted_exit_code=code => {
+    code == 0
+  }).stdout_text()
+}
+
+///|
+async fn encode(out : String, name : String, size : String) -> Unit {
+  let png = "\{out}/\{name}.png"
+  let webp = "\{out}/\{name}.webp"
+  magick([
+    png, "-strip", "-define", "webp:lossless=true", "-define", "webp:method=6", webp,
+  ])
+  |> ignore
+  guard magick(["identify", "-format", "%wx%h", webp]) == size else {
+    fail("Unexpected size: \{name}")
+  }
+  magick(["compare", "-metric", "AE", png, webp, "null:"]) |> ignore
+  println(
+    "\{name} \{size} \{@fs.file_size(png)} -> \{@fs.file_size(webp)} bytes, AE=0",
+  )
+}
+
+///|
+fn main {
+  guard @env.args() is [_, tools] else {
+    fail("moonx docs/preview.mbtx /absolute/path/to/tools")
+  }
+  let out = @fs.tmpdir(prefix="lab-preview")
+  println("PNG / WebP: \{out}")
+  @fs.write_text(out + "/fonts.conf", fonts)
+  let _ = @process.run(
+    tools + "/venv/bin/python",
+    ["-I", "-c", capture],
+    inherit_env=false,
+    extra_env={
+      "HOME": out,
+      "PATH": "/usr/bin:/bin",
+      "LANG": "C.UTF-8",
+      "FONTCONFIG_FILE": out + "/fonts.conf",
+      "PLAYWRIGHT_BROWSERS_PATH": tools + "/pw",
+    },
+    accepted_exit_code=code => code == 0,
+  )
+  let fields = @fs.read_text(out + "/fields.txt")
+  let controls = @fs.read_text(out + "/controls.txt")
+  for state in ["single", "masked", "swapped"] {
+    let source = "\{out}/\{state}.png"
+    encode(out, state, "1440x900")
+    magick([
+      source,
+      "-crop",
+      fields,
+      "+repage",
+      "-strip",
+      "PNG24:\{out}/\{state}-fields.png",
+    ])
+    |> ignore
+    check_crop(out, state + "-fields", "834x198")
+  }
+  magick([
+    out + "/swapped.png",
+    "-crop",
+    controls,
+    "+repage",
+    "-strip",
+    "PNG24:\{out}/swapped-controls.png",
+  ])
+  |> ignore
+  check_crop(out, "swapped-controls", "928x510")
+}
+
+///|
+async fn check_crop(out : String, name : String, size : String) -> Unit {
+  magick([
+    "compare",
+    "-metric",
+    "AE",
+    "\{out}/\{name}-ref.png",
+    "\{out}/\{name}.png",
+    "null:",
+  ])
+  |> ignore
+  encode(out, name, size)
+}
