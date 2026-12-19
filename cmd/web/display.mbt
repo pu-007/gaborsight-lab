@@ -1,72 +1,18 @@
 ///|
-/// A native change can precede delivery of the promise. Only the pending
-/// request subscribes to entry, even when the promise never settles.
-extern "js" fn watch_entry(entered : () -> Unit) -> () -> Unit =
-  #| entered => {
-  #|   const check = () => {
-  #|     if (document.fullscreenElement === document.documentElement) entered()
-  #|   }
-  #|   document.addEventListener('fullscreenchange', check)
-  #|   return () => document.removeEventListener('fullscreenchange', check)
-  #| }
-
-///|
-priv suberror EntryWatch {
-  Entering(Int32, @cmd.Emit[CalibrationMsg])
-}
-
-///|
-/// fullscreenchange has no request id. When requests overlap, only the new
-/// promise can authorize entry. Keep that decision for its whole lifetime.
-fn calibration_subscriptions() -> (Calibration, @cmd.Emit[CalibrationMsg]) -> @sub.Sub {
-  let mut outstanding = 0
-  let loader = @sub.SubLoader((payload, scheduler) => {
-    guard payload is EntryWatch::Entering(id, emit) else { return None }
-    let stop = if outstanding == 0 {
-      watch_entry(() => scheduler.add(emit(Finished(id, None))))
-    } else {
-      () => ()
-    }
-    outstanding += 1
-    set_fullscreen(true, (supported, ok) => {
-      outstanding -= 1
-      let failure = if !supported {
-        Some(
-          "浏览器不支持全屏。请用支持全屏的桌面浏览器打开此页后重试。",
-        )
-      } else if !ok {
-        Some(
-          "无法进入全屏。请允许此页使用全屏，或在独立窗口打开后重试。",
-        )
+fn calibration_subscriptions(
+  state : Calibration,
+  emit : @cmd.Emit[CalibrationMsg],
+) -> @sub.Sub {
+  guard state.pending || state.active else { return @sub.none }
+  @sub.on_key_down(
+    @cmd.Emit(event => {
+      if event.key() == "Escape" && !event.is_composing() && !event.repeat() {
+        emit(Cancel)
       } else {
-        None
+        @cmd.none
       }
-      scheduler.add(emit(Finished(id, failure)))
-    })
-    Some({ unload: _ => stop(), update_tagger: _ => (), })
-  })
-  (state, emit) => {
-    guard state.pending || state.active else { return @sub.none }
-    let escape = @sub.on_key_down(
-      @cmd.Emit(event => {
-        if event.key() == "Escape" && !event.is_composing() && !event.repeat() {
-          emit(Request(false))
-        } else {
-          @cmd.none
-        }
-      }),
-    )
-    if state.active {
-      return escape
-    }
-    let entry = @sub.custom_sub(
-      "entry-\{state.request}",
-      Local,
-      Entering(state.request, emit),
-      loader,
-    )
-    @sub.batch([escape, entry])
-  }
+    }),
+  )
 }
 
 ///|
@@ -140,22 +86,24 @@ extern "js" fn read_surface(
   #| }
 
 ///|
+extern "js" fn stop_display() =
+  #| () => document.getElementById('surface')?.stopWatching?.()
+
+///|
 /// Watch only during this fullscreen session. Browsers need not fire resize
 /// on a move between monitors. Resample on focus and before confirmation too.
 extern "js" fn watch_display(sample : (Bool, Bool) -> Unit) =
   #| sample => {
   #|   const canvas = document.getElementById('surface')
-  #|   // A cancelled entry and its retry may share one render flush.
-  #|   if (!canvas || canvas.dataset.watching) return
-  #|   canvas.dataset.watching = 'true'
+  #|   // Two sessions can share a canvas when exit and retry fit in one frame.
+  #|   if (!canvas) return
+  #|   canvas.stopWatching?.()
   #|   const controller = new AbortController()
   #|   const options = {signal: controller.signal}
   #|   const refresh = () => {
+  #|     if (controller.signal.aborted) return
   #|     if (document.fullscreenElement !== document.documentElement || !canvas.isConnected) {
-  #|       controller.abort()
-  #|       clearInterval(timer)
-  #|       observer?.disconnect()
-  #|       mutations.disconnect()
+  #|       canvas.stopWatching()
   #|     }
   #|     if (canvas.isConnected) sample(false, false)
   #|   }
@@ -169,6 +117,13 @@ extern "js" fn watch_display(sample : (Bool, Bool) -> Unit) =
   #|       sample(false, true)
   #|     }
   #|   })
+  #|   canvas.stopWatching = () => {
+  #|     controller.abort()
+  #|     clearInterval(timer)
+  #|     observer?.disconnect()
+  #|     mutations.disconnect()
+  #|     delete canvas.stopWatching
+  #|   }
   #|   const watchDpr = () => {
   #|     window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener?.('change', () => {
   #|       refresh()
@@ -192,13 +147,24 @@ extern "js" fn watch_display(sample : (Bool, Bool) -> Unit) =
   #| }
 
 ///|
-fn exit_fullscreen(
+/// fullscreenchange has no request id. Even an already resolved request may
+/// have events queued, so only the promise for this request can grant entry.
+fn fullscreen(
+  enter : Bool,
   request : Int32,
   emit : @cmd.Emit[CalibrationMsg],
 ) -> @cmd.Cmd {
   @cmd.custom_cmd(scheduler => {
-    set_fullscreen(false, (_, ok) => {
-      let failure = if !ok {
+    set_fullscreen(enter, (supported, ok) => {
+      let failure = if !supported {
+        Some(
+          "浏览器不支持全屏。请用支持全屏的桌面浏览器打开此页后重试。",
+        )
+      } else if !ok && enter {
+        Some(
+          "无法进入全屏。请允许此页使用全屏，或在独立窗口打开后重试。",
+        )
+      } else if !ok {
         Some("退出失败，请按 Esc 离开全屏。")
       } else {
         None
@@ -257,14 +223,21 @@ fn calibration_update(
 ) -> (Calibration, @cmd.Cmd) {
   let next = transition(state, event)
   let effect = match event {
-    Request(false) if next.request != state.request =>
-      exit_fullscreen(next.request, emit)
-    Request(false) if !next.active && (state.pending || state.active) =>
+    _ if next.request != state.request =>
+      fullscreen(!next.active, next.request, emit)
+    Cancel | Request(false) if !next.active && (state.pending || state.active) =>
       @cmd.batch([
         release_fullscreen(next.request, emit),
-        @cmd.custom_cmd(_ => focus_control("enter")),
+        @cmd.custom_cmd(kind=AfterRender, _ => focus_control("enter")),
       ])
-    Finished(_, _) if !next.active && !next.pending && !state.active =>
+    Finished(id, Some(_)) if state.pending &&
+      !state.active &&
+      state.request == id =>
+      @cmd.batch([
+        release_fullscreen(id, emit),
+        @cmd.custom_cmd(kind=AfterRender, _ => focus_control("enter")),
+      ])
+    Finished(_, None) if !state.active && !state.pending =>
       release_fullscreen(state.request, emit)
     _ if !state.active && next.active =>
       @cmd.custom_cmd(kind=AfterRender, scheduler => {
@@ -283,5 +256,9 @@ fn calibration_update(
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("card-width"))
     _ => @cmd.none
   }
-  (next, effect)
+  if state.active && !next.active {
+    (next, @cmd.batch([@cmd.custom_cmd(_ => stop_display()), effect]))
+  } else {
+    (next, effect)
+  }
 }

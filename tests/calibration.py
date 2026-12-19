@@ -47,7 +47,7 @@ def metrics(page):
     }""")
 
 
-def capture(page, record, name, cdp=None):
+def capture(page, record, name, cdp=None, *, pending_entry=False):
     data = metrics(page)
     # Playwright's scale='css' can restore the original emulated DPR while
     # capturing. Scale only the screenshot clip, leaving the page untouched.
@@ -67,7 +67,10 @@ def capture(page, record, name, cdp=None):
         assert data["stable"], (data, after)
         assert data["png"] == data["viewport"], data
         assert data["overflow"] <= 0, data
-        if data["fullscreen"]:
+        if pending_entry:
+            assert data["fullscreen"] == "HTML" and data["buffer"] is None
+            assert data["distance"] is None and "正在请求全屏" in data["result"]
+        elif data["fullscreen"]:
             assert data["fullscreen"] == "HTML" and data["css"] == data["viewport"], data
             assert data["buffer"] == [round(x * data["dpr"]) for x in data["css"]], data
             assert data["screen"] == data["viewport"], data
@@ -368,8 +371,17 @@ def late_promise(page, record, entering):
         }))
       }
     }""", entering)
-    enter(page)
-    page.locator("#exit").click()
+    if entering:
+        # Even a real host change cannot authorize an unresolved request.
+        page.press("#enter", "Enter")
+        page.wait_for_function("document.fullscreenElement && window.release !== undefined")
+        expect(page.get_by_role("status")).to_contain_text("正在请求全屏")
+        capture(page, record, "pending", pending_entry=True)
+        page.keyboard.press("Escape")
+        page.wait_for_function("!document.fullscreenElement")
+    else:
+        enter(page)
+        page.locator("#exit").click()
     expect(page.locator("#enter")).to_be_focused()
     aligned(page)
     before = capture(page, record, "before")
@@ -415,7 +427,7 @@ def native_denial(page, record):
     capture(page, record, "retry")
 
 
-def check_listeners(page, record, name, expected):
+def check_listeners(page, record, name, expected, changes=None):
     # Count actual listeners in the isolated test page without wrapping DOM APIs.
     cdp = page.context.new_cdp_session(page)
     try:
@@ -426,7 +438,7 @@ def check_listeners(page, record, name, expected):
     finally:
         cdp.detach()
     record.setdefault("listeners", {})[name] = counts
-    assert counts == [expected, expected], (name, counts)
+    assert counts == [expected, expected if changes is None else changes], (name, counts)
 
 
 def trace_entry(page):
@@ -443,15 +455,18 @@ def trace_entry(page):
     }""")
 
 
+def pause_frames(page):
+    page.evaluate("""() => {
+      const frame = window.requestAnimationFrame.bind(window), queue = []
+      window.requestAnimationFrame = f => queue.push(f)
+      window.resumeFrames = () => { window.requestAnimationFrame = frame; queue.forEach(f => frame(f)) }
+    }""")
+
+
 def immediate_escape(page, record, hold_frame=False, retry_before_frame=False):
     trace_entry(page)
     if hold_frame:
-        # Deterministically exercise the gap between API success and DOM patching.
-        page.evaluate("""() => {
-          const frame = window.requestAnimationFrame.bind(window), queue = []
-          window.requestAnimationFrame = f => queue.push(f)
-          window.resumeFrames = () => { window.requestAnimationFrame = frame; queue.forEach(f => frame(f)) }
-        }""")
+        pause_frames(page)
     page.press("#enter", "Enter")
     if hold_frame:
         page.wait_for_function("document.fullscreenElement === document.documentElement", polling=10)
@@ -555,6 +570,118 @@ def overlapping_entry(page, record):
     enter(page)
 
 
+def queued_change(page, record, outcome, exit_mode, painted=False):
+    # The first entry promise has settled. Its change notification can still
+    # reach the app while the previous exit failed or remains unresolved.
+    trace_entry(page)
+    page.evaluate("""mode => {
+      const root = document.documentElement, enter = root.requestFullscreen.bind(root)
+      const exit = document.exitFullscreen.bind(document)
+      window.calls = 0
+      window.exits = 0
+      root.requestFullscreen = () => {
+        if (++calls !== 2) return enter()
+        return new Promise((resolve, reject) => {
+          window.finishRetry = ok => ok ? enter().then(resolve, reject) : reject(new TypeError())
+        })
+      }
+      document.exitFullscreen = () => {
+        if (++exits !== 1) return exit()
+        if (mode === 'failed') return Promise.reject(new TypeError())
+        return new Promise((_, reject) => { window.failExit = () => reject(new TypeError()) })
+      }
+    }""", exit_mode)
+    if painted:
+        enter(page)
+        page.wait_for_function("entryEvents.some(e => e.event === 'fullscreenchange' && e.trusted)")
+        pause_frames(page)
+    else:
+        pause_frames(page)
+        page.press("#enter", "Enter")
+        page.wait_for_function("document.fullscreenElement === document.documentElement", polling=10)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Enter")
+    check_listeners(page, record, "beforePaint", 1, 0)
+    page.evaluate("window.resumeFrames()")
+    # Replay a change after the retry starts, regardless of the native event order.
+    page.evaluate("document.dispatchEvent(new Event('fullscreenchange'))")
+    expect(page.get_by_role("status")).to_contain_text("正在请求全屏")
+    check_listeners(page, record, "pending", 1, 0)
+    assert capture(page, record, "pending", pending_entry=True)["focus"] == "enter"
+    expect(page.locator("#confirm")).to_have_count(0)
+    page.keyboard.press("Enter")
+    record["counts"] = page.evaluate("[calls, exits]")
+    assert record["counts"] == [2, 1]
+    if exit_mode == "held" and outcome == "denied":
+        page.evaluate("window.failExit()")
+        expect(page.get_by_role("status")).to_contain_text("正在请求全屏")
+    page.evaluate("ok => window.finishRetry(ok)", outcome == "granted")
+    if outcome == "denied":
+        expect(page.get_by_role("status")).to_contain_text("无法进入全屏")
+        page.wait_for_function("!document.fullscreenElement")
+        page.evaluate("document.dispatchEvent(new Event('fullscreenchange'))")
+        check_listeners(page, record, "denied", 0)
+        assert capture(page, record, "denied")["focus"] == "enter"
+        enter(page)
+    else:
+        expect_entry(page)
+    confirm(page)
+    before = capture(page, record, "confirmed")
+    if exit_mode == "held" and outcome == "granted":
+        page.evaluate("window.failExit()")
+    page.evaluate("document.dispatchEvent(new Event('fullscreenchange'))")
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert capture(page, record, "late") == before
+    check_listeners(page, record, "late", 1)
+    record["events"] = page.evaluate("window.entryEvents")
+    keys = [e for e in record["events"] if e["event"] in ("Enter", "Escape")]
+    assert keys[2]["target"] == ("card-width" if painted else "enter")
+    assert keys[2]["fullscreen"] == "HTML" and keys[2]["trusted"]
+    assert any(e["event"] == "fullscreenchange" and not e["trusted"] for e in record["events"])
+    page.keyboard.press("Escape")
+    expect(page.locator("#enter")).to_be_focused()
+    check_listeners(page, record, "exit", 0)
+
+
+def adjacent_retry(page, record, hold_exit=False):
+    trace_entry(page)
+    if hold_exit:
+        enter(page)
+        # Normal Enter on the slider or distance field must not restart entry.
+        page.keyboard.press("Enter")
+        page.locator("#distance").fill("500")
+        page.keyboard.press("Enter")
+        expect(page.locator("#distance")).to_be_focused()
+        expect(page.locator("#distance")).to_have_value("500")
+        page.locator("#card-width").focus()
+        # Drain the input paint before installing the synthetic exit barrier.
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        pause_frames(page)
+    else:
+        page.press("#enter", "Enter")
+    page.keyboard.press("Escape")
+    if hold_exit:
+        page.wait_for_function("!document.fullscreenElement", polling=10)
+    page.keyboard.press("Enter")
+    if hold_exit:
+        page.evaluate("window.resumeFrames()")
+    record["events"] = page.evaluate("window.entryEvents")
+    keys = [e for e in record["events"] if e["event"] in ("Enter", "Escape")]
+    assert [e["event"] for e in keys[-3:]] == ["Enter", "Escape", "Enter"]
+    assert all(e["trusted"] for e in keys)
+    last = keys[-1]
+    assert last["trusted"] and last["target"] in ("enter", "card-width")
+    if hold_exit:
+        assert last["target"] == "card-width" and not last["fullscreen"]
+    expect_entry(page)
+    record["events"] = page.evaluate("window.entryEvents")
+    check_listeners(page, record, "retry", 1)
+    capture(page, record, "retry")
+    page.keyboard.press("Escape")
+    expect(page.locator("#enter")).to_be_focused()
+    check_listeners(page, record, "exit", 0)
+
+
 def run(browser, case, viewport, dpr, action, *args):
     context = browser.new_context(viewport=viewport, device_scale_factor=dpr)
     page = context.new_page()
@@ -578,6 +705,11 @@ def run(browser, case, viewport, dpr, action, *args):
 
 def check_calibration(browser):
     base = {"width": 1440, "height": 900}
+    for outcome in ["denied", "granted"]:
+        for mode in ["failed", "held"]:
+            run(browser, f"queued-{mode}-{outcome}", base, 1, queued_change, outcome, mode)
+            run(browser, f"painted-{mode}-{outcome}", base, 1, queued_change, outcome, mode, True)
+    run(browser, "slider-handoff", base, 1, adjacent_retry, True)
     run(browser, "held-frame", base, 1, immediate_escape, True)
     run(browser, "held-frame-retry", base, 1, immediate_escape, True, True)
     run(browser, "overlap", base, 1, overlapping_entry)
@@ -610,6 +742,7 @@ def check_immediate_escape():
     for i in range(12):
         with headless_browser() as browser:
             run(browser, f"native-escape-{i}", {"width": 1440, "height": 900}, 1, immediate_escape)
+            run(browser, f"native-retry-{i}", {"width": 1440, "height": 900}, 1, adjacent_retry)
 
 
 if __name__ == "__main__":

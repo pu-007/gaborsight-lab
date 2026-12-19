@@ -55,9 +55,45 @@ fn entered(state : Calibration) -> Calibration {
 }
 
 ///|
+test "retry during focus handoff needs its own grant before confirmation" {
+  let display = desktop()
+  let active = transition(entered(calibration()), Observed(display))
+  let ready = transition(active, Distance("500"))
+  let confirmed = transition(ready, Confirm(display, 400))
+  assert_true(confirmed.confirmed is Some(_))
+  assert_true(transition(confirmed, Request(true)) == confirmed)
+  for previous in [active, confirmed] {
+    let cancelled = transition(previous, Cancel)
+    assert_true(!cancelled.active && !cancelled.pending)
+    assert_true(cancelled.confirmed is None && cancelled.distance == "")
+    let retry = transition(cancelled, Request(true))
+    assert_true(
+      retry.pending && !retry.active && retry.request > previous.request,
+    )
+    for
+      event in [
+        Request(true),
+        Left,
+        Observed(display),
+        Distance("500"),
+        Confirm(display, 400),
+        Finished(previous.request, None),
+        CleanupFailed(previous.request),
+      ] {
+      assert_true(transition(retry, event) == retry)
+    }
+    let denied = transition(retry, Finished(retry.request, Some("denied")))
+    assert_true(!denied.pending && !denied.active && denied.confirmed is None)
+    assert_true(entered(denied).active)
+    let granted = transition(retry, Finished(retry.request, None))
+    assert_true(granted.active && !granted.pending && granted.distance == "")
+  }
+}
+
+///|
 test "escape cancels entry before the first frame and permits immediate retry" {
   let waiting = transition(calibration(), Request(true))
-  let cancelled = transition(waiting, Request(false))
+  let cancelled = transition(waiting, Cancel)
   assert_true(!cancelled.pending && !cancelled.active)
   assert_true(cancelled.confirmed is None && cancelled.distance == "")
   let retry = transition(cancelled, Request(true))

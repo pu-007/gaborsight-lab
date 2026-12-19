@@ -20,7 +20,7 @@ fn preview() -> @rabbita.Val[@rabbita.Html] {
   let (screen, adjust) = @rabbita.create_state(
     calibration(),
     update=calibration_update,
-    subscriptions=calibration_subscriptions(),
+    subscriptions=calibration_subscriptions,
   )
   state.view2(screen, (s, c) => {
     if c.active {

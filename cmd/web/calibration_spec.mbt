@@ -38,7 +38,8 @@ priv struct Calibration {
 priv enum CalibrationMsg {
   // An exit while entering cancels immediately, without waiting for the API.
   Request(Bool)
-  // None means the requested fullscreen state was observed in the browser.
+  Cancel
+  // Only a matching API promise can grant entry, never fullscreenchange.
   Finished(Int32, String?)
   CleanupFailed(Int32)
   Left

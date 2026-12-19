@@ -62,7 +62,17 @@ fn calibration_view(
           max=limit,
           step=1,
           value=c.width.to_string(),
-          attrs=@html.Attrs::build().aria_describedby("keys"),
+          attrs=@html.Attrs::build()
+            .aria_describedby("keys")
+            .on_keydown(event => {
+              if event.key() == "Enter" &&
+                !event.repeat() &&
+                !event.is_composing() {
+                emit(Request(true))
+              } else {
+                @cmd.none
+              }
+            }),
           on_input=emit.map(value => {
             Adjust(@string.parse_int(value) catch { _ => c.width })
           }),

@@ -60,6 +60,8 @@ fn Calibration::can_confirm(self : Calibration) -> Bool {
 ///|
 fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
   match event {
+    Cancel if state.active && !state.pending => transition(state, Left)
+    Cancel => transition(state, Request(false))
     // Fullscreen can already be granted while the preview still owns focus.
     Request(false) if state.display is None && (state.pending || state.active) =>
       {
@@ -69,7 +71,16 @@ fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
       }
     Request(enter) => {
       guard !state.pending && state.active != enter else { return state }
-      { ..state, request: state.request + 1, pending: true, }
+      {
+        ..state,
+        request: state.request + 1,
+        pending: true,
+        notice: if enter {
+          "正在请求全屏，按 Esc 可取消。"
+        } else {
+          state.notice
+        },
+      }
     }
     Finished(request, failure) => {
       guard state.pending && state.request == request else { return state }
