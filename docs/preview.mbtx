@@ -1,0 +1,161 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Only use Linux fonts. Some distributions also ship DejaVu with TeX Live.
+let fonts =
+  #|<fontconfig>
+  #|  <dir>/usr/share/fonts</dir>
+  #|  <dir>/usr/share/texmf-dist/fonts/truetype/public/dejavu</dir>
+  #|  <cachedir prefix="xdg">fontconfig</cachedir>
+  #|  <match><edit name="family" mode="append_last" binding="strong">
+  #|    <string>Noto Sans</string><string>Noto Sans CJK SC</string>
+  #|  </edit></match>
+  #|  <alias binding="strong"><family>monospace</family>
+  #|    <prefer><family>DejaVu Sans Mono</family></prefer>
+  #|  </alias>
+  #|  <selectfont><rejectfont><pattern/></rejectfont><acceptfont>
+  #|    <pattern><patelt name="family"><string>Noto Sans</string></patelt></pattern>
+  #|    <pattern><patelt name="family"><string>Noto Sans CJK SC</string></patelt></pattern>
+  #|    <pattern><patelt name="family"><string>DejaVu Sans Mono</string></patelt></pattern>
+  #|  </acceptfont></selectfont>
+  #|</fontconfig>
+
+///|
+/// Browser operations use the Python Playwright API, as in tests/preview.py.
+let capture =
+  #|import platform
+  #|from pathlib import Path
+  #|from playwright.sync_api import expect, sync_playwright
+  #|
+  #|if platform.system() != 'Linux' or 'microsoft' not in platform.release().lower():
+  #|    raise RuntimeError('Use Linux Python in WSL')
+  #|size = {'width': 1440, 'height': 900}
+  #|errors = []
+  #|with sync_playwright() as pw:
+  #|    browser = pw.chromium.launch(headless=True)
+  #|    try:
+  #|        print('Chromium', browser.version)
+  #|        with browser.new_context(viewport=size, screen=size, device_scale_factor=1) as ctx:
+  #|            page = ctx.new_page()
+  #|            page.on('pageerror', lambda e: errors.append(str(e)))
+  #|            page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+  #|            page.goto(Path('index.html').resolve().as_uri())
+  #|            page.evaluate('document.fonts.ready')
+  #|            metrics = page.evaluate('''() => [screen.width, screen.height, innerWidth,
+  #|              innerHeight, devicePixelRatio, visualViewport.scale, !!document.fullscreenElement]''')
+  #|            print('screen, viewport, DPR, scale, fullscreen', metrics)
+  #|            assert metrics == [1440, 900, 1440, 900, 1, 1, False]
+  #|            cdp = ctx.new_cdp_session(page)
+  #|            cdp.send('DOM.enable')
+  #|            cdp.send('CSS.enable')
+  #|            root = cdp.send('DOM.getDocument')['root']['nodeId']
+  #|            for selector, family in [('header strong', 'Noto Sans'), ('small', 'DejaVu Sans Mono'),
+  #|                                     ('h1', 'Noto Sans CJK SC')]:
+  #|                node = cdp.send('DOM.querySelector', {'nodeId': root, 'selector': selector})
+  #|                used = cdp.send('CSS.getPlatformFontsForNode', node)['fonts']
+  #|                print(selector, used)
+  #|                assert family in {f['familyName'] for f in used}, family
+  #|
+  #|            def shot(name, counts):
+  #|                fields = page.locator('.field')
+  #|                expect(fields).to_have_count(2)
+  #|                for i, n in enumerate(counts):
+  #|                    expect(fields.nth(i).locator('.patch')).to_have_count(n)
+  #|                page.evaluate('document.fonts.ready')
+  #|                boxes = fields.evaluate_all('''els => els.map(e => {
+  #|                  const {x,y,width,height} = e.getBoundingClientRect()
+  #|                  return [x,y,width,height].map(Math.round)
+  #|                })''')
+  #|                print(name, counts, boxes)
+  #|                page.screenshot(path=Path.home() / (name + '.png'), full_page=False)
+  #|                assert boxes == [[303,412,382,198], [755,412,382,198]], 'Check crop bounds'
+  #|                assert not errors, errors
+  #|
+  #|            shot('single', [1, 0])
+  #|            page.get_by_role('button', name='侧向掩蔽').click()
+  #|            shot('masked', [3, 2])
+  #|            swap = page.get_by_role('button', name='交换时段顺序')
+  #|            page.keyboard.press('Tab')
+  #|            expect(swap).to_be_focused()
+  #|            page.keyboard.press('Enter')
+  #|            expect(swap).to_be_focused()
+  #|            shot('swapped', [2, 3])
+  #|    finally:
+  #|        browser.close()
+
+///|
+async fn magick(args : Array[String]) -> String {
+  @process.run("magick", args, stdout=Collect, stderr=Collect, accepted_exit_code=code => {
+    code == 0
+  }).stdout_text()
+}
+
+///|
+async fn encode(out : String, name : String, size : String) -> Unit {
+  let png = "\{out}/\{name}.png"
+  let webp = "\{out}/\{name}.webp"
+  magick([
+    png, "-strip", "-define", "webp:lossless=true", "-define", "webp:method=6", webp,
+  ])
+  |> ignore
+  guard magick(["identify", "-format", "%wx%h", webp]) == size else {
+    fail("Unexpected size: \{name}")
+  }
+  magick(["compare", "-metric", "AE", png, webp, "null:"]) |> ignore
+  println(
+    "\{name} \{size} \{@fs.file_size(png)} -> \{@fs.file_size(webp)} bytes, AE=0",
+  )
+}
+
+///|
+fn main {
+  guard @env.args() is [_, tools] else {
+    fail("moonx docs/preview.mbtx /absolute/path/to/tools")
+  }
+  let out = @fs.tmpdir(prefix="lab-preview")
+  println("PNG / WebP: \{out}")
+  @fs.write_text(out + "/fonts.conf", fonts)
+  let _ = @process.run(
+    tools + "/venv/bin/python",
+    ["-I", "-c", capture],
+    inherit_env=false,
+    extra_env={
+      "HOME": out,
+      "PATH": "/usr/bin:/bin",
+      "LANG": "C.UTF-8",
+      "FONTCONFIG_FILE": out + "/fonts.conf",
+      "PLAYWRIGHT_BROWSERS_PATH": tools + "/pw",
+    },
+    accepted_exit_code=code => code == 0,
+  )
+  for state in ["single", "masked", "swapped"] {
+    let source = "\{out}/\{state}.png"
+    encode(out, state, "1440x900")
+    magick([
+      source,
+      "-crop",
+      "834x198+303+412",
+      "+repage",
+      "-strip",
+      "PNG24:\{out}/\{state}-fields.png",
+    ])
+    |> ignore
+    encode(out, state + "-fields", "834x198")
+  }
+  magick([
+    out + "/swapped.png",
+    "-crop",
+    "928x510+256+257",
+    "+repage",
+    "-strip",
+    "PNG24:\{out}/swapped-controls.png",
+  ])
+  |> ignore
+  encode(out, "swapped-controls", "928x510")
+}

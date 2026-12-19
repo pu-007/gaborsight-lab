@@ -1,12 +1,14 @@
 # GaborSight Lab
 
-GaborSight Lab 是面向成人弱视视觉感知训练的实验性 Web 应用，使用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发。**目前可预览两种任务布局。** 两个时段并排显示，条纹圆点只标记位置。页面未经校准，不计时，也不采集作答。
+GaborSight Lab 是面向成人弱视视觉感知训练的实验性 Web 应用，使用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发。预览可以帮助读者看懂两时段任务的布局。长期目标是让用户在多次训练中使用五种模式，中断后继续练习，并能查清每条记录对应的刺激与作答。
 
 [文档目录](docs/README.md) · [五种模式与训练数据](docs/training.md#计划中的五种训练模式) · [应用状态](docs/application.md) · [复现视觉检查](docs/testing.md)
 
+**当前能体验的是协议预览。** 选择单目标检测或侧向掩蔽，再交换两个时段。掩蔽条件下两边都有侧翼，只有一个时段含中心目标。页面同时展示两张示意图，条纹圆点只是位置标记。尚未接入 Science、校准或计时，没有可用于研究的测量结果。
+
 ## 哪一段出现了中心目标？
 
-打开页面时，「单目标检测」只在时段 01 的正中显示一个圆点。选择「侧向掩蔽」，两栏各多出一对侧翼。再按「交换时段顺序」，观察两栏正中有什么变化。
+初始目标在时段 01。下图是选择「侧向掩蔽」后，用 `Tab` 聚焦「交换时段顺序」并按 `Enter` 的结果。橙框标出键盘焦点。
 
 [![侧向掩蔽预览中，时段 01 仅有侧翼，时段 02 的两个侧翼之间多了中心目标。交换按钮带有橙色焦点框。](docs/images/preview/swapped-controls.webp)](docs/images/preview/swapped.webp)
 
