@@ -60,6 +60,13 @@ fn Calibration::can_confirm(self : Calibration) -> Bool {
 ///|
 fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
   match event {
+    // Fullscreen can already be granted while the preview still owns focus.
+    Request(false) if state.display is None && (state.pending || state.active) =>
+      {
+        ..calibration(),
+        request: state.request,
+        notice: "已取消全屏校准，校准输入已清除。可重新进入全屏校准。",
+      }
     Request(enter) => {
       guard !state.pending && state.active != enter else { return state }
       { ..state, request: state.request + 1, pending: true, }
@@ -74,6 +81,15 @@ fn transition(state : Calibration, event : CalibrationMsg) -> Calibration {
         { ..calibration(), request, active: true, }
       }
     }
+    CleanupFailed(request) =>
+      if !state.active && !state.pending && request == state.request {
+        {
+          ..state,
+          notice: "退出失败，请使用浏览器的退出全屏功能。",
+        }
+      } else {
+        state
+      }
     _ if !state.active => state
     Left =>
       {

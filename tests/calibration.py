@@ -78,6 +78,10 @@ def capture(page, record, name, cdp=None):
 def enter(page):
     entry = page.get_by_role("button", name="全屏校准")
     entry.press("Enter")
+    expect_entry(page)
+
+
+def expect_entry(page):
     expect(page.locator("#card-width")).to_be_focused()
     page.wait_for_function("document.fullscreenElement === document.documentElement && document.querySelector('#surface').dataset.size")
     expect(page.locator("#distance")).to_have_value("")
@@ -102,6 +106,12 @@ def repeat_click(page, record):
     box = button.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     record["click"] = [x, y]
+    page.evaluate("""() => {
+      window.hits = []
+      document.addEventListener('click', e => hits.push(e.target.id), true)
+    }""")
+    if record["case"] == "wide":
+        record["historicalHit"] = page.evaluate("document.elementFromPoint(1536, 712.71)?.id")
     capture(page, record, "before-click")
     page.mouse.click(x, y)
     expect(page.locator("#result")).to_contain_text("输入已确认")
@@ -109,6 +119,8 @@ def repeat_click(page, record):
     page.mouse.click(x, y)
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     capture(page, record, "after-click")
+    record["hits"] = page.evaluate("window.hits")
+    assert record["hits"] == ["confirm", "confirm"]
     expect(distance).to_have_value("500")
     expect(button).to_be_focused()
     expect(page.locator("#result")).to_contain_text("输入已确认")
@@ -397,9 +409,150 @@ def native_denial(page, record):
     cdp.send("Runtime.evaluate", {"expression": "document.querySelector('#enter').click()",
                                   "userGesture": False})
     expect(page.get_by_role("status")).to_contain_text("无法进入全屏")
+    check_listeners(page, record, "denied", 0)
     assert not capture(page, record, "denied")["fullscreen"]
     enter(page)
     capture(page, record, "retry")
+
+
+def check_listeners(page, record, name, expected):
+    # Count actual listeners in the isolated test page without wrapping DOM APIs.
+    cdp = page.context.new_cdp_session(page)
+    try:
+        counts = cdp.send("Runtime.evaluate", {
+            "expression": "['keydown','fullscreenchange'].map(k => getEventListeners(document)[k]?.length || 0)",
+            "includeCommandLineAPI": True, "returnByValue": True,
+        })["result"]["value"]
+    finally:
+        cdp.detach()
+    record.setdefault("listeners", {})[name] = counts
+    assert counts == [expected, expected], (name, counts)
+
+
+def trace_entry(page):
+    # Use window capture so the document listener counts only include the app.
+    page.evaluate("""() => {
+      window.entryEvents = []
+      for (const type of ['keydown', 'fullscreenchange', 'focusin']) {
+        window.addEventListener(type, e => entryEvents.push({
+          ms: performance.now(), event: e.key || e.type, trusted: e.isTrusted,
+          target: e.target.id || e.target.tagName, fullscreen: document.fullscreenElement?.tagName || null,
+          rendered: !!document.querySelector('#surface')
+        }), true)
+      }
+    }""")
+
+
+def immediate_escape(page, record, hold_frame=False, retry_before_frame=False):
+    trace_entry(page)
+    if hold_frame:
+        # Deterministically exercise the gap between API success and DOM patching.
+        page.evaluate("""() => {
+          const frame = window.requestAnimationFrame.bind(window), queue = []
+          window.requestAnimationFrame = f => queue.push(f)
+          window.resumeFrames = () => { window.requestAnimationFrame = frame; queue.forEach(f => frame(f)) }
+        }""")
+    page.press("#enter", "Enter")
+    if hold_frame:
+        page.wait_for_function("document.fullscreenElement === document.documentElement", polling=10)
+    page.keyboard.press("Escape")
+    if retry_before_frame:
+        page.keyboard.press("Enter")
+    if hold_frame:
+        page.evaluate("window.resumeFrames()")
+    page.wait_for_timeout(810)
+    record["events"] = page.evaluate("window.entryEvents")
+    keys = [e for e in record["events"] if e["event"] == "Escape"]
+    assert len(keys) == 1 and keys[0]["trusted"]
+    if hold_frame:
+        assert keys[0]["fullscreen"] == "HTML" and not keys[0]["rendered"]
+    if retry_before_frame:
+        assert [e["target"] for e in record["events"] if e["event"] == "Enter"] == ["enter", "enter"]
+        expect_entry(page)
+        check_listeners(page, record, "retry", 1)
+        capture(page, record, "retry")
+        page.keyboard.press("Escape")
+        expect(page.locator("#enter")).to_be_focused()
+        check_listeners(page, record, "exit", 0)
+        return
+    data = capture(page, record, "after")
+    assert not data["fullscreen"] and data["focus"] == "enter" and "已清除" in data["result"]
+    expect(page.locator("#surface")).to_have_count(0)
+    check_listeners(page, record, "after", 0)
+    enter(page)
+    check_listeners(page, record, "retry", 1)
+    capture(page, record, "retry")
+
+
+def cancel_pending(page, record, retry, reject):
+    trace_entry(page)
+    # Hold the call itself, not just its notification. A late success really
+    # enters Chromium fullscreen even if the app already cancelled the request.
+    page.evaluate("""() => {
+      const root = document.documentElement, native = root.requestFullscreen.bind(root)
+      window.calls = 0
+      root.requestFullscreen = () => {
+        if (++calls > 1) return native()
+        return new Promise((resolve, reject) => {
+          window.release = fail => {
+            if (fail) return reject(new TypeError())
+            return native().then(resolve)
+          }
+        })
+      }
+    }""")
+    page.press("#enter", "Enter")
+    page.keyboard.press("Escape")
+    if retry:
+        page.keyboard.press("Enter")
+        expect_entry(page)
+        confirm(page)
+    else:
+        expect(page.get_by_role("status")).to_contain_text("已取消")
+        expect(page.locator("#enter")).to_be_focused()
+    record["calls"] = page.evaluate("window.calls")
+    assert record["calls"] == (2 if retry else 1)
+    check_listeners(page, record, "before", int(retry))
+    before = capture(page, record, "before")
+    page.evaluate("fail => window.release(fail)", reject)
+    page.wait_for_timeout(810)
+    record["events"] = page.evaluate("window.entryEvents")
+    assert capture(page, record, "released") == before
+    check_listeners(page, record, "released", int(retry))
+    if not retry:
+        assert not any(e["rendered"] for e in record["events"])
+        enter(page)
+    page.keyboard.press("Escape")
+    expect(page.locator("#enter")).to_be_focused()
+    check_listeners(page, record, "exit", 0)
+
+
+def overlapping_entry(page, record):
+    # The first change event has no id and must not be credited to the retry.
+    trace_entry(page)
+    page.evaluate("""() => {
+      const root = document.documentElement, native = root.requestFullscreen.bind(root)
+      window.calls = 0
+      root.requestFullscreen = () => new Promise((resolve, reject) => {
+        if (++calls === 1) window.release = () => native().then(resolve)
+        else window.denyRetry = () => { delete root.requestFullscreen; reject(new TypeError()) }
+      })
+    }""")
+    page.press("#enter", "Enter")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Enter")
+    record["calls"] = page.evaluate("window.calls")
+    assert record["calls"] == 2
+    page.evaluate("window.release()")
+    page.wait_for_function("entryEvents.some(e => e.event === 'fullscreenchange')")
+    page.evaluate("window.denyRetry()")
+    expect(page.get_by_role("status")).to_contain_text("无法进入全屏")
+    page.wait_for_function("!document.fullscreenElement")
+    record["events"] = page.evaluate("window.entryEvents")
+    assert not any(e["rendered"] for e in record["events"])
+    assert capture(page, record, "denied")["focus"] == "enter"
+    check_listeners(page, record, "denied", 0)
+    enter(page)
 
 
 def run(browser, case, viewport, dpr, action, *args):
@@ -425,6 +578,13 @@ def run(browser, case, viewport, dpr, action, *args):
 
 def check_calibration(browser):
     base = {"width": 1440, "height": 900}
+    run(browser, "held-frame", base, 1, immediate_escape, True)
+    run(browser, "held-frame-retry", base, 1, immediate_escape, True, True)
+    run(browser, "overlap", base, 1, overlapping_entry)
+    for retry in [False, True]:
+        for reject in [False, True]:
+            case = f"cancel-{'retry' if retry else 'idle'}-{'reject' if reject else 'success'}"
+            run(browser, case, base, 1, cancel_pending, retry, reject)
     for name, viewport, dpr, expected in [
         ("wide", {"width": 1920, "height": 1080}, 2, (856, [3840, 2160])),
         ("laptop", base, 1.25, (535, [1800, 1125])),
@@ -446,6 +606,13 @@ def check_calibration(browser):
         run(browser, f"fast-{i}", base, 1, fast_keys)
 
 
+def check_immediate_escape():
+    for i in range(12):
+        with headless_browser() as browser:
+            run(browser, f"native-escape-{i}", {"width": 1440, "height": 900}, 1, immediate_escape)
+
+
 if __name__ == "__main__":
     with headless_browser() as browser:
         check_calibration(browser)
+    check_immediate_escape()

@@ -36,9 +36,11 @@ priv struct Calibration {
 
 ///|
 priv enum CalibrationMsg {
+  // An exit while entering cancels immediately, without waiting for the API.
   Request(Bool)
   // None means the requested fullscreen state was observed in the browser.
   Finished(Int32, String?)
+  CleanupFailed(Int32)
   Left
   Observed(Display)
   // At least one dimension changed, even if the final sample looks identical.

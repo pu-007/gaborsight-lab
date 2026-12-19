@@ -55,6 +55,27 @@ fn entered(state : Calibration) -> Calibration {
 }
 
 ///|
+test "escape cancels entry before the first frame and permits immediate retry" {
+  let waiting = transition(calibration(), Request(true))
+  let cancelled = transition(waiting, Request(false))
+  assert_true(!cancelled.pending && !cancelled.active)
+  assert_true(cancelled.confirmed is None && cancelled.distance == "")
+  let retry = transition(cancelled, Request(true))
+  assert_true(retry.pending && retry.request != waiting.request)
+  let active = transition(retry, Finished(retry.request, None))
+  assert_true(active.active && !active.pending)
+  for state in [cancelled, retry, active] {
+    assert_true(transition(state, Finished(waiting.request, None)) == state)
+    assert_true(
+      transition(state, Finished(waiting.request, Some("late"))) == state,
+    )
+  }
+  let preview = transition(active, Request(false))
+  assert_true(!preview.active && !preview.pending)
+  assert_true(transition(preview, Request(true)).pending)
+}
+
+///|
 test "a stale fullscreen measurement cannot be confirmed or restored" {
   let d = desktop()
   let start = transition(entered(calibration()), Observed(d))
@@ -95,7 +116,8 @@ test "only one request can be pending and stale completions cannot change a late
   assert_true(!rejected.pending && !rejected.active)
   let retry = transition(rejected, Request(true))
   assert_true(transition(retry, Finished(first.request, None)) == retry)
-  let active = transition(retry, Finished(retry.request, None))
+  let granted = transition(retry, Finished(retry.request, None))
+  let active = transition(granted, Observed(desktop()))
   let leaving = transition(active, Request(false))
   assert_true(leaving.pending && leaving.active)
   assert_true(transition(leaving, Request(false)) == leaving)
