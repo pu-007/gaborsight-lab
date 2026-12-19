@@ -39,6 +39,12 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
 
 初版在 1920×1080、DPR 2 下，填写 `500` 并点击确认中心 (1536, 712.71)，面板随结果出现上移 44.86 CSS 像素。再次点击原坐标会误触「重新校准」，输入丢失。修复后面板固定预留三行反馈。回归脚本取一次确认中心坐标，首次确认后仍点原坐标，核对按钮位置、视距及确认状态。对照 `before-click`、`after-click` 和 JSON 的 `click`。窄屏另用 End 滚到底部查看 `scrolled`，再用 Shift+Tab 逐项返回退出按钮。
 
+### Esc 后何时截图
+
+[主线运行 50511084644](https://github.com/pu-007/gaborsight-lab/actions/runs/50511084644) 的 `wide` 用例在 `f00b3d5` 上失败。按 Esc 后，入口已经获焦，画布和视距框都已移除，但 `document.fullscreenElement` 在截图前仍为 `HTML`，截图后才是 `null`。`wide-escape.png` 与 `wide-failure.png` 的像素差为零，单看图片发现不了这个变化。
+
+运行 `python tests/calibration.py`，先看 `held-exit.json`。该用例在 1920×1080、DPR 2 下暂挂退出请求。`pendingExit` 记录入口获焦但浏览器仍全屏的状态。下一次读取全屏元素时返回当时的真实值，并放行原生退出。`events` 可核对 Esc、入口获焦与浏览器 `fullscreenchange` 的顺序。正式采图前既要看到入口获焦，也要等全屏元素变成 `null`。若退出未完成，等待会超时，不能把这一帧当成退出成功。`states.escape` 应显示 `focus` 为 `enter`、`fullscreen` 为 `null`、`stable` 为 `true`。四组宽屏的 `escape` 图使用同一检查，正常退出路径不注入延迟。
+
 ### 全屏会话与输入时序回归
 
 2026-12-18 在 WSL2 Linux、Chromium 159.0.8154.58、Playwright 1.66.0、MoonBit RC2 和 Rabbita 0.18.0 上复测。下表对照 `7ea60db` 和修复后的本地构建。除快速键入和请求失败外，使用 428 CSS px、500 mm。每个 JSON 对应一个独立的无头上下文，截图名由用例名与状态名组成。

@@ -233,8 +233,7 @@ def exercise(page, record, expected):
     enter(page)
     repeat_click(page, record)
     page.keyboard.press("Escape")
-    expect(page.locator("#enter")).to_be_focused()
-    assert not capture(page, record, "escape")["fullscreen"]
+    capture_escape(page, record)
     enter(page)
     confirm(page)
     page.keyboard.press("Tab")
@@ -247,6 +246,46 @@ def exercise(page, record, expected):
     page.keyboard.press("Enter")
     expect(page.locator("#enter")).to_be_focused()
     assert page.evaluate("document.fullscreenElement === null")
+
+
+def capture_escape(page, record):
+    expect(page.locator("#enter")).to_be_focused()
+    page.wait_for_function("document.fullscreenElement === null", timeout=5000)
+    after = capture(page, record, "escape")
+    assert not after["fullscreen"] and after["focus"] == "enter" and "已清除" in after["result"]
+
+
+def held_exit(page, record):
+    enter(page)
+    confirm(page)
+    trace_entry(page)
+    page.evaluate("""() => {
+      const exit = document.exitFullscreen.bind(document)
+      document.exitFullscreen = () => new Promise(resolve => {
+        window.releaseExit = () => resolve(exit())
+      })
+    }""")
+    page.keyboard.press("Escape")
+    expect(page.locator("#enter")).to_be_focused()
+    pending = record["pendingExit"] = metrics(page)
+    assert pending["fullscreen"] == "HTML" and pending["focus"] == "enter"
+    assert pending["buffer"] is None and pending["distance"] is None and "已清除" in pending["result"]
+    page.evaluate("""() => {
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        get() {
+          delete document.fullscreenElement
+          const current = document.fullscreenElement
+          window.releaseExit()
+          return current
+        }
+      })
+    }""")
+    try:
+        capture_escape(page, record)
+        page.wait_for_function("entryEvents.some(e => e.event === 'fullscreenchange' && !e.fullscreen && e.trusted)")
+    finally:
+        record["events"] = page.evaluate("entryEvents")
 
 
 def fallback(page, record):
@@ -707,6 +746,7 @@ def run(browser, case, viewport, dpr, action, *args):
 
 def check_calibration(browser):
     base = {"width": 1440, "height": 900}
+    run(browser, "held-exit", {"width": 1920, "height": 1080}, 2, held_exit)
     for outcome in ["denied", "granted"]:
         for mode in ["failed", "held"]:
             run(browser, f"queued-{mode}-{outcome}", base, 1, queued_change, outcome, mode)
