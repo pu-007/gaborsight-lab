@@ -1,9 +1,11 @@
 """Build first with moon build. Artifacts are local unless uploaded by CI."""
 import json
-import os
 from pathlib import Path
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import expect
+
+from browser import headless_browser
+from calibration import check_calibration, check_immediate_escape
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "_build" / "visual"
@@ -20,11 +22,11 @@ def capture(page, width, name, labels, counts):
     page.screenshot(path=OUTPUT / f"{width}-{name}.png", full_page=True)
 
 
-with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+with headless_browser() as browser:
     for width in (360, 1200):
-        page = browser.new_page(viewport={"width": width, "height": 820},
-                                device_scale_factor=1)
+        context = browser.new_context(viewport={"width": width, "height": 820},
+                                      device_scale_factor=1)
+        page = context.new_page()
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
@@ -43,7 +45,8 @@ with sync_playwright() as playwright:
             assert not errors, errors
         finally:
             metadata = {"chromium": browser.version, "viewport": page.viewport_size,
-                        "device_scale_factor": 1, "errors": errors}
+                        "device_scale_factor": 1, "headless": True, "errors": errors}
             (OUTPUT / f"{width}.json").write_text(json.dumps(metadata, indent=2))
-            page.close()
-    browser.close()
+            context.close()
+    check_calibration(browser)
+check_immediate_escape()
