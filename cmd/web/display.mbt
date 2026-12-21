@@ -1,21 +1,4 @@
 ///|
-fn calibration_subscriptions(
-  state : Calibration,
-  emit : @cmd.Emit[CalibrationMsg],
-) -> @sub.Sub {
-  guard state.pending || state.active else { return @sub.none }
-  @sub.on_key_down(
-    @cmd.Emit(event => {
-      if event.key() == "Escape" && !event.is_composing() && !event.repeat() {
-        emit(Cancel)
-      } else {
-        @cmd.none
-      }
-    }),
-  )
-}
-
-///|
 extern "js" fn set_fullscreen(enter : Bool, done : (Bool, Bool) -> Unit) =
   #| (enter, done) => {
   #|   const root = document.documentElement

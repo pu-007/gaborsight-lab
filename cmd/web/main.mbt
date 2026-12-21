@@ -14,17 +14,27 @@ fn interval(state : Preview, first~ : Bool) -> @rabbita.Html {
 }
 
 ///|
-fn preview() -> @rabbita.Val[@rabbita.Html] {
+fn preview(
+  renderer? : TrialRenderer,
+  target~ : Interval = Second,
+) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
-  let (screen, adjust) = @rabbita.create_state(
-    calibration(),
-    update=calibration_update,
-    subscriptions=calibration_subscriptions,
+  let (screen, dispatch) = @rabbita.create_state(
+    {
+      calibration: calibration(),
+      epoch: 0,
+      trial: trial_state(synthetic_plan(target~)),
+    },
+    update=(state, event, emit) => session_update(state, event, emit, renderer),
+    subscriptions=session_subscriptions,
   )
-  state.view2(screen, (s, c) => {
+  let adjust = dispatch.map(fn(msg) { Calibrate(msg) })
+  state.view2(screen, (s, session) => {
+    let c = session.calibration
     if c.active {
-      return calibration_view(c, adjust)
+      let extra = renderer.map(_ => trial_controls(session, dispatch))
+      return calibration_view(c, adjust, extra?)
     }
     @html.main_([
       @html.header([
@@ -75,5 +85,5 @@ fn preview() -> @rabbita.Val[@rabbita.Html] {
 
 ///|
 fn main {
-  @rabbita.new(preview).mount("app")
+  @rabbita.new(() => preview()).mount("app")
 }

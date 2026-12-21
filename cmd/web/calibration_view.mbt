@@ -2,6 +2,7 @@
 fn calibration_view(
   c : Calibration,
   emit : @cmd.Emit[CalibrationMsg],
+  extra? : @rabbita.Html,
 ) -> @rabbita.Html {
   let limit = if c.display is Some(d) { d.available.max(1) } else { c.width }
   let invalid = c.distance != "" && distance_mm(c.distance) is None
@@ -48,88 +49,97 @@ fn calibration_view(
         ]),
         @html.div(class="resolution", resolution),
       ]),
-      @html.div(class="panel", [
-        @html.small("全屏校准"),
-        @html.h2("设置观看条件"),
-        @html.label(for_="card-width", [
-          @html.strong("01　卡片宽度"),
-          @html.span("\{c.width} CSS px"),
-        ]),
-        @html.input(
-          id="card-width",
-          input_type=Range,
-          min=1,
-          max=limit,
-          step=1,
-          value=c.width.to_string(),
-          attrs=@html.Attrs::build()
-            .aria_describedby("keys")
-            .on_keydown(event => {
-              if event.key() == "Enter" &&
-                !event.repeat() &&
-                !event.is_composing() {
-                emit(Request(true))
-              } else {
-                @cmd.none
-              }
+      @html.div(
+        class="panel",
+        [
+          @html.small("全屏校准"),
+          @html.h2("设置观看条件"),
+          @html.label(for_="card-width", [
+            @html.strong("01　卡片宽度"),
+            @html.span("\{c.width} CSS px"),
+          ]),
+          @html.input(
+            id="card-width",
+            input_type=Range,
+            min=1,
+            max=limit,
+            step=1,
+            value=c.width.to_string(),
+            attrs=@html.Attrs::build()
+              .aria_describedby("keys")
+              .on_keydown(event => {
+                if event.key() == "Enter" &&
+                  !event.repeat() &&
+                  !event.is_composing() {
+                  emit(Request(true))
+                } else {
+                  @cmd.none
+                }
+              }),
+            on_input=emit.map(value => {
+              Adjust(@string.parse_int(value) catch { _ => c.width })
             }),
-          on_input=emit.map(value => {
-            Adjust(@string.parse_int(value) catch { _ => c.width })
-          }),
-        ),
-        @html.p(
-          id="keys",
-          "拖动滑块，或按 ← → 每次微调 1 像素。",
-        ),
-        @html.label(for_="distance", [@html.strong("02　观看距离（mm）")]),
-        @html.input(
-          id="distance",
-          inputmode="decimal",
-          auto_complete="off",
-          value=c.distance,
-          placeholder="例如 500",
-          required=true,
-          attrs=@html.Attrs::build()
-            .aria_describedby("hint")
-            .aria_invalid(invalid.to_string()),
-          on_input=emit.map(value => Distance(value)),
-        ),
-        @html.p(
-          id="hint",
-          class=if invalid { "warning" } else { "" },
-          if invalid {
-            "只填大于零的毫米数字，例如 500。"
-          } else {
-            "测量眼睛到屏幕的距离，保持坐姿不变。"
-          },
-        ),
-        @html.button(
-          id="confirm",
-          class="primary",
-          // Keep a stable Tab stop while the latest input awaits DOM patching.
-          // Confirm validates the current model again, including keyboard clicks.
-          attrs=@html.Attrs::build().aria_disabled(
-            (!c.can_confirm()).to_string(),
           ),
-          on_click=@cmd.custom_cmd(scheduler => {
-            sample_display(scheduler, emit, confirm=true)
-          }),
-          "确认校准输入",
-        ),
-        @html.button(id="restart", on_click=emit(Restart), "重新校准"),
-        @html.div(
-          id="result",
-          class=if c.confirmed is Some(_) {
-            "success"
-          } else if usable && c.notice == "" {
-            "guidance"
-          } else {
-            "notice"
+          @html.p(
+            id="keys",
+            "拖动滑块，或按 ← → 每次微调 1 像素。",
+          ),
+          @html.label(for_="distance", [
+            @html.strong("02　观看距离（mm）"),
+          ]),
+          @html.input(
+            id="distance",
+            inputmode="decimal",
+            auto_complete="off",
+            value=c.distance,
+            placeholder="例如 500",
+            required=true,
+            attrs=@html.Attrs::build()
+              .aria_describedby("hint")
+              .aria_invalid(invalid.to_string()),
+            on_input=emit.map(value => Distance(value)),
+          ),
+          @html.p(
+            id="hint",
+            class=if invalid { "warning" } else { "" },
+            if invalid {
+              "只填大于零的毫米数字，例如 500。"
+            } else {
+              "测量眼睛到屏幕的距离，保持坐姿不变。"
+            },
+          ),
+          @html.button(
+            id="confirm",
+            class="primary",
+            // Keep a stable Tab stop while the latest input awaits DOM patching.
+            // Confirm validates the current model again, including keyboard clicks.
+            attrs=@html.Attrs::build().aria_disabled(
+              (!c.can_confirm()).to_string(),
+            ),
+            on_click=@cmd.custom_cmd(scheduler => {
+              sample_display(scheduler, emit, confirm=true)
+            }),
+            "确认校准输入",
+          ),
+          @html.button(id="restart", on_click=emit(Restart), "重新校准"),
+          @html.div(
+            id="result",
+            class=if c.confirmed is Some(_) {
+              "success"
+            } else if usable && c.notice == "" {
+              "guidance"
+            } else {
+              "notice"
+            },
+            attrs=@html.Attrs::build().role("status"),
+            status,
+          ),
+          ..match extra {
+            Some(view) => [view]
+            None => []
           },
-          attrs=@html.Attrs::build().role("status"),
-          status,
-        ),
-      ]),
+        ],
+      ),
     ]),
     @html.footer(
       "仅准备本次全屏的校准输入，正式训练尚未开放。换屏、调整缩放或移动座位后请重新校准。",
