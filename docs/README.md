@@ -21,6 +21,8 @@ env -i HOME="$tools" PATH=/usr/bin:/bin LANG=C.UTF-8 \
 moonx docs/preview.mbtx "$tools"
 ```
 
+脚本在 `127.0.0.1` 临时端口提供入口、样式和构建出的 JS，采集结束后关闭服务。字体检查需要同源 HTTP，见[Chromium 148 对照](testing.md#字体采集与本地来源)。
+
 入口使用 Playwright 配套的 Linux Chromium Headless Shell（本次为 160.0.8195.19）。采集进程只传入临时 `HOME`、Linux `PATH`、`LANG`、字体配置和浏览器安装目录，清空显示与调试变量。显式设置 `headless=True`，使用独立非持久上下文，结束时关闭。无头启动失败即停止，不连接桌面或个人浏览器。
 
 1. 屏幕和视口均为 1440×900，DPR 1，缩放 100%。等待 `document.fonts.ready`，核对英文页眉使用 Noto Sans、等宽数字使用 DejaVu Sans Mono、中文标题使用 Noto Sans CJK SC。字体、浏览器或页面版本变化可能影响像素位置，先检查输出的字体名、图形区域坐标和原图。

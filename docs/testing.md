@@ -21,6 +21,18 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
 
 2026-12-18 在 Chromium 159.0.8154.58、DPR 1、360×820 与 1200×820 的本地检查中，八张图均已由多模态模型查看。窄屏两列标签完整，交换后橙色焦点框可见，宽屏两种侧翼条件位置一致。控制台错误和页面异常均为零。该证据只覆盖预览，未测试校准、计时、保存或训练效果。
 
+## 字体采集与本地来源
+
+在 WSL Linux、Playwright 1.66.0 和 Chromium Headless Shell 148.0.7778.96 上，用 `file:` 打开构建后的 `index.html`，附加页面 CDP 会话，依次发出 `DOM.enable` 和 `CSS.enable`。第二条命令触发 Chromium 的 `security/error`，位置为入口第 0 行第 0 列。仅停在初始预览也可复现。两处 URL 都指向同一入口，以下省略本机目录。
+
+~~~text
+Unsafe attempt to load URL file:///…/index.html from frame with URL file:///…/index.html. 'file:' URLs are treated as unique security origins.
+~~~
+
+在 `375f8df` 和 `deb7b03` 上，原按键脚本在右移 28 步、左移一步并截图后查询字体。148 两版各 26 例都报错，160.0.8195.19 共 52 例无错误。补采时仅按键和截图可正常完成，查字体会使 148 的零错误断言失败。跳过 `CSS.enable` 会使 `CSS.getPlatformFontsForNode` 报 `CSS agent was not enabled`。
+
+[采图脚本](preview.mbtx)使用回环 HTTP 保留字体检查和控制台断言。按[采图步骤](README.md#复现预览截图)核对字体名、焦点和八张图。相同按键矩阵改用回环 HTTP 后，104 例控制台错误均为零。两浏览器中 `deb7b03` 即时组共 40/40 通过，`375f8df` 即时组共 40/40 仍漏步，两版等待 200 ms 后共 24/24 通过。常规预览和校准回归继续直接读取文件。
+
 ## GS-002 全屏校准
 
 基线 `7d13bfc` 在 1920×1080、DPR 2 下找不到「全屏校准」按钮。新增[状态测试](../cmd/web/calibration_wbtest.mbt)以 428 CSS 像素的标准卡为输入，1920 CSS 像素的画布分别对应 1920、2400、3840 缓冲像素时应得到 428、535、856。2401 缓冲像素时独立分数为 256907/480，绝对误差小于 `1e-10` 缓冲像素。测非法视距、零尺寸、焦点、过期确认和退出重入。

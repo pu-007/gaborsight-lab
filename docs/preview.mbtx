@@ -30,19 +30,30 @@ let fonts =
 /// Browser operations use the Python Playwright API, as in tests/preview.py.
 let capture =
   #|import platform
+  #|from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
   #|from math import ceil
   #|from pathlib import Path
   #|from playwright.sync_api import expect, sync_playwright
+  #|from threading import Thread
   #|
   #|if platform.system() != 'Linux' or 'microsoft' not in platform.release().lower():
   #|    raise RuntimeError('Use Linux Python in WSL')
   #|size = {'width': 1440, 'height': 900}
   #|errors = []
+  #|
+  #|# Chromium 148 reports a security error on CSS.enable for file: documents.
+  #|class PreviewHandler(SimpleHTTPRequestHandler):
+  #|    def send_head(self):
+  #|        if self.path in ('/index.html', '/lab.css', '/_build/js/debug/build/cmd/web/web.js'):
+  #|            return super().send_head()
+  #|        self.send_error(404)
+  #|
   #|def open_page(ctx):
   #|    page = ctx.new_page()
   #|    page.on('pageerror', lambda error: errors.append(str(error)))
   #|    page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
-  #|    page.goto(Path('index.html').resolve().as_uri())
+  #|    response = page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
+  #|    assert response.ok and response.url.startswith('http://127.0.0.1:')
   #|    page.evaluate('document.fonts.ready')
   #|    return page
   #|
@@ -106,8 +117,9 @@ let capture =
   #|    page.screenshot(path=Path.home() / 'confirmed.png', full_page=False)
   #|    assert state() == before and not errors, errors
   #|
-  #|with sync_playwright() as pw:
+  #|with ThreadingHTTPServer(('127.0.0.1', 0), PreviewHandler) as server, sync_playwright() as pw:
   #|    browser = pw.chromium.launch(headless=True)
+  #|    Thread(target=server.serve_forever, daemon=True).start()
   #|    try:
   #|        print('Chromium', browser.version)
   #|        with browser.new_context(viewport=size, screen=size, device_scale_factor=1) as ctx:
@@ -176,6 +188,7 @@ let capture =
   #|        with browser.new_context(viewport=size, screen=size, device_scale_factor=1) as ctx:
   #|            calibration(open_page(ctx))
   #|    finally:
+  #|        server.shutdown()
   #|        browser.close()
 
 ///|
