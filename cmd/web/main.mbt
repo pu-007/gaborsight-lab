@@ -16,16 +16,12 @@ fn interval(state : Preview, first~ : Bool) -> @rabbita.Html {
 ///|
 fn preview(
   renderer? : TrialRenderer,
-  target~ : Interval = Second,
+  plan~ : TrialPlan = synthetic_plan(target=Second),
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
   let (screen, dispatch) = @rabbita.create_state(
-    {
-      calibration: calibration(),
-      epoch: 0,
-      trial: trial_state(synthetic_plan(target~)),
-    },
+    { calibration: calibration(), epoch: 0, trial: trial_state(plan), },
     update=(state, event, emit) => session_update(state, event, emit, renderer),
     subscriptions=session_subscriptions,
   )

@@ -3,6 +3,11 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
   {
     id: 12,
     target,
+    source: {
+      science_revision: None,
+      algorithm_version: "fixed",
+      random_states: None,
+    },
     stimulus_ms: 500,
     gap_ms: 200,
     response_ms: 1500,
@@ -80,6 +85,7 @@ fn trial_transition(state : Trial, msg : TrialMsg) -> Trial {
         plan_id: state.plan.id,
         calibration_epoch: epoch.unwrap(),
         target: state.plan.target,
+        source: state.plan.source,
         outcome: InProgress,
         first_requested_at: requested_at,
         first_presented_at: None,

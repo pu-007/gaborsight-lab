@@ -180,6 +180,38 @@ test "retry requires a newer calibration epoch and keeps the same plan" {
 }
 
 ///|
+test "a source plan survives interruption and one valid answer records its replay state" {
+  let source : TrialPlanSource = {
+    science_revision: Some("1c4b9106546ef4316cc9ca7ea2a6aea0a3683f6d"),
+    algorithm_version: "minstd-rand-2ifc-v1",
+    random_states: Some((1L, 48271L)),
+  }
+  let plan = { ..synthetic_plan(target=First), id: 1, source, }
+  let ready = trial_state(plan)
+  let active = trial_transition(ready, Begin(Some(1), true, 100))
+  let interrupted = trial_transition(active, Interrupt(FocusLost, 200))
+  assert_eq(interrupted.attempts.length(), 1)
+  assert_true(interrupted.attempts[0].source == source)
+  assert_true(interrupted.attempts[0].selected is None)
+  assert_eq(interrupted.accepted_responses, 0)
+  let retry = trial_transition(interrupted, Begin(Some(2), true, 100))
+  let answer = finish_intervals(retry, 2)
+  let stale = Respond(1, First, false, false, 1320)
+  assert_true(trial_transition(answer, stale) == answer)
+  let response = Respond(2, Second, false, false, 1320)
+  let complete = trial_transition(answer, response)
+  assert_true(complete.stage == Complete)
+  assert_eq(complete.attempts.length(), 2)
+  assert_eq(complete.attempts[1].id, 2)
+  assert_eq(complete.attempts[1].plan_id, 1)
+  assert_true(complete.attempts[1].source == source)
+  assert_true(complete.attempts[1].target == First)
+  assert_true(complete.attempts[1].outcome == Valid(Second))
+  assert_eq(complete.accepted_responses, 1)
+  assert_true(trial_transition(complete, response) == complete)
+}
+
+///|
 test "late frames, render failure, and late timer callbacks do not consume a response" {
   let active = start_trial(target=Second)
   let id = active.active.unwrap().id

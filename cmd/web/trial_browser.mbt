@@ -336,7 +336,14 @@ fn trial_controls(
     Gap => "间隔"
     Rendering(Second) | Showing(Second) => "时段 02"
     Answer => "按 1 选择时段 01，按 2 选择时段 02。"
-    Complete => "已记录一次选择。"
+    Complete =>
+      match state.attempts.last() {
+        Some({ id, outcome: Valid(selected), .. }) => {
+          let interval = if selected == First { "01" } else { "02" }
+          "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}。"
+        }
+        _ => "已记录一次选择。"
+      }
   }
   let controls = if state.stage == Ready || state.stage == Retry {
     let can_start = session.calibration.confirmed is Some(_) &&
