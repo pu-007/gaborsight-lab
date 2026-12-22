@@ -2,7 +2,7 @@
 /// Prepare both intervals, paint an interval or the blank gap, clear the overlay,
 /// and receive each terminal attempt once. Frame preparation precedes timing.
 type TrialRenderer = (
-  (Inputs, Display, Interval) -> Bool,
+  (Inputs, Display, TrialPlan) -> Bool,
   (Interval?) -> Bool,
   () -> Unit,
   (TrialAttempt) -> Unit,
@@ -105,9 +105,15 @@ fn trial_effect(
       return trial_clear(renderer)
     }
     let (_, _, _, record) = renderer
+    let focus = if next.next_plan is Some(_) {
+      @cmd.custom_cmd(kind=AfterRender, _ => focus_control("trial-start"))
+    } else {
+      @cmd.none
+    }
     return @cmd.batch([
       trial_clear(renderer),
       @cmd.custom_cmd(_ => record(attempt)),
+      focus,
     ])
   }
   match next.stage {
@@ -225,6 +231,7 @@ fn session_update(
   event : SessionMsg,
   emit : @cmd.Emit[SessionMsg],
   renderer : TrialRenderer?,
+  advance : StaircaseAdvance?,
 ) -> (LabSession, @cmd.Cmd) {
   let cal_emit = emit.map(fn(msg) { Calibrate(msg) })
   let trial_emit = emit.map(fn(msg) { RunTrial(msg) })
@@ -262,7 +269,7 @@ fn session_update(
       }
     }
     BeginTrial => {
-      guard (state.trial.stage == Ready || state.trial.stage == Retry) &&
+      guard state.trial.pending_plan() is Some(plan) &&
         !state.calibration.pending &&
         root_is_fullscreen() &&
         trial_has_focus() &&
@@ -273,7 +280,7 @@ fn session_update(
         return (state, @cmd.none)
       }
       let (prepare, _, _, _) = renderer
-      let prepared = prepare(inputs, display, state.trial.plan.target)
+      let prepared = prepare(inputs, display, plan)
       let next = trial_transition(
         state.trial,
         Begin(Some(state.epoch), prepared, trial_now()),
@@ -302,7 +309,7 @@ fn session_update(
       } else {
         msg
       }
-      let next = trial_transition(state.trial, msg)
+      let next = trial_transition(state.trial, msg, advance?)
       let effect = trial_effect(state.trial, next, renderer, trial_emit)
       if state.trial.stage != Retry &&
         next.stage == Retry &&
@@ -338,14 +345,31 @@ fn trial_controls(
     Answer => "按 1 选择时段 01，按 2 选择时段 02。"
     Complete =>
       match state.attempts.last() {
-        Some({ id, outcome: Valid(selected), .. }) => {
+        Some({ id, plan_id, outcome: Valid(selected), step, .. }) => {
           let interval = if selected == First { "01" } else { "02" }
-          "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}。"
+          let result = "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}。"
+          match step {
+            None => result
+            Some(step) => {
+              let change = if step == 0 {
+                "保持"
+              } else if step > 0 {
+                "提高"
+              } else {
+                "降低"
+              }
+              if state.next_plan is None {
+                "\{result} 第 \{plan_id} 题，对比度\{change}。序列已完成。"
+              } else {
+                "\{result} 第 \{plan_id} 题，下题对比度\{change}。"
+              }
+            }
+          }
         }
         _ => "已记录一次选择。"
       }
   }
-  let controls = if state.stage == Ready || state.stage == Retry {
+  let controls = if state.pending_plan() is Some(_) {
     let can_start = session.calibration.confirmed is Some(_) &&
       session.epoch >= state.required_calibration_epoch
     [
@@ -353,10 +377,10 @@ fn trial_controls(
         id="trial-start",
         disabled=!can_start,
         on_click=emit(BeginTrial),
-        if state.stage == Retry {
-          "重试同一计划"
-        } else {
-          "开始单图预演"
+        match state.stage {
+          Retry => "重试同一计划"
+          Complete => "下一题"
+          _ => "开始单图预演"
         },
       ),
     ]

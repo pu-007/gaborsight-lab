@@ -8,7 +8,11 @@ fn start_trial(target~ : Interval, epoch~ : Int32 = 1) -> Trial {
 
 ///|
 fn finish_intervals(state : Trial, id : Int32) -> Trial {
-  let first = trial_transition(state, FramePresented(id, First, 100, 110, true))
+  let first_requested = state.active.unwrap().first_requested_at
+  let first = trial_transition(
+    state,
+    FramePresented(id, First, first_requested, first_requested + 10, true),
+  )
   let first_due = first.active.unwrap().first_due_at.unwrap()
   let gap = trial_transition(
     first,
@@ -209,6 +213,121 @@ test "a source plan survives interruption and one valid answer records its repla
   assert_true(complete.attempts[1].outcome == Valid(Second))
   assert_eq(complete.accepted_responses, 1)
   assert_true(trial_transition(complete, response) == complete)
+}
+
+///|
+test "a sequence commits the accepted attempt and prepares the next plan in one transition" {
+  let first_plan = synthetic_plan(target=First)
+  let initial : StaircaseState = { cursor: 1L, streak: 2, contrast: 0.4, }
+  let resulting : StaircaseState = { cursor: 48271L, streak: 0, contrast: 0.3, }
+  let next_plan = { ..first_plan, id: 13, target: Second, contrast: 0.3, }
+  let mut calls = 0
+  let advance : StaircaseAdvance = (plan, before, correct) => {
+    if plan != first_plan || before != initial || !correct {
+      panic()
+    }
+    calls += 1
+    (resulting, -0.1, Some(next_plan))
+  }
+  let initial_trial = trial_state(first_plan, staircase=initial)
+  let started = trial_transition(initial_trial, Begin(Some(1), true, 100))
+  let interrupted = trial_transition(
+    started,
+    Interrupt(FocusLost, 200),
+    advance~,
+  )
+  assert_true(interrupted.staircase == Some(initial))
+  assert_true(interrupted.attempts[0].staircase_before == Some(initial))
+  assert_true(interrupted.attempts[0].staircase_after is None)
+  let retry = trial_transition(interrupted, Begin(Some(2), true, 100))
+  let answer = finish_intervals(retry, 2)
+  let stale = Respond(1, First, false, false, 1320)
+  assert_true(trial_transition(answer, stale, advance~) == answer)
+  assert_eq(calls, 0)
+  let valid = Respond(2, First, false, false, 1320)
+  let complete = trial_transition(answer, valid, advance~)
+  assert_eq(calls, 1)
+  assert_eq(complete.attempts.length(), 2)
+  assert_true(complete.staircase == Some(resulting))
+  assert_true(complete.attempts[1].staircase_before == Some(initial))
+  assert_true(complete.attempts[1].staircase_after == Some(resulting))
+  assert_true(complete.attempts[1].step == Some(-0.1))
+  assert_true(complete.pending_plan() == Some(next_plan))
+  assert_true(trial_transition(complete, valid, advance~) == complete)
+  let next = trial_transition(complete, Begin(Some(2), true, 1600))
+  let attempt = next.active.unwrap()
+  assert_eq(attempt.id, 3)
+  assert_eq(attempt.plan_id, 13)
+  assert_eq(attempt.contrast, 0.3)
+  assert_true(attempt.target == Second)
+  let next_answer = finish_intervals(next, 3)
+  let response_at = next_answer.active.unwrap().response_started_at.unwrap() + 1
+  let wrong = trial_transition(
+    next_answer,
+    Respond(3, First, false, false, response_at),
+    advance=(plan, before, correct) => {
+      if plan != next_plan || before != resulting || correct {
+        panic()
+      }
+      calls += 1
+      ({ cursor: 182605794L, streak: 0, contrast: 0.4, }, 0.1, None)
+    },
+  )
+  assert_eq(wrong.attempts.length(), 3)
+  assert_true(wrong.attempts[2].outcome == Valid(First))
+  assert_true(wrong.attempts[2].staircase_before == Some(resulting))
+  assert_true(
+    wrong.attempts[2].staircase_after ==
+    Some({ ..resulting, cursor: 182605794L, contrast: 0.4, }),
+  )
+  assert_eq(wrong.attempts[2].step, Some(0.1))
+  assert_true(wrong.pending_plan() is None)
+  assert_true(
+    trial_transition(
+      wrong,
+      Respond(3, Second, false, false, response_at),
+      advance~,
+    ) ==
+    wrong,
+  )
+  assert_eq(calls, 2)
+}
+
+///|
+test "rejected lifecycle events leave the staged staircase untouched" {
+  let initial : StaircaseState = { cursor: 1L, streak: 2, contrast: 0.4, }
+  let plan = synthetic_plan(target=First)
+  let mut calls = 0
+  let advance : StaircaseAdvance = (_, before, _) => {
+    calls += 1
+    ({ cursor: before.cursor + 48270L, streak: 0, contrast: 0.3, }, -0.1, None)
+  }
+  let ready = trial_state(plan, staircase=initial)
+  let uncalibrated = trial_transition(ready, Begin(None, true, 100), advance~)
+  assert_true(uncalibrated.active is None)
+  assert_eq(uncalibrated.plan.id, ready.plan.id)
+  assert_true(uncalibrated.plan.target == ready.plan.target)
+  assert_true(uncalibrated.attempts.is_empty())
+  assert_true(uncalibrated.staircase == Some(initial))
+  let active = trial_transition(ready, Begin(Some(1), true, 100), advance~)
+  let interrupted = trial_transition(
+    active,
+    Interrupt(LateFrame, 200),
+    advance~,
+  )
+  let timeout = trial_transition(
+    finish_intervals(active, 1),
+    Interrupt(ResponseTimeout, 1500),
+    advance~,
+  )
+  for trial in [interrupted, timeout] {
+    assert_eq(trial.attempts.length(), 1)
+    assert_true(trial.staircase == Some(initial))
+    assert_true(trial.attempts[0].staircase_after is None)
+    assert_true(trial.pending_plan() == Some(plan))
+    assert_eq(trial.accepted_responses, 0)
+  }
+  assert_eq(calls, 0)
 }
 
 ///|

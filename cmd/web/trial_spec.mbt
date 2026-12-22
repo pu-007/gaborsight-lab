@@ -63,6 +63,7 @@ priv struct TrialPlan {
   id : Int32
   target : Interval
   source : TrialPlanSource
+  contrast : Double
   stimulus_ms : Double
   gap_ms : Double
   response_ms : Double
@@ -71,13 +72,35 @@ priv struct TrialPlan {
 }
 
 ///|
+/// In-memory cursor, consecutive correct responses, and stimulus strength.
+#derive(Eq)
+priv struct StaircaseState {
+  cursor : Int64
+  streak : Int32
+  contrast : Double
+}
+
+///|
+/// Pure adapter returns the new state, requested contrast change before
+/// clamping, and a next plan when the sequence continues.
+type StaircaseAdvance = (TrialPlan, StaircaseState, Bool) -> (
+  StaircaseState,
+  Double,
+  TrialPlan?,
+)
+
+///|
 #derive(Eq)
 priv struct TrialAttempt {
   id : Int32
   plan_id : Int32
   calibration_epoch : Int32
   target : Interval
+  contrast : Double
   source : TrialPlanSource
+  staircase_before : StaircaseState?
+  staircase_after : StaircaseState?
+  step : Double?
   outcome : AttemptOutcome
   first_requested_at : Double
   first_presented_at : Double?
@@ -98,6 +121,8 @@ priv struct TrialAttempt {
 #derive(Eq)
 priv struct Trial {
   plan : TrialPlan
+  next_plan : TrialPlan?
+  staircase : StaircaseState?
   stage : TrialStage
   required_calibration_epoch : Int32
   attempts : Array[TrialAttempt]
@@ -121,11 +146,18 @@ priv enum TrialMsg {
 declare fn synthetic_plan(target~ : Interval) -> TrialPlan
 
 ///|
-declare fn trial_state(plan : TrialPlan) -> Trial
+declare fn trial_state(plan : TrialPlan, staircase? : StaircaseState) -> Trial
 
 ///|
 /// Stale attempt callbacks and repeated input have no effect.
-declare fn trial_transition(state : Trial, msg : TrialMsg) -> Trial
+declare fn trial_transition(
+  state : Trial,
+  msg : TrialMsg,
+  advance? : StaircaseAdvance,
+) -> Trial
+
+///|
+declare fn Trial::pending_plan(self : Trial) -> TrialPlan?
 
 ///|
 /// Map only interval keys during the response window.

@@ -17,12 +17,20 @@ fn interval(state : Preview, first~ : Bool) -> @rabbita.Html {
 fn preview(
   renderer? : TrialRenderer,
   plan~ : TrialPlan = synthetic_plan(target=Second),
+  staircase? : (Int64, Int32, Double, StaircaseAdvance),
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
+  let initial = staircase.map(fn(config) {
+    { cursor: config.0, streak: config.1, contrast: config.2, }
+  })
+  let trial = trial_state(plan, staircase?=initial)
+  let advance = staircase.map(fn(config) { config.3 })
   let (screen, dispatch) = @rabbita.create_state(
-    { calibration: calibration(), epoch: 0, trial: trial_state(plan), },
-    update=(state, event, emit) => session_update(state, event, emit, renderer),
+    { calibration: calibration(), epoch: 0, trial, },
+    update=(state, event, emit) => {
+      session_update(state, event, emit, renderer, advance)
+    },
     subscriptions=session_subscriptions,
   )
   let adjust = dispatch.map(fn(msg) { Calibrate(msg) })

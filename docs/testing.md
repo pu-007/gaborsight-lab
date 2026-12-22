@@ -135,3 +135,35 @@ moonx tests/confirm-click.mbtx "$combo/lab/index.html" "$capture/results" \
 以 `minstd-rand-2ifc-v1`、种子 `1` 重跑，题 1 计划记录 `1 → 48271` 且目标在第一段。正常路径只有尝试 1 的有效记录。失焦先留尝试 1 的无效记录，游标保持 `1`。重试延用同一计划，尝试 2 有效作答后游标才提交为 `48271`。离线用这个后继状态生成下一计划，得到 `182605794`、第一段。故意在重试多抽一次，即使重试目标仍在第一段，下一计划也会变为 `1291394886`、第二段。逐项检查随机状态和尝试号。
 
 固定组合的采集器 `evidence/round.mbtx` 可重跑原生、失焦、过期回调、迟帧、退出、超时、逐点帧对照和连击组。`cmd/sequence` 从同一公开 `State::plan` 独立生成正反例向量。构建和采集步骤随隔离复测报告交接。日常默认预览和校准仍运行 `python tests/preview.py`。
+
+### 单图隔离阶梯序列
+
+本阶段保留了 `8abc163` 阶段确认的原位点击点。每个种子用两个视口各自一个新无头上下文。确认 428 CSS px、500 mm 后等确认提示，再在原坐标重击。它仍应命中确认按钮并保留校准。键盘完成题组时按卡宽滑块右 28 次、输入 `500`、Tab 到确认、Tab 到重新校准、Tab 到开始/下一题。
+
+四题合成组从 Science 状态 `1` 开始，对比度 `0.4`，固定三个 consecutive hits 才降低 `0.1`，错答提高 `0.1`，预置边界 `0.1..0.9`，题 4 后结束。这个种子下题 1、2 目标第一段，题 3、4 目标第二段。按 `1`、`1`、失焦题 3 后 `2`、`1` 完成，预期记录如下。
+
+|记录|计划/尝试|事件|游标提交前后|命中计数前后|刺激对比度前后|阶梯动作|
+|---:|---|---|---|---|---|---|
+|1|1 / 1|有效，选第一段|1 → 48271|0 → 1|0.4 → 0.4|保持|
+|2|2 / 2|有效，选第一段|48271 → 182605794|1 → 2|0.4 → 0.4|保持|
+|3|3 / 3|失焦，无答案|182605794 → 182605794|2 → 2|0.4 → 0.4|无|
+|4|3 / 4|重校准后有效，选第二段|182605794 → 1291394886|2 → 0|0.4 → 0.3|降低|
+|5|4 / 5|有效错答，选第一段|1291394886 → 1914720637|0 → 0|0.3 → 0.4|提高，结束|
+
+独立运行 Science `@two_interval.State::new(seed).plan()`、`@staircase.Streak::respond(correct~)`。实际每题的 frame `generate_stimulus` 来自同一 Science 归档并在真实校准窗口中呈现。无效尝试保留 pending 计划，过期回调、迟帧和超时不调用 Staircase adapter。重复响应和旧题响应只有首个当前有效编号可以推进。
+
+![四题完成后的校准面板记录第 5 次尝试、选择时段 01、提高对比度并结束序列。](images/staircase-sequence.webp)
+
+这张宽屏图是第四题的真实合成完成记录。逐题时段与动作见上述表，原图和两份试次 JSON 保存在独立证据目录。
+
+重跑固定源码临时组合时用 Lab 与 Science 的 git archive 建立 `combo/lab`、`combo/science`，应用隔离覆盖包后运行下列命令。`moon tree` 必须显示 Science 为本地 workspace member。
+
+```sh
+moon -C combo/lab tree
+moon -C combo/lab build cmd/web --target js
+moon -C combo/lab run cmd/reference --target js > tmp/refs
+moon -C combo/lab run cmd/staircase_reference --target js > tmp/lower-refs
+moonx evidence/staircase.mbtx "$PWD" run sequence sequence-blur sequence-late sequence-timeout sequence-pixels
+```
+
+隔离脚本还测原位连击、默认预览与每段 RGBA/设备图逐点对照。它把浏览器侧 source revision、算法版本、随机游标、阶梯前后值和动作保存为 JSON。Bayer、其他步长、阈值估计和边界饱和未在本阶段开放。

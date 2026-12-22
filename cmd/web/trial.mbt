@@ -8,6 +8,7 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
       algorithm_version: "fixed",
       random_states: None,
     },
+    contrast: 0.4,
     stimulus_ms: 500,
     gap_ms: 200,
     response_ms: 1500,
@@ -17,9 +18,11 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
 }
 
 ///|
-fn trial_state(plan : TrialPlan) -> Trial {
+fn trial_state(plan : TrialPlan, staircase? : StaircaseState) -> Trial {
   {
     plan,
+    next_plan: None,
+    staircase,
     stage: Ready,
     required_calibration_epoch: 0,
     attempts: [],
@@ -27,6 +30,15 @@ fn trial_state(plan : TrialPlan) -> Trial {
     next_attempt_id: 0,
     accepted_responses: 0,
     notice: "",
+  }
+}
+
+///|
+fn Trial::pending_plan(self : Trial) -> TrialPlan? {
+  match self.stage {
+    Ready | Retry => Some(self.plan)
+    Complete => self.next_plan
+    _ => None
   }
 }
 
@@ -68,10 +80,14 @@ fn invalid_attempt(
 }
 
 ///|
-fn trial_transition(state : Trial, msg : TrialMsg) -> Trial {
+fn trial_transition(
+  state : Trial,
+  msg : TrialMsg,
+  advance? : StaircaseAdvance,
+) -> Trial {
   match msg {
     Begin(epoch, renderer_ready, requested_at) => {
-      guard state.stage == Ready || state.stage == Retry else { return state }
+      guard state.pending_plan() is Some(plan) else { return state }
       guard epoch is Some(value) && value >= state.required_calibration_epoch else {
         return { ..state, notice: "请先完成本次校准。", }
       }
@@ -82,10 +98,14 @@ fn trial_transition(state : Trial, msg : TrialMsg) -> Trial {
       let id = state.next_attempt_id + 1
       let attempt : TrialAttempt = {
         id,
-        plan_id: state.plan.id,
+        plan_id: plan.id,
         calibration_epoch: epoch.unwrap(),
-        target: state.plan.target,
-        source: state.plan.source,
+        target: plan.target,
+        source: plan.source,
+        contrast: plan.contrast,
+        staircase_before: state.staircase,
+        staircase_after: None,
+        step: None,
         outcome: InProgress,
         first_requested_at: requested_at,
         first_presented_at: None,
@@ -103,6 +123,8 @@ fn trial_transition(state : Trial, msg : TrialMsg) -> Trial {
       }
       {
         ..state,
+        plan,
+        next_plan: None,
         stage: Rendering(First),
         active: Some(attempt),
         next_attempt_id: id,
@@ -208,17 +230,34 @@ fn trial_transition(state : Trial, msg : TrialMsg) -> Trial {
       if responded_at >= deadline {
         return invalid_attempt(state, ResponseTimeout, responded_at)
       }
+      let (staircase_after, step, next_plan) = match
+        (state.staircase, advance) {
+        (Some(before), Some(apply)) => {
+          let (after, step, next_plan) = apply(
+            state.plan,
+            before,
+            selected == attempt.target,
+          )
+          (Some(after), Some(step), next_plan)
+        }
+        (None, _) => (None, None, None)
+        (Some(_), None) => return state
+      }
       let finished = {
         ..attempt,
         outcome: Valid(selected),
         responded_at: Some(responded_at),
         selected: Some(selected),
+        staircase_after,
+        step,
       }
       let attempts = state.attempts.copy()
       attempts.push(finished)
       {
         ..state,
         stage: Complete,
+        staircase: staircase_after,
+        next_plan,
         attempts,
         active: None,
         accepted_responses: state.accepted_responses + 1,
