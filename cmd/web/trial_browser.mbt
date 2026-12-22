@@ -9,26 +9,6 @@ type TrialRenderer = (
 )
 
 ///|
-/// Persist the last attempt atomically in the browser profile. The adapter
-/// chooses whether the record is durable, while the host supplies the complete
-/// JSON boundary in one call.
-extern "js" fn persist_trial_marker(
-  plan : Int32,
-  attempt : Int32,
-  target : String,
-  outcome : String,
-  selected : String,
-  complete : Bool,
-) =
-  #| (plan,attempt,target,outcome,selected,complete) => {
-  #|   try { localStorage.setItem('gabor-sight:last-attempt', JSON.stringify({plan,attempt,target,outcome,selected,complete})) } catch (_) {}
-  #| }
-
-///|
-extern "js" fn persisted_trial_marker() -> String? =
-  #| () => { try { return localStorage.getItem('gabor-sight:last-attempt') } catch (_) { return null } }
-
-///|
 extern "js" fn trial_now() -> Double = "() => performance.now()"
 
 ///|
@@ -125,17 +105,6 @@ fn trial_effect(
       return trial_clear(renderer)
     }
     let (_, _, _, record) = renderer
-    let target = if attempt.target == First { "first" } else { "second" }
-    let selected = match attempt.selected {
-      Some(First) => "first"
-      Some(Second) => "second"
-      None => ""
-    }
-    let outcome = match attempt.outcome {
-      Valid(_) => "valid"
-      Invalid(_) => "invalid"
-      InProgress => "active"
-    }
     let focus = if next.next_plan is Some(_) {
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("trial-start"))
     } else {
@@ -144,16 +113,6 @@ fn trial_effect(
     return @cmd.batch([
       trial_clear(renderer),
       @cmd.custom_cmd(_ => record(attempt)),
-      @cmd.custom_cmd(_ => {
-        persist_trial_marker(
-          attempt.plan_id,
-          attempt.id,
-          target,
-          outcome,
-          selected,
-          next.stage == Complete,
-        )
-      }),
       focus,
     ])
   }
@@ -216,6 +175,10 @@ priv struct LabSession {
   calibration : Calibration
   epoch : Int32
   trial : Trial
+  storage : TrialStorage?
+  storage_blocked : Bool
+  storage_notice : String
+  pending_save : Trial?
 }
 
 ///|
@@ -223,6 +186,39 @@ priv enum SessionMsg {
   Calibrate(CalibrationMsg)
   BeginTrial
   RunTrial(TrialMsg)
+  RetrySave
+}
+
+///|
+fn session_trial_update(
+  state : LabSession,
+  trial : Trial,
+  renderer : TrialRenderer,
+  emit : @cmd.Emit[TrialMsg],
+) -> (LabSession, @cmd.Cmd) {
+  if save_trial_before_adopting(
+      state.trial,
+      trial,
+      state.storage,
+      write_trial_checkpoint,
+    ) {
+    (
+      { ..state, trial, pending_save: None, storage_notice: "", },
+      trial_effect(state.trial, trial, renderer, emit),
+    )
+  } else {
+    let pending_save = if state.trial.active is Some(_) {
+      Some(trial)
+    } else {
+      None
+    }
+    let storage_notice = if pending_save is Some(_) {
+      "未能保存这次尝试。请重试保存后继续。"
+    } else {
+      "未能保存尝试的起点。本题尚未开始，请重试。"
+    }
+    ({ ..state, pending_save, storage_notice, }, trial_clear(renderer))
+  }
 }
 
 ///|
@@ -292,25 +288,31 @@ fn session_update(
       }
       let next = { ..state, calibration: next_calibration, epoch, }
       if renderer is Some(renderer) &&
+        state.pending_save is None &&
         state.trial.active is Some(_) &&
         calibration_interruption(next_calibration, msg) is Some(reason) {
         let trial = trial_transition(
           state.trial,
           Interrupt(reason, trial_now()),
         )
-        (
-          { ..next, trial, },
-          @cmd.batch([
-            trial_effect(state.trial, trial, renderer, trial_emit),
-            effect,
-          ]),
+        let (next, trial_cmd) = session_trial_update(
+          next, trial, renderer, trial_emit,
         )
+        (next, @cmd.batch([trial_cmd, effect]))
       } else {
         (next, effect)
       }
     }
+    RetrySave => {
+      guard state.pending_save is Some(trial) && renderer is Some(renderer) else {
+        return (state, @cmd.none)
+      }
+      session_trial_update(state, trial, renderer, trial_emit)
+    }
     BeginTrial => {
       guard state.trial.pending_plan() is Some(plan) &&
+        !state.storage_blocked &&
+        state.pending_save is None &&
         !state.calibration.pending &&
         root_is_fullscreen() &&
         trial_has_focus() &&
@@ -326,13 +328,12 @@ fn session_update(
         state.trial,
         Begin(Some(state.epoch), prepared, trial_now()),
       )
-      (
-        { ..state, trial: next, },
-        trial_effect(state.trial, next, renderer, trial_emit),
-      )
+      session_trial_update(state, next, renderer, trial_emit)
     }
     RunTrial(msg) => {
-      guard renderer is Some(renderer) && state.trial.active is Some(attempt) else {
+      guard state.pending_save is None &&
+        renderer is Some(renderer) &&
+        state.trial.active is Some(attempt) else {
         return (state, @cmd.none)
       }
       match msg {
@@ -350,24 +351,44 @@ fn session_update(
       } else {
         msg
       }
-      let next = trial_transition(state.trial, msg, advance?)
-      let effect = trial_effect(state.trial, next, renderer, trial_emit)
+      let trial = trial_transition(state.trial, msg, advance?)
+      let (next, effect) = session_trial_update(
+        state, trial, renderer, trial_emit,
+      )
       if state.trial.stage != Retry &&
-        next.stage == Retry &&
+        trial.stage == Retry &&
         state.calibration.confirmed is Some(_) {
         let (next_cal, reset) = calibration_update(
           state.calibration,
           Restart,
           cal_emit,
         )
-        (
-          { ..state, calibration: next_cal, trial: next, },
-          @cmd.batch([effect, reset]),
-        )
+        ({ ..next, calibration: next_cal, }, @cmd.batch([effect, reset]))
       } else {
-        ({ ..state, trial: next, }, effect)
+        (next, effect)
       }
     }
+  }
+}
+
+///|
+fn storage_feedback(
+  session : LabSession,
+  emit : @cmd.Emit[SessionMsg],
+) -> Array[@rabbita.Html] {
+  guard !session.storage_notice.is_empty() else { return [] }
+  let notice = @html.div(
+    id="trial-storage-status",
+    attrs=@html.Attrs::build().role("status"),
+    session.storage_notice,
+  )
+  if session.pending_save is Some(_) {
+    [
+      notice,
+      @html.button(id="trial-save", on_click=emit(RetrySave), "重试保存"),
+    ]
+  } else {
+    [notice]
   }
 }
 
@@ -410,7 +431,7 @@ fn trial_controls(
         _ => "已记录一次选择。"
       }
   }
-  let controls = if state.pending_plan() is Some(_) {
+  let controls = if state.pending_plan() is Some(_) && !session.storage_blocked {
     let can_start = session.calibration.confirmed is Some(_) &&
       session.epoch >= state.required_calibration_epoch
     [
@@ -433,9 +454,14 @@ fn trial_controls(
       @html.div(
         id="trial-status",
         attrs=@html.Attrs::build().role("status"),
-        label,
+        if session.pending_save is Some(_) {
+          ""
+        } else {
+          label
+        },
       ),
       ..controls,
+      ..storage_feedback(session, emit),
     ],
   )
 }

@@ -1,0 +1,163 @@
+///|
+#derive(ToJson, FromJson)
+priv struct SavedTrial {
+  version : Int32
+  slot : SessionSlot
+  trial : Trial
+}
+
+///|
+fn SessionSlot::name(self : SessionSlot) -> String {
+  match self {
+    SessionA => "a"
+    SessionB => "b"
+  }
+}
+
+///|
+fn TrialStorage::key(self : TrialStorage) -> String {
+  "gabor-sight:single:v1:" + self.slot.name()
+}
+
+///|
+extern "js" fn read_trial_checkpoint(key : String) -> String =
+  #| key => { try { return localStorage.getItem(key) || "" } catch (_) { return "" } }
+
+///|
+extern "js" fn write_trial_checkpoint(key : String, value : String) -> Bool =
+  #| (key, value) => { try { localStorage.setItem(key, value); return true } catch (_) { return false } }
+
+///|
+fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
+  plan.id > 0 &&
+  plan.source.science_revision == Some(storage.revision) &&
+  plan.source.algorithm_version == storage.algorithm &&
+  plan.contrast >= 0 &&
+  plan.contrast <= 1 &&
+  plan.stimulus_ms.is_finite() &&
+  plan.stimulus_ms > 0 &&
+  plan.gap_ms.is_finite() &&
+  plan.gap_ms > 0 &&
+  plan.response_ms.is_finite() &&
+  plan.response_ms > 0 &&
+  plan.max_frame_ms.is_finite() &&
+  plan.max_frame_ms >= 0 &&
+  plan.max_lateness_ms.is_finite() &&
+  plan.max_lateness_ms >= 0
+}
+
+///|
+fn checkpoint_staircase(
+  plan : TrialPlan,
+  state : StaircaseState?,
+  committed~ : Bool,
+) -> Bool {
+  match (plan.source.random_states, state) {
+    (Some((before, after)), Some(state)) =>
+      before > 0 &&
+      before < 2147483647 &&
+      after > 0 &&
+      after < 2147483647 &&
+      state.cursor == (if committed { after } else { before }) &&
+      state.streak >= 0 &&
+      state.streak <= 2 &&
+      state.contrast >= 0 &&
+      state.contrast <= 1 &&
+      (committed || state.contrast == plan.contrast)
+    (None, None) => true
+    _ => false
+  }
+}
+
+///|
+fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
+  attempt.plan_id == plan.id &&
+  attempt.target == plan.target &&
+  attempt.source == plan.source &&
+  attempt.contrast == plan.contrast
+}
+
+///|
+fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
+  guard checkpoint_plan(storage, trial.plan) else { return false }
+  let mut accepted = 0
+  for index, attempt in trial.attempts {
+    guard attempt.id == index + 1 else { return false }
+    match attempt.outcome {
+      Valid(choice) if attempt.selected == Some(choice) => accepted += 1
+      Invalid(_) if attempt.selected is None && attempt.staircase_after is None =>
+        ()
+      _ => return false
+    }
+  }
+  guard trial.accepted_responses == accepted else { return false }
+  let terminal = trial.attempts.last()
+  match (trial.stage, trial.active, trial.next_plan) {
+    (Rendering(First), Some(open), None) =>
+      open.id == trial.attempts.length() + 1 &&
+      open.id == trial.next_attempt_id &&
+      open.outcome == InProgress &&
+      open.selected is None &&
+      open.staircase_after is None &&
+      open.staircase_before == trial.staircase &&
+      checkpoint_attempt(trial.plan, open) &&
+      checkpoint_staircase(trial.plan, trial.staircase, committed=false)
+    (Retry, None, None) =>
+      terminal is Some({ outcome: Invalid(_), .. } as attempt) &&
+      trial.next_attempt_id == trial.attempts.length() &&
+      attempt.staircase_before == trial.staircase &&
+      checkpoint_attempt(trial.plan, attempt) &&
+      checkpoint_staircase(trial.plan, trial.staircase, committed=false)
+    (Complete, None, next_plan) =>
+      terminal is Some({ outcome: Valid(_), .. } as attempt) &&
+      trial.next_attempt_id == trial.attempts.length() &&
+      attempt.staircase_after == trial.staircase &&
+      checkpoint_attempt(trial.plan, attempt) &&
+      checkpoint_staircase(trial.plan, trial.staircase, committed=true) &&
+      (match next_plan {
+        Some(next) =>
+          checkpoint_plan(storage, next) &&
+          next.id > trial.plan.id &&
+          checkpoint_staircase(next, trial.staircase, committed=false)
+        None => true
+      })
+    _ => false
+  }
+}
+
+///|
+fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
+  guard !raw.is_empty() && raw != "null" else { return None }
+  let record : SavedTrial = @json.from_json(@json.parse(raw)) catch {
+    _ => return None
+  }
+  guard record.version == 1 &&
+    record.slot == storage.slot &&
+    valid_checkpoint(storage, record.trial) else {
+    return None
+  }
+  let trial = { ..record.trial, required_calibration_epoch: 1, }
+  guard trial.active is Some(open) else { return Some(trial) }
+  let attempts = trial.attempts.copy()
+  attempts.push({ ..open, outcome: Invalid(PageRestart), })
+  Some({
+    ..trial,
+    stage: Retry,
+    active: None,
+    attempts,
+    notice: "上一次尝试因页面关闭或刷新而中断。请重新校准后重试原计划。",
+  })
+}
+
+///|
+fn save_trial_before_adopting(
+  previous : Trial,
+  next : Trial,
+  storage : TrialStorage?,
+  write : (String, String) -> Bool,
+) -> Bool {
+  guard storage is Some(storage) else { return true }
+  guard (previous.active is None) != (next.active is None) else { return true }
+  let record : SavedTrial = { version: 1, slot: storage.slot, trial: next, }
+  write(storage.key(), @json.Json::Json(record).stringify())
+}

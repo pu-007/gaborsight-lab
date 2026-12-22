@@ -1,0 +1,257 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let checks =
+  #|import functools, json, os, platform, sys, tempfile, threading, traceback
+  #|from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+  #|from pathlib import Path
+  #|from playwright.sync_api import expect, sync_playwright
+  #|
+  #|root, output, binary, mode = sys.argv[1:]
+  #|root, output, binary = Path(root).resolve(), Path(output).resolve(), Path(binary).resolve()
+  #|assert 'microsoft' in platform.release().lower() and binary.open('rb').read(4) == bytes.fromhex("7f454c46")
+  #|assert not set(os.environ) & set('DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET XAUTHORITY XDG_RUNTIME_DIR MIR_SOCKET PWDEBUG DBUS_SESSION_BUS_ADDRESS BROWSER DEBUG'.split())
+  #|output.mkdir()
+  #|log = dict(linux=platform.release(), headless=True, snapshots={}, processes=[], browser_events=[])
+  #|keys = {s: 'gabor-sight:single:v1:' + s for s in ('a', 'b')}
+  #|legacy = 'gabor-sight:last-attempt'
+  #|
+  #|class Handler(SimpleHTTPRequestHandler):
+  #|    def log_message(self, *_): pass
+  #|
+  #|def snapshot(label, shot=False):
+  #|    state = page.evaluate('''() => ({url:location.pathname+location.search+location.hash, full:!!document.fullscreenElement,
+  #|      focused:document.hasFocus(), distance:document.querySelector('#distance')?.value,
+  #|      start:document.querySelector('#trial-start')?.textContent,
+  #|      disabled:document.querySelector('#trial-start')?.disabled,
+  #|      phase:document.querySelector('#surface')?.dataset.trialPhase,
+  #|      storage:{...localStorage}, status:document.querySelector('#trial-status')?.textContent,
+  #|      paints:window.gs012Paints||[], draws:window.gs012Draws||[], records:window.gs012Attempts||[]})''')
+  #|    log['snapshots'][label] = state
+  #|    print(label, {k:state[k] for k in ('url','full','distance','start','disabled','phase')}, flush=True)
+  #|    if shot: page.screenshot(path=output/(label+'.png'), scale='device')
+  #|    return state
+  #|
+  #|def processes(profile):
+  #|    marker = os.fsencode('--user-data-dir=' + str(profile))
+  #|    found = []
+  #|    for proc in Path('/proc').iterdir():
+  #|        if not proc.name.isdigit(): continue
+  #|        try: args = (proc/'cmdline').read_bytes().split(bytes(1))
+  #|        except OSError: continue
+  #|        if marker in args and not any(arg.startswith(b'--type=') for arg in args):
+  #|            found.append(int(proc.name))
+  #|    return found
+  #|
+  #|def launch(profile):
+  #|    global page
+  #|    assert not processes(profile)
+  #|    context = pw.chromium.launch_persistent_context(profile, executable_path=binary, headless=True,
+  #|        viewport=dict(width=1440,height=900), screen=dict(width=1440,height=900), device_scale_factor=1,
+  #|        locale='zh-CN', accept_downloads=False, service_workers='block')
+  #|    context.route('**/*', lambda r: r.continue_() if r.request.url.startswith((origin+'/', 'data:')) else r.abort())
+  #|    context.add_init_script('window.open=()=>null')
+  #|    page = context.pages[0]
+  #|    page.on('pageerror', lambda e: log['browser_events'].append(['pageerror', str(e), getattr(e, 'stack', '')]))
+  #|    page.on('console', lambda m: log['browser_events'].append([m.type, m.text]))
+  #|    page.on('dialog', lambda d: (log['browser_events'].append(['dialog', d.type]), d.dismiss()))
+  #|    context.on('page', lambda popup: (log['browser_events'].append(['popup']), popup.close()))
+  #|    page.set_default_timeout(4000)
+  #|    pids = processes(profile)
+  #|    assert len(pids)==1, pids
+  #|    session = context.new_cdp_session(page)
+  #|    log['chromium'] = session.send('Browser.getVersion')['product']
+  #|    session.detach()
+  #|    log['processes'].append(dict(event='launched', profile=profile.name, pid=pids[0]))
+  #|    return context, pids[0]
+  #|
+  #|def close(context, pid, profile):
+  #|    context.close()
+  #|    assert not processes(profile) and not Path(f'/proc/{pid}').exists(), pid
+  #|    log['processes'].append(dict(event='exited', profile=profile.name, pid=pid))
+  #|
+  #|def visit(slot):
+  #|    page.goto(origin + f'/combo/lab/index.html?session={slot}#staircase')
+  #|    print('visit-dom', page.evaluate('() => ({url:location.href, body:document.body.innerText.slice(0,220), html:document.body.innerHTML.slice(0,180)})'), flush=True)
+  #|    page.wait_for_timeout(200)
+  #|    print('visit-events', log['browser_events'][-5:], flush=True)
+  #|    expect(page.locator('#trial-start')).to_have_count(0)
+  #|    assert page.url.endswith(f'?session={slot}#staircase')
+  #|
+  #|def calibrate():
+  #|    page.locator('#enter').focus(); page.keyboard.press('Enter')
+  #|    expect(page.locator('#card-width')).to_be_focused()
+  #|    expect(page.locator('#distance')).to_have_value('')
+  #|    assert not page.locator('#trial-start').is_visible()
+  #|    for _ in range(28): page.keyboard.press('ArrowRight')
+  #|    page.keyboard.press('Tab')
+  #|    page.keyboard.type('500')
+  #|    page.keyboard.press('Tab')
+  #|    print('calibrate-input', page.evaluate('''() => ({card:document.querySelector('#card-width')?.value, distance:document.querySelector('#distance')?.value, focus:document.activeElement?.id, full:!!document.fullscreenElement, viewport:[innerWidth,innerHeight]})'''), flush=True)
+  #|    expect(page.locator('#confirm')).to_be_focused()
+  #|    page.locator('#confirm').click()
+  #|    expect(page.locator('#result')).to_contain_text('428 缓冲像素')
+  #|
+  #|def begin(label):
+  #|    start = page.locator('#trial-start')
+  #|    expect(start).to_have_text(label)
+  #|    expect(start).to_be_enabled()
+  #|    start.focus()
+  #|    page.keyboard.press('Enter')
+  #|
+  #|def answer(choice):
+  #|    expect(page.locator('#trial-status')).to_contain_text('按 1 选择')
+  #|    page.keyboard.press(choice)
+  #|
+  #|def checkpoint(slot):
+  #|    raw = page.evaluate('key=>localStorage.getItem(key)', keys[slot])
+  #|    return json.loads(raw)['trial'] if raw else None
+  #|
+  #|def terminal(slot, label, plan, attempt):
+  #|    expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
+  #|    rec = checkpoint(slot)
+  #|    assert rec['accepted_responses']==plan and rec['next_attempt_id']==attempt, rec
+  #|    page.keyboard.press('2'); page.keyboard.press('1')
+  #|    assert checkpoint(slot)==rec
+  #|    snapshot(label, shot=True)
+  #|    return rec
+  #|
+  #|def default_entry():
+  #|    page.goto(origin+'/default/index.html?session=a#staircase')
+  #|    page.evaluate('key=>localStorage.setItem(key,"synthetic legacy marker")', legacy)
+  #|    before = snapshot('default-before-calibration')
+  #|    calibrate(); page.keyboard.press('1'); page.keyboard.press('2')
+  #|    after = snapshot('default-after-calibration', shot=True)
+  #|    assert after['start'] is None and before['storage']==after['storage']
+  #|    assert not after['records'] and not after['paints']
+  #|    page.evaluate('document.exitFullscreen()')
+  #|    page.wait_for_function('!document.fullscreenElement')
+  #|    page.goto('about:blank')
+  #|
+  #|def commit_sequence(slot, answers):
+  #|    for i, key in enumerate(answers, 1):
+  #|        begin('开始单图预演' if i==1 else '下一题'); answer(key)
+  #|        record = terminal(slot, f'{slot}-continuous-{i}', i, i)
+  #|    return record
+  #|
+  #|def comparable(saved):
+  #|    attempts = [a for a in saved['attempts'] if a.get('selected') is not None]
+  #|    values = ('plan_id','target','source','contrast','staircase_before','staircase_after','selected','step')
+  #|    return saved['staircase'], [[a.get(k) for k in values] for a in attempts]
+  #|
+  #|server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(root)))
+  #|origin = f'http://127.0.0.1:{server.server_port}'
+  #|thread = threading.Thread(target=server.serve_forever, daemon=True)
+  #|thread.start()
+  #|try:
+  #|    with sync_playwright() as pw, tempfile.TemporaryDirectory(prefix='gsr-', dir='/tmp') as private:
+  #|        profile, clean = Path(private)/'reused', Path(private)/'clean'
+  #|        context, pid = launch(profile)
+  #|        default_entry()
+  #|        if mode=='default':
+  #|            close(context, pid, profile)
+  #|        else:
+  #|            visit('a'); calibrate(); begin('开始单图预演'); answer('1')
+  #|            first = terminal('a', 'a-first-committed', 1, 1)
+  #|            page.reload()
+  #|            assert processes(profile)==[pid] and checkpoint('a')==first
+  #|            assert not snapshot('a-page-reload')['draws']
+  #|            calibrate(); begin('下一题')
+  #|            expect(page.locator('#trial-status')).to_have_text('时段 01')
+  #|            open_trial = checkpoint('a')
+  #|            assert open_trial['accepted_responses']==1 and open_trial['active']['id']==2
+  #|            assert open_trial['plan']==first['next_plan']
+  #|            snapshot('a-open-before-process-exit')
+  #|            close(context, pid, profile)
+  #|
+  #|            context, restarted = launch(profile)
+  #|            assert restarted != pid
+  #|            visit('b'); assert checkpoint('b') is None
+  #|            assert checkpoint('a')==open_trial
+  #|            calibrate(); begin('开始单图预演'); answer('2')
+  #|            other = terminal('b', 'b-first-committed', 1, 1)
+  #|            assert other['staircase']!=first['staircase'] and checkpoint('a')==open_trial
+  #|            page.keyboard.press('Escape'); expect(page.locator('#enter')).to_be_focused()
+  #|            page.goto(origin + '/combo/lab/index.html?session=a#staircase')
+  #|            page.wait_for_timeout(100)
+  #|            snapshot('a-process-restart', shot=True)
+  #|            calibrate()
+  #|            expect(page.locator('#trial-status')).to_contain_text('中断')
+  #|            snapshot('a-recalibrated', shot=True)
+  #|            begin('重试同一计划')
+  #|            retry = checkpoint('a')
+  #|            assert retry['plan']==open_trial['plan'] and retry['staircase']==open_trial['staircase']
+  #|            assert retry['active']['id']==3 and retry['accepted_responses']==1
+  #|            abandoned = retry['attempts'][1]
+  #|            assert abandoned['id']==2 and abandoned.get('selected') is None and 'PageRestart' in str(abandoned['outcome'])
+  #|            page.evaluate('''key=>{window.__origSetItem=Storage.prototype.setItem;
+  #|                window.restoreWrite=()=>{Storage.prototype.setItem=window.__origSetItem};
+  #|                Storage.prototype.setItem=function(k,v){if(k===key) throw new DOMException('synthetic write failure','QuotaExceededError');return window.__origSetItem.call(this,k,v)}}''', keys['a'])
+  #|            answer('1')
+  #|            expect(page.locator('#trial-storage-status')).to_contain_text('未能保存')
+  #|            assert checkpoint('a')==retry and checkpoint('b')==other
+  #|            rejected = snapshot('a-write-failed', shot=True)
+  #|            assert not rejected['records'] and rejected['start'] is None
+  #|            page.keyboard.press('2'); assert checkpoint('a')==retry
+  #|            page.evaluate('window.restoreWrite()')
+  #|            page.locator('#trial-save').click()
+  #|            terminal('a','a-retried-save',2,3)
+  #|            for plan, key in ((3,'2'),(4,'1')):
+  #|                begin('下一题'); answer(key)
+  #|                final = terminal('a',f'a-committed-{plan}',plan,plan+1)
+  #|            assert checkpoint('b')==other
+  #|            close(context, restarted, profile)
+  #|
+  #|            context, final_pid = launch(profile)
+  #|            assert final_pid not in (pid,restarted)
+  #|            visit('a'); calibrate()
+  #|            expect(page.locator('#trial-status')).to_contain_text('序列已完成')
+  #|            assert checkpoint('a')==final and not page.locator('#trial-start').is_visible()
+  #|            assert not snapshot('a-complete-restart', shot=True)['draws']
+  #|            visit('b'); calibrate()
+  #|            expect(page.locator('#trial-start')).to_have_text('下一题')
+  #|            assert checkpoint('b')==other
+  #|            page.evaluate('key=>localStorage.setItem(key,"{broken")', keys['b'])
+  #|            page.reload(); calibrate()
+  #|            expect(page.locator('#trial-storage-status')).to_contain_text('无法读取')
+  #|            assert not page.locator('#trial-start').is_visible()
+  #|            assert checkpoint('a')==final
+  #|            assert snapshot('b-corrupt', shot=True)['storage'][keys['b']]=='{broken'
+  #|            close(context, final_pid, profile)
+  #|
+  #|            context, clean_pid = launch(clean)
+  #|            visit('a')
+  #|            assert not snapshot('fresh-profile')['storage']
+  #|            calibrate()
+  #|            baseline = commit_sequence('a', ('1','1','2','1'))
+  #|            assert comparable(baseline)==comparable(final)
+  #|            assert checkpoint('b') is None
+  #|            close(context, clean_pid, clean)
+  #|    assert not [entry for entry in log['browser_events'] if entry[0] in ('error','pageerror','dialog','popup')]
+  #|    log['pass']=True
+  #|except BaseException:
+  #|    log['failure']=traceback.format_exc()
+  #|    raise
+  #|finally:
+  #|    (output/'recovery.json').write_text(json.dumps(log, ensure_ascii=False, indent=2))
+  #|    server.shutdown()
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 6 else {
+    fail("Usage: moonx tests/session-restart.mbtx ROOT OUTPUT PYTHON CHROMIUM default|restart")
+  }
+  ignore(@process.run(
+    args[3],
+    ["-I", "-c", checks, args[1], args[2], args[4], args[5]],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
+    accepted_exit_code=code => code == 0,
+  ))
+}

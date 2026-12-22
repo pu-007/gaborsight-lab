@@ -18,16 +18,45 @@ fn preview(
   renderer? : TrialRenderer,
   plan~ : TrialPlan = synthetic_plan(target=Second),
   staircase? : (Int64, Int32, Double, StaircaseAdvance),
+  saved? : (SessionSlot, String, String, () -> Trial),
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
   let initial = staircase.map(fn(config) {
     { cursor: config.0, streak: config.1, contrast: config.2, }
   })
-  let trial = trial_state(plan, staircase?=initial)
+  let storage : TrialStorage? = saved.map(fn(config) {
+    { slot: config.0, revision: config.1, algorithm: config.2, }
+  })
+  let (trial, storage_blocked) = match (storage, saved) {
+    (Some(storage), Some((_, _, _, fresh))) => {
+      let raw = read_trial_checkpoint(storage.key())
+      if raw.is_empty() {
+        (fresh(), false)
+      } else {
+        match restore_trial(storage, raw) {
+          Some(trial) => (trial, false)
+          None => (trial_state(plan), true)
+        }
+      }
+    }
+    _ => (trial_state(plan, staircase?=initial), false)
+  }
   let advance = staircase.map(fn(config) { config.3 })
   let (screen, dispatch) = @rabbita.create_state(
-    { calibration: calibration(), epoch: 0, trial, },
+    {
+      calibration: calibration(),
+      epoch: 0,
+      trial,
+      storage,
+      storage_blocked,
+      storage_notice: if storage_blocked {
+        "本地会话记录无法读取或与当前版本不兼容。"
+      } else {
+        ""
+      },
+      pending_save: None,
+    },
     update=(state, event, emit) => {
       session_update(state, event, emit, renderer, advance)
     },
@@ -40,55 +69,71 @@ fn preview(
       let extra = renderer.map(_ => trial_controls(session, dispatch))
       return calibration_view(c, adjust, extra?)
     }
-    @html.main_([
-      @html.header([
-        @html.strong("GaborSight Lab"),
-        @html.div(class="tools", [
-          @html.a(
-            href="https://github.com/pu-007/gaborsight-science",
-            "Science ↗",
+    @html.main_(
+      [
+        @html.header([
+          @html.strong("GaborSight Lab"),
+          @html.div(class="tools", [
+            @html.a(
+              href="https://github.com/pu-007/gaborsight-science",
+              "Science ↗",
+            ),
+            @html.button(
+              id="enter",
+              class="primary",
+              on_click=adjust(Request(true)),
+              "全屏校准",
+            ),
+          ]),
+        ]),
+        @html.div(
+          class="notice",
+          attrs=@html.Attrs::build().role("status"),
+          c.notice,
+        ),
+        @html.small("协议预览  /  2IFC"),
+        @html.h1("哪一段出现了中心目标？"),
+        @html.p(
+          "切换任务，比较两次呈现的差别。图中用条纹圆点标出刺激位置。",
+        ),
+        @html.div(class="options", [
+          @html.button(
+            disabled=s.protocol == Detection,
+            on_click=emit(Select(Detection)),
+            "单目标检测",
           ),
           @html.button(
-            id="enter",
-            class="primary",
-            on_click=adjust(Request(true)),
-            "全屏校准",
+            disabled=s.protocol == Masking,
+            on_click=emit(Select(Masking)),
+            "侧向掩蔽",
           ),
         ]),
-      ]),
-      @html.div(
-        class="notice",
-        attrs=@html.Attrs::build().role("status"),
-        c.notice,
-      ),
-      @html.small("协议预览  /  2IFC"),
-      @html.h1("哪一段出现了中心目标？"),
-      @html.p(
-        "切换任务，比较两次呈现的差别。图中用条纹圆点标出刺激位置。",
-      ),
-      @html.div(class="options", [
-        @html.button(
-          disabled=s.protocol == Detection,
-          on_click=emit(Select(Detection)),
-          "单目标检测",
+        @html.section([interval(s, first=true), interval(s, first=false)]),
+        @html.button(on_click=emit(Swap), "交换时段顺序"),
+        ..storage_feedback(session, dispatch),
+        ..match session.storage {
+          Some(storage) =>
+            [
+              @html.p(
+                id="trial-session",
+                "恢复预演 · 会话 " + storage.slot.name(),
+              ),
+              @html.div(class="tools", [
+                @html.a(href="?session=a#staircase", "会话 a"),
+                @html.a(href="?session=b#staircase", "会话 b"),
+              ]),
+            ]
+          None => []
+        },
+        @html.footer(
+          "仅展示任务结构。示意图未经校准，不计时、不记录作答，也不提供医学评估。",
         ),
-        @html.button(
-          disabled=s.protocol == Masking,
-          on_click=emit(Select(Masking)),
-          "侧向掩蔽",
-        ),
-      ]),
-      @html.section([interval(s, first=true), interval(s, first=false)]),
-      @html.button(on_click=emit(Swap), "交换时段顺序"),
-      @html.footer(
-        "仅展示任务结构。示意图未经校准，不计时、不记录作答，也不提供医学评估。",
-      ),
-    ])
+      ],
+    )
   })
 }
 
 ///|
 fn main {
-  ignore(persisted_trial_marker())
   @rabbita.new(() => preview()).mount("app")
 }

@@ -168,3 +168,16 @@ moonx evidence/review.mbtx "$PWD" run sequence-pixels sequence-blur
 ```
 
 修订入口沿用视觉事项 79 的独立采图脚本。两档分别对照四题各阶段的 Canvas RGBA 和原尺寸 PNG，缺题、缺阶段或像素不匹配会使采图失败。试次 JSON 保存版本、随机游标、阶梯前后值和动作。失焦组另记重校准后的同题重试。旧 `staircase.mbtx` 和 `timers.mbtx` 留在历史证据中供复现采集失败。Bayer、其他步长、阈值估计和边界饱和未在本阶段开放。
+
+### 单图双会话和跨重启恢复
+
+默认入口只做校准门禁和空预览检查。固定 Science 组合在同源 HTTP 地址使用 ?session=a#staircase 和 ?session=b#staircase。每个会话槽使用独立的 localStorage 键。页面刷新时，开放尝试留下一个 PageRestart 无效记录，保留原计划、游标和阶梯，重新校准后以新尝试号继续。真正关闭 Chromium 进程后用相同临时 profile 重启，已提交题不重复，另一会话槽的记录不出现。写入失败保持旧记录和阶梯，提供重试保存。损坏记录阻止开始并显示恢复提示。
+
+验证命令如下。ROOT 是从固定 Lab 与 Science 归档重建并应用隔离入口的目录，PYTHON 和 CHROMIUM 是 WSL Linux 的绝对路径。每次运行都新建 0700 临时 profile，运行结束关闭浏览器进程。
+
+~~~sh
+moon -C "$ROOT/combo/lab" build cmd/web --target js
+moonx tests/session-restart.mbtx "$ROOT" "$ROOT/recovery" "$PYTHON" "$CHROMIUM" restart
+~~~
+
+结果 JSON、原始失败和成功截图写入 recovery/。本轮还保留旧 persistence-reload-fixed.log，其中两档失败停在找不到 #trial-start。该日志属于旧入口，不能代替本轮默认与隔离入口分开的复验。

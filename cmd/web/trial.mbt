@@ -75,6 +75,7 @@ fn invalid_attempt(
         "计时边界回调迟到，尝试已无效。请重新校准后重试原计划。"
       RendererUnavailable => "刺激渲染失败，尝试已无效。"
       ResponseTimeout => "应答窗口已过，尝试已无效。"
+      PageRestart => "页面已重启，请重新校准后重试原计划。"
     },
   }
 }
