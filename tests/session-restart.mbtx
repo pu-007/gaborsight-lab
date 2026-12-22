@@ -20,6 +20,8 @@ let checks =
   #|log = dict(linux=platform.release(), headless=True, snapshots={}, processes=[], browser_events=[])
   #|keys = {s: 'gabor-sight:single:v1:' + s for s in ('a', 'b')}
   #|legacy = 'gabor-sight:last-attempt'
+  #|feedback_mode = mode.startswith('feedback')
+  #|baseline_feedback = mode == 'feedback-baseline'
   #|
   #|class Handler(SimpleHTTPRequestHandler):
   #|    def log_message(self, *_): pass
@@ -27,6 +29,7 @@ let checks =
   #|def snapshot(label, shot=False):
   #|    state = page.evaluate('''() => ({url:location.pathname+location.search+location.hash, full:!!document.fullscreenElement,
   #|      focused:document.hasFocus(), distance:document.querySelector('#distance')?.value,
+  #|      focus:document.activeElement?.id || document.activeElement?.tagName,
   #|      start:document.querySelector('#trial-start')?.textContent,
   #|      disabled:document.querySelector('#trial-start')?.disabled,
   #|      phase:document.querySelector('#surface')?.dataset.trialPhase,
@@ -48,11 +51,12 @@ let checks =
   #|            found.append(int(proc.name))
   #|    return found
   #|
-  #|def launch(profile):
+  #|def launch(profile, dpr=1):
   #|    global page
   #|    assert not processes(profile)
+  #|    size = dict(width=1440,height=900) if dpr == 1 else dict(width=1920,height=1080)
   #|    context = pw.chromium.launch_persistent_context(profile, executable_path=binary, headless=True,
-  #|        viewport=dict(width=1440,height=900), screen=dict(width=1440,height=900), device_scale_factor=1,
+  #|        viewport=size, screen=size, device_scale_factor=dpr,
   #|        locale='zh-CN', accept_downloads=mode=='restart', service_workers='block')
   #|    context.route('**/*', lambda r: r.continue_() if r.request.url.startswith((origin+'/', 'data:')) else r.abort())
   #|    context.add_init_script('window.open=()=>null')
@@ -83,19 +87,28 @@ let checks =
   #|    expect(page.locator('#trial-start')).to_have_count(0)
   #|    assert page.url.endswith(f'?session={slot}#staircase')
   #|
-  #|def calibrate(distance='500'):
+  #|def enter_calibration():
   #|    page.locator('#enter').focus(); page.keyboard.press('Enter')
   #|    expect(page.locator('#card-width')).to_be_focused()
   #|    expect(page.locator('#distance')).to_have_value('')
   #|    assert not page.locator('#trial-start').is_visible()
+  #|
+  #|def confirm_calibration(distance, dpr):
   #|    for _ in range(28): page.keyboard.press('ArrowRight')
   #|    page.keyboard.press('Tab')
   #|    page.keyboard.type(distance)
+  #|    if feedback_mode and distance == '550':
+  #|        expect(page.locator('#trial-status')).to_contain_text('请重新校准后重试原计划')
+  #|        expect(page.locator('#trial-start')).to_be_disabled()
   #|    page.keyboard.press('Tab')
   #|    print('calibrate-input', page.evaluate('''() => ({card:document.querySelector('#card-width')?.value, distance:document.querySelector('#distance')?.value, focus:document.activeElement?.id, full:!!document.fullscreenElement, viewport:[innerWidth,innerHeight]})'''), flush=True)
   #|    expect(page.locator('#confirm')).to_be_focused()
   #|    page.locator('#confirm').click()
-  #|    expect(page.locator('#result')).to_contain_text('428 缓冲像素')
+  #|    expect(page.locator('#result')).to_contain_text(f'{428*dpr} 缓冲像素')
+  #|
+  #|def calibrate(distance='500', dpr=1):
+  #|    enter_calibration()
+  #|    confirm_calibration(distance, dpr)
   #|
   #|def begin(label):
   #|    start = page.locator('#trial-start')
@@ -145,12 +158,15 @@ let checks =
   #|        expect(summary).to_be_visible()
   #|        snapshot('a-history-narrow', shot=True)
   #|
-  #|def default_entry():
+  #|def default_entry(dpr=1, tag=''):
   #|    page.goto(origin+'/default/index.html?session=a#staircase')
+  #|    if feedback_mode:
+  #|        expect(page.get_by_text('示意图未经校准，不计时、不记录作答',exact=False)).to_be_visible()
+  #|        assert '本浏览器保存' not in page.locator('main').inner_text()
   #|    page.evaluate('key=>localStorage.setItem(key,"synthetic legacy marker")', legacy)
-  #|    before = snapshot('default-before-calibration')
-  #|    calibrate(); page.keyboard.press('1'); page.keyboard.press('2')
-  #|    after = snapshot('default-after-calibration', shot=True)
+  #|    before = snapshot(tag+'default-before-calibration')
+  #|    calibrate(dpr=dpr); page.keyboard.press('1'); page.keyboard.press('2')
+  #|    after = snapshot(tag+'default-after-calibration', shot=True)
   #|    assert after['start'] is None and before['storage']==after['storage']
   #|    assert not after['records'] and not after['paints']
   #|    expect(page.locator('#session-history')).to_have_count(0)
@@ -169,12 +185,142 @@ let checks =
   #|    values = ('plan_id','target','source','contrast','staircase_before','staircase_after','selected','step')
   #|    return saved['staircase'], [[a.get(k) for k in values] for a in attempts]
   #|
+  #|def history_feedback(tag):
+  #|    page.keyboard.press('Escape')
+  #|    page.wait_for_function('!document.fullscreenElement')
+  #|    history = page.locator('#session-history')
+  #|    expect(history).to_contain_text('有效 4 次，无效 1 次')
+  #|    expect(history.locator('li')).to_have_count(5)
+  #|    expect(page.locator('#distance')).to_have_count(0)
+  #|    expect(page.locator('main > .notice')).to_contain_text('校准输入已清除')
+  #|    history.locator('summary').first.press('Enter')
+  #|    expect(history).to_contain_text('视距 500 mm')
+  #|    csv = history.get_by_role('button', name='导出 CSV')
+  #|    for _ in range(10):
+  #|        page.keyboard.press('Tab')
+  #|        if csv.evaluate('node=>node===document.activeElement'): break
+  #|    expect(csv).to_be_focused()
+  #|    snapshot(tag+'history', shot=True)
+  #|    footer = page.locator('main > footer').inner_text()
+  #|    if baseline_feedback:
+  #|        assert '不记录作答' in footer and '本浏览器保存' not in history.inner_text()
+  #|    else:
+  #|        expect(history).to_contain_text('本浏览器保存')
+  #|        expect(history).to_contain_text('清空本次校准表单')
+  #|        expect(page.locator('main > p').first).to_contain_text('示意图未经校准，不计时、不记录作答。')
+  #|        assert '不记录作答' not in footer
+  #|    log['snapshots'][tag+'history']['wording'] = dict(history=history.inner_text(), footer=footer)
+  #|    page.set_viewport_size(dict(width=360,height=820))
+  #|    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  #|    snapshot(tag+'history-narrow', shot=True)
+  #|
+  #|def save_feedback(tag):
+  #|    expect(page.locator('#trial-status')).to_contain_text('按 1 选择')
+  #|    pending = checkpoint('a')
+  #|    save = page.locator('#trial-save')
+  #|    expect(save).to_have_count(0)
+  #|    page.evaluate('''key=>{
+  #|        const write = Storage.prototype.setItem;
+  #|        window.writeProbe = {blocked:true, refused:[], saved:[]};
+  #|        Storage.prototype.setItem = function(k, v) {
+  #|          if (k !== key) return write.call(this, k, v);
+  #|          if (writeProbe.blocked) {
+  #|            writeProbe.refused.push(v);
+  #|            throw new DOMException('synthetic write failure','QuotaExceededError');
+  #|          }
+  #|          write.call(this, k, v);
+  #|          writeProbe.saved.push(v);
+  #|        };
+  #|    }''', keys['a'])
+  #|    probe = lambda: page.evaluate('window.writeProbe')
+  #|    page.keyboard.down('Enter')
+  #|    assert not probe()['refused'] and not probe()['saved'] and checkpoint('a') == pending
+  #|    answer('1')
+  #|    expect(save).to_be_visible()
+  #|    expect(page.locator('#trial-storage-status')).to_contain_text('未能保存')
+  #|    expect(page.locator('#trial-start')).to_have_count(0)
+  #|    expect(page.locator('body')).to_be_focused()
+  #|    failed = snapshot(tag+'write-failed', shot=True)
+  #|    page.keyboard.down('Enter'); page.keyboard.up('Enter')
+  #|    page.keyboard.press('2')
+  #|    rejected = probe()['refused']
+  #|    assert len(rejected) == 1 and not probe()['saved'] and checkpoint('a') == pending
+  #|    assert not failed['records']
+  #|    page.evaluate('writeProbe.blocked=false')
+  #|    page.keyboard.press('Tab')
+  #|    expect(save).to_be_focused()
+  #|    outline = save.evaluate("node=>node.matches(':focus-visible') ? parseFloat(getComputedStyle(node).outlineWidth) : 0")
+  #|    assert outline > 0
+  #|    focused = snapshot(tag+'save-focused', shot=True)
+  #|    focused['outline_px'] = outline
+  #|    assert not probe()['saved'] and checkpoint('a') == pending
+  #|    page.keyboard.press('Enter')
+  #|    committed = terminal('a',tag+'retried-save',2,3)
+  #|    expect(page.locator('#trial-start')).to_be_focused()
+  #|    assert probe()['saved'] == rejected and committed == json.loads(rejected[0])['trial']
+  #|    log['snapshots'][tag+'retried-save']['writes'] = probe()
+  #|    page.keyboard.press('Enter')
+  #|    answer('2'); terminal('a',tag+'continued',3,4)
+  #|    begin('下一题'); answer('1'); terminal('a',tag+'complete',4,5)
+  #|
+  #|def feedback(dpr, private):
+  #|    tag = f'{dpr}x-'
+  #|    context, pid = launch(Path(private)/(tag+'default'), dpr)
+  #|    try:
+  #|        default_entry(dpr, tag)
+  #|    finally:
+  #|        close(context, pid, Path(private)/(tag+'default'))
+  #|    profile = Path(private)/(tag+'resume')
+  #|    context, pid = launch(profile, dpr)
+  #|    try:
+  #|        visit('a'); calibrate(dpr=dpr); begin('开始单图预演'); answer('1')
+  #|        terminal('a',tag+'first-committed',1,1)
+  #|        begin('下一题')
+  #|        expect(page.locator('#trial-status')).to_have_text('时段 01')
+  #|        opening = checkpoint('a')
+  #|        assert opening['stage'] == ['Rendering','First'] and opening['active']['id'] == 2
+  #|    finally:
+  #|        close(context, pid, profile)
+  #|    context, restarted = launch(profile, dpr)
+  #|    try:
+  #|        assert restarted != pid
+  #|        visit('a'); enter_calibration()
+  #|        status = page.locator('#trial-status')
+  #|        expect(status).to_contain_text('请重新校准后重试原计划')
+  #|        expect(page.locator('#trial-start')).to_be_disabled()
+  #|        page.keyboard.press('Enter'); page.keyboard.press('1')
+  #|        assert checkpoint('a') == opening
+  #|        snapshot(tag+'calibration-required', shot=True)
+  #|        confirm_calibration('550', dpr)
+  #|        expect(page.locator('#result')).to_contain_text('视距 550 mm')
+  #|        expect(page.locator('#trial-start')).to_be_enabled()
+  #|        snapshot(tag+'recalibrated', shot=True)['retry_text'] = status.inner_text()
+  #|        if baseline_feedback:
+  #|            expect(status).to_contain_text('请重新校准后重试原计划')
+  #|        else:
+  #|            expect(status).to_contain_text('可以重试原计划')
+  #|            expect(status).not_to_contain_text('请重新校准')
+  #|        begin('重试同一计划')
+  #|        retry = checkpoint('a')
+  #|        assert retry['plan'] == opening['plan'] and retry['staircase'] == opening['staircase']
+  #|        assert retry['active']['id'] == 3 and retry['active']['calibration']['distance_mm'] == 550
+  #|        assert retry['attempts'][1]['outcome'] == ['Invalid','PageRestart']
+  #|        save_feedback(tag)
+  #|        history_feedback(tag)
+  #|    finally:
+  #|        close(context, restarted, profile)
+  #|
   #|server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=str(root)))
   #|origin = f'http://127.0.0.1:{server.server_port}'
   #|thread = threading.Thread(target=server.serve_forever, daemon=True)
   #|thread.start()
   #|try:
   #|    with sync_playwright() as pw, tempfile.TemporaryDirectory(prefix='gsr-', dir='/tmp') as private:
+  #|        if feedback_mode:
+  #|            for dpr in (1, 2): feedback(dpr, private)
+  #|            assert not [entry for entry in log['browser_events'] if entry[0] in ('error','pageerror','dialog','popup')]
+  #|            log['pass'] = True
+  #|            sys.exit(0)
   #|        profile, clean = Path(private)/'reused', Path(private)/'clean'
   #|        context, pid = launch(profile)
   #|        default_entry()
@@ -264,7 +410,7 @@ let checks =
   #|            close(context, clean_pid, clean)
   #|    assert not [entry for entry in log['browser_events'] if entry[0] in ('error','pageerror','dialog','popup')]
   #|    log['pass']=True
-  #|except BaseException:
+  #|except Exception:
   #|    log['failure']=traceback.format_exc()
   #|    raise
   #|finally:
@@ -275,13 +421,17 @@ let checks =
 fn main {
   let args = @env.args()
   guard args.length() == 6 else {
-    fail("Usage: moonx tests/session-restart.mbtx ROOT OUTPUT PYTHON CHROMIUM default|restart")
+    fail(
+      "Usage: moonx tests/session-restart.mbtx ROOT OUTPUT PYTHON CHROMIUM default|restart|feedback-baseline|feedback",
+    )
   }
-  ignore(@process.run(
-    args[3],
-    ["-I", "-c", checks, args[1], args[2], args[4], args[5]],
-    inherit_env=false,
-    extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
-    accepted_exit_code=code => code == 0,
-  ))
+  ignore(
+    @process.run(
+      args[3],
+      ["-I", "-c", checks, args[1], args[2], args[4], args[5]],
+      inherit_env=false,
+      extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
+      accepted_exit_code=code => code == 0,
+    ),
+  )
 }

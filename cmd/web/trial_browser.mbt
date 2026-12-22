@@ -437,8 +437,16 @@ fn trial_controls(
   emit : @cmd.Emit[SessionMsg],
 ) -> @rabbita.Html {
   let state = session.trial
+  let can_start = session.calibration.confirmed is Some(_) &&
+    session.epoch >= state.required_calibration_epoch
   let label = match state.stage {
     Ready => state.notice
+    Retry if can_start =>
+      // Checkpoints saved before recalibration retain the original instruction.
+      match state.notice.strip_suffix("请重新校准后重试原计划。") {
+        Some(reason) => reason.to_owned() + "可以重试原计划。"
+        None => state.notice
+      }
     Retry => state.notice
     Rendering(First) | Showing(First) => "时段 01"
     Gap => "间隔"
@@ -471,8 +479,6 @@ fn trial_controls(
       }
   }
   let controls = if state.pending_plan() is Some(_) && !session.storage_blocked {
-    let can_start = session.calibration.confirmed is Some(_) &&
-      session.epoch >= state.required_calibration_epoch
     [
       @html.button(
         id="trial-start",

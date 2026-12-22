@@ -234,6 +234,9 @@ fn session_history(
   })
   @html.div(id="session-history", [
     @html.h2("会话历史"),
+    @html.p(
+      "本浏览器保存本会话的合成尝试及当时的校准条件。退出全屏会清空本次校准表单。",
+    ),
     @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
     @html.p(
       if trial.stop_reason().is_empty() {

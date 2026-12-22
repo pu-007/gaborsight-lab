@@ -190,9 +190,9 @@ moonx tests/session-restart.mbtx "$ROOT" "$ROOT/recovery" "$PYTHON" "$CHROMIUM" 
 
 从 `GS012-restart-overlay.tar.gz` 的 README 重建固定 Science 组合。使用同源 HTTP 的 `?session=a#staircase` 与 `?session=b#staircase`。完成或中断后退出全屏，在会话历史里展开「题 · 尝试」行查看校准、作答、阶梯前后值和计划来源。聚焦「导出 JSON」或「导出 CSV」，按 Enter 下载本槽记录。字段和缺失值见[应用状态](application.md#单图恢复记录)。
 
-![会话 a 显示四次有效和一次无效，题 2 的尝试 2 因页面关闭无效，尝试 3 作答有效。展开题 1 可见视距、前后游标及 Science 版本。](images/single-session-history.webp)
+![会话 a 说明合成尝试和当时的校准条件保存在本浏览器，退出全屏会清空本次表单。历史显示四次有效和一次无效，展开题 1 可见 500 mm 视距、前后游标及 Science 版本。](images/single-session-history.webp)
 
-图源为 `a-history.png`，用 1440×900 DPR1 的无头 Chromium 复跑，并在展开第一条、按键下载 CSV 后截图。会话 a 在 500 mm 校准下完成题 1，题 2 第一段关闭浏览器，重启并在 550 mm 下以尝试 3 重试。会话 b 在 600 mm 下不中断完成相同四题。两会话均按 1、1、2、1 作答，复算得到相同终态游标 `1914720637`、连中 0、对比度 0.4 与结束原因 `plan_exhausted`。四道合成题的证据不足以估计阈值。
+图源为 `1x-history.png`，用 1440×900 DPR1 的无头 Chromium 复跑，展开第一条并用 Tab 聚焦「导出 CSV」后截图。会话 a 在 500 mm 校准下完成题 1，题 2 第一段关闭浏览器，重启并在 550 mm 下以尝试 3 重试。此前固定的下载复算中，会话 b 在 600 mm 下不中断完成相同四题。两会话均按 1、1、2、1 作答，复算得到相同终态游标 `1914720637`、连中 0、对比度 0.4 与结束原因 `plan_exhausted`。四道合成题的证据不足以估计阈值。
 
 ~~~sh
 moonx tests/session-restart.mbtx "$ROOT" "$ROOT/history" "$PYTHON" "$CHROMIUM" restart
@@ -200,3 +200,15 @@ moonx tests/recompute_history.mbtx "$ROOT/history"
 ~~~
 
 复算入口只读页面实际下载的两对文件，逐次对照选择、无效原因、校准、来源、抽样和阶梯边界。脚本通过固定 URL 逐个打开会话，并保留进程退出记录、失败保存现场、损坏记录与新 profile 对照。
+
+### 重试提示与键盘保存
+
+恢复后，校准确认前提示重新校准，确认后提示可以重试原计划。保存失败时，按 Tab 聚焦「重试保存」，橙色外框标出当前位置。按 Enter 成功保存后，焦点移到「下一题」。退出全屏会清空当前校准表单，历史仍可展开查看各次尝试当时使用的校准条件。
+
+~~~sh
+moonx tests/session-restart.mbtx "$ROOT" "$ROOT/feedback" "$PYTHON" "$CHROMIUM" feedback
+magick "$ROOT/feedback/1x-history.png" -define webp:lossless=true docs/images/single-session-history.webp
+magick compare -metric AE "$ROOT/feedback/1x-history.png" docs/images/single-session-history.webp null:
+~~~
+
+复用同一固定 Science 组合，两档都模拟一次保存失败，并从浏览器当时的焦点用键盘继续。`recovery.json` 记录拒写载荷、成功写入和焦点，`*-recalibrated.png`、`*-save-focused.png` 和 `*-history.png` 保留实际画面。用 Lab `4707aca5ea42e5c2a2c1d06fe2e4d823acee29ea` 重建并改用 `feedback-baseline` 可核对修改前的两处文案及已有键盘路径。
