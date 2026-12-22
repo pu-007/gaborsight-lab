@@ -42,6 +42,32 @@ test "restoring an open attempt keeps the plan and reserves a new attempt number
 }
 
 ///|
+test "restoring a settled focus loss preserves its reason and attempt number" {
+  let ready = test_storage_start()
+  let active = trial_transition(ready, Begin(Some(7), true, 100))
+  let interrupted = trial_transition(active, Interrupt(FocusLost, 200))
+  let mut raw = ""
+  assert_true(
+    save_trial_before_adopting(active, interrupted, Some(test_storage), (
+      _,
+      value,
+    ) => {
+      raw = value
+      true
+    }),
+  )
+  let restored = restore_trial(test_storage, raw).unwrap()
+  assert_true(restored.attempts == interrupted.attempts)
+  assert_true(restored.attempts[0].outcome == Invalid(FocusLost))
+  assert_true(restored.pending_plan() == Some(ready.plan))
+  assert_true(restored.staircase == ready.staircase)
+  assert_true(trial_transition(restored, Begin(None, true, 1)).active is None)
+  let retry = trial_transition(restored, Begin(Some(1), true, 1))
+  assert_eq(retry.active.unwrap().id, 2)
+  assert_eq(retry.accepted_responses, 0)
+}
+
+///|
 test "only durable boundaries write and a restored completion cannot submit again" {
   let ready = test_storage_start()
   let active = trial_transition(ready, Begin(Some(1), true, 100))

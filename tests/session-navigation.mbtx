@@ -1,0 +1,352 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let checks =
+  #|import functools, json, os, platform, sys, tempfile, threading, traceback
+  #|from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+  #|from pathlib import Path
+  #|from playwright.sync_api import TimeoutError, expect, sync_playwright
+  #|
+  #|root, output, chromium = (Path(arg).resolve() for arg in sys.argv[1:4])
+  #|baseline = sys.argv[4] == 'baseline'
+  #|assert 'microsoft' in platform.release().lower() and chromium.open('rb').read(4) == bytes.fromhex('7f454c46')
+  #|assert not set(os.environ) & set('DISPLAY WAYLAND_SOCKET WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR MIR_SOCKET PWDEBUG DBUS_SESSION_BUS_ADDRESS BROWSER DEBUG'.split())
+  #|output.mkdir()
+  #|log = dict(baseline=baseline, snapshots={}, processes=[], browser=[], requests=[])
+  #|key = dict(a='gabor-sight:single:v1:a', b='gabor-sight:single:v1:b')
+  #|science = 'https://github.com/pu-007/gaborsight-science'
+  #|entry = '/combo/lab/index.html'
+  #|
+  #|class QuietHandler(SimpleHTTPRequestHandler):
+  #|    def log_message(self, *_): pass
+  #|
+  #|def route_request(route):
+  #|    url = route.request.url
+  #|    if url.startswith(origin + '/') or url.startswith('data:'):
+  #|        route.continue_()
+  #|    elif url == science and route.request.is_navigation_request():
+  #|        log['requests'].append(url)
+  #|        route.fulfill(status=200, content_type='text/html', body='<title>Science navigation test</title><p>Science navigation test</p>')
+  #|    else:
+  #|        route.abort()
+  #|
+  #|probe = '''
+  #|(() => {
+  #|  const {getItem, setItem} = Storage.prototype;
+  #|  const traceKey = 'gs012-test-events';
+  #|  function record(event, data) {
+  #|    const trace = JSON.parse(getItem.call(sessionStorage, traceKey) || '[]');
+  #|    trace.push({event, page: performance.timeOrigin, ...data});
+  #|    setItem.call(sessionStorage, traceKey, JSON.stringify(trace));
+  #|  }
+  #|  for (const event of ['pagehide', 'blur', 'visibilitychange']) {
+  #|    window.addEventListener(event, () => record(event, {}), true);
+  #|  }
+  #|  window.addEventListener('click', event => {
+  #|    const link = event.target.closest('a');
+  #|    if (link) record('click', {url: link.href, trusted: event.isTrusted, prevented: event.defaultPrevented});
+  #|  });
+  #|  Storage.prototype.setItem = function(key, value) {
+  #|    setItem.call(this, key, value);
+  #|    if (key.startsWith('gabor-sight:single:')) record('write', {key, trial: JSON.parse(value).trial});
+  #|  };
+  #|  Storage.prototype.getItem = function(key) {
+  #|    const value = getItem.call(this, key);
+  #|    if (key.startsWith('gabor-sight:single:')) record('read', {key, trial: value ? JSON.parse(value).trial : null});
+  #|    return value;
+  #|  };
+  #|})();
+  #|'''
+  #|
+  #|def main_pids(profile):
+  #|    target = os.fsencode('--user-data-dir=' + str(profile))
+  #|    pids = []
+  #|    for pid in Path('/proc').iterdir():
+  #|        if not pid.name.isdigit(): continue
+  #|        try: args = (pid / 'cmdline').read_bytes().split(bytes(1))
+  #|        except OSError: continue
+  #|        if target in args and not any(arg.startswith(b'--type=') for arg in args): pids.append(int(pid.name))
+  #|    return pids
+  #|
+  #|def prepare(context):
+  #|    context.route('**/*', route_request)
+  #|    context.add_init_script(probe)
+  #|    page = context.pages[0] if context.pages else context.new_page()
+  #|    page.on('pageerror', lambda e: log['browser'].append(['pageerror',str(e)]))
+  #|    page.on('console', lambda m: log['browser'].append([m.type,m.text]))
+  #|    page.on('dialog', lambda d: (log['browser'].append(['dialog',d.type]), d.dismiss()))
+  #|    context.on('page', lambda p: (log['browser'].append(['popup']), p.close()))
+  #|    page.set_default_timeout(4000)
+  #|    return page
+  #|
+  #|def launch_profile(profile, options):
+  #|    assert not main_pids(profile)
+  #|    context = pw.chromium.launch_persistent_context(profile, executable_path=chromium, headless=True, **options)
+  #|    page = prepare(context)
+  #|    pids = main_pids(profile)
+  #|    assert len(pids) == 1, pids
+  #|    pid = pids[0]
+  #|    log['processes'].append(dict(event='launch', pid=pid, profile=profile.name))
+  #|    return context, page, pid
+  #|
+  #|def close_profile(context, profile, pid):
+  #|    context.close()
+  #|    assert not main_pids(profile) and not Path(f'/proc/{pid}').exists()
+  #|    log['processes'].append(dict(event='exit', pid=pid, profile=profile.name))
+  #|
+  #|def open_slot(page, slot):
+  #|    page.goto(origin + entry + f'?session={slot}#staircase')
+  #|    expect(page.locator('#trial-session')).to_contain_text('会话 ' + slot)
+  #|
+  #|def checkpoint(page, slot):
+  #|    raw = page.evaluate('key=>localStorage[key] || null', key[slot])
+  #|    return json.loads(raw)['trial'] if raw else None
+  #|
+  #|def snapshot(page, label, screenshot=True):
+  #|    state = page.evaluate('''() => ({url: location.pathname+location.search+location.hash, page:performance.timeOrigin,
+  #|        session: document.querySelector('#trial-session')?.textContent,
+  #|        history: document.querySelector('#session-history')?.textContent,
+  #|        status: document.querySelector('#trial-status')?.textContent,
+  #|        confirmed: document.querySelector('#result')?.textContent, full:!!document.fullscreenElement,
+  #|        trace: JSON.parse(sessionStorage.getItem('gs012-test-events')||'[]'), storage:{...localStorage}})''')
+  #|    log['snapshots'][label] = state
+  #|    if screenshot: page.screenshot(path=output / f'{label}.png', scale='device')
+  #|    return state
+  #|
+  #|def activate(page, link, method):
+  #|    if method == 'enter':
+  #|        for _ in range(24):
+  #|            page.keyboard.press('Tab')
+  #|            if link.evaluate('(node) => node === document.activeElement'): break
+  #|        expect(link).to_be_focused()
+  #|        page.keyboard.press('Enter')
+  #|    else:
+  #|        link.click()
+  #|
+  #|def gate(page):
+  #|    page.locator('#enter').press('Enter')
+  #|    expect(page.locator('#card-width')).to_be_focused()
+  #|    expect(page.locator('#distance')).to_have_value('')
+  #|    expect(page.locator('#trial-start')).to_be_hidden()
+  #|
+  #|def calibrate(page, dpr):
+  #|    for _ in range(28): page.keyboard.press('ArrowRight')
+  #|    expect(page.locator('#card-width')).to_have_value('428')
+  #|    page.keyboard.press('Tab'); page.keyboard.type('500'); page.keyboard.press('Tab')
+  #|    expect(page.locator('#confirm')).to_be_focused()
+  #|    page.locator('#confirm').click()
+  #|    expect(page.locator('#result')).to_contain_text(f'{428*dpr} 缓冲像素')
+  #|
+  #|def begin(page, label):
+  #|    button = page.locator('#trial-start')
+  #|    expect(button).to_have_text(label)
+  #|    expect(button).to_be_enabled()
+  #|    button.press('Enter')
+  #|
+  #|def answer(page, choice):
+  #|    expect(page.locator('#trial-status')).to_contain_text('按 1 选择')
+  #|    page.keyboard.press(choice)
+  #|    expect(page.locator('#trial-status')).to_contain_text('已记录一次选择')
+  #|
+  #|def leave(page):
+  #|    page.keyboard.press('Escape')
+  #|    page.wait_for_function('!document.fullscreenElement')
+  #|    expect(page.locator('#enter')).to_be_focused()
+  #|
+  #|def navigate(page, before, target, method, label):
+  #|    old = snapshot(page, label+'-before', False)
+  #|    activate(page, page.get_by_role('link', name='会话 '+target, exact=True), method)
+  #|    url = origin + entry + f'?session={target}#staircase'
+  #|    if baseline:
+  #|        try: page.wait_for_url(url, timeout=600)
+  #|        except TimeoutError: pass
+  #|        else: raise AssertionError('baseline unexpectedly navigated')
+  #|    else:
+  #|        page.wait_for_url(url)
+  #|    expect(page.locator('#trial-session')).to_contain_text('会话 ' + (before if baseline else target))
+  #|    state = snapshot(page, label)
+  #|    click = [event for event in state['trace'] if event['event']=='click'][-1]
+  #|    assert click['url']==url and click['trusted'] and click['prevented']==baseline
+  #|    assert (state['page']==old['page'])==baseline and state['storage']==old['storage']
+  #|    assert not state['full']
+  #|    expect(page.locator('#trial-start')).to_have_count(0)
+  #|
+  #|def navigation(page, dpr):
+  #|    tag = f'{dpr}x'
+  #|    open_slot(page,'a')
+  #|    if baseline:
+  #|        for before,target in [('a','b'),('b','a')]:
+  #|            open_slot(page,before)
+  #|            for method in ('enter','click'):
+  #|                navigate(page,before,target,method,f'{tag}-{before}-{target}-{method}')
+  #|        return
+  #|    expect(page.locator('#session-history')).to_contain_text('有效 0 次，无效 0 次')
+  #|    gate(page); calibrate(page,dpr); begin(page,'开始单图预演'); answer(page,'1')
+  #|    a = checkpoint(page,'a')
+  #|    leave(page)
+  #|    navigate(page,'a','b','enter',tag+'-a-b-enter')
+  #|    expect(page.locator('#session-history')).to_contain_text('有效 0 次，无效 0 次')
+  #|    assert checkpoint(page,'b') is None
+  #|    gate(page); calibrate(page,dpr); begin(page,'开始单图预演'); answer(page,'2')
+  #|    b = checkpoint(page,'b')
+  #|    leave(page)
+  #|    assert a['attempts'][0]['selected']=='First' and b['attempts'][0]['selected']=='Second'
+  #|    assert a['staircase']['contrast']==0.4 and b['staircase']['contrast']==0.5
+  #|    for before,target,method,choice in [('b','a','click',1),('a','b','click',2),('b','a','enter',1)]:
+  #|        navigate(page,before,target,method,f'{tag}-{before}-{target}-{method}')
+  #|        expect(page.locator('#session-history li')).to_have_count(1)
+  #|        expect(page.locator('#session-history li')).to_contain_text(f'作答时段 {choice}')
+  #|        gate(page); calibrate(page,dpr)
+  #|        expect(page.locator('#trial-start')).to_have_text('下一题')
+  #|        assert checkpoint(page,'a')==a and checkpoint(page,'b')==b
+  #|        leave(page)
+  #|
+  #|def settle_retry(page, dpr, opening, reason):
+  #|    gate(page); calibrate(page,dpr)
+  #|    expect(page.locator('#trial-status')).to_contain_text('窗口失焦' if reason=='FocusLost' else '中断')
+  #|    snapshot(page,f'{dpr}x-{reason}-recalibrated')
+  #|    begin(page,'重试同一计划')
+  #|    retry = checkpoint(page,'a')
+  #|    assert retry['plan']==opening['plan'] and retry['staircase']==opening['staircase']
+  #|    assert retry['active']['id']==opening['active']['id']+1
+  #|    assert retry['attempts'][:-1]==opening['attempts']
+  #|    invalid = retry['attempts'][-1]
+  #|    assert invalid['outcome']==['Invalid',reason] and invalid['id']==opening['active']['id']
+  #|    assert invalid['plan_id']==opening['plan']['id'] and not invalid.get('selected')
+  #|    assert retry['accepted_responses']==opening['accepted_responses']
+  #|    answer(page,'1')
+  #|    final = checkpoint(page,'a')
+  #|    page.keyboard.press('2'); page.keyboard.press('1')
+  #|    assert final==checkpoint(page,'a') and final['accepted_responses']==opening['accepted_responses']+1
+  #|    assert final['attempts'][:-1]==retry['attempts'] and final['attempts'][-1]['id']==retry['active']['id']
+  #|    return final
+  #|
+  #|def browser_pid(session):
+  #|    return next(process['id'] for process in session.send('SystemInfo.getProcessInfo')['processInfo']
+  #|                if process['type']=='browser')
+  #|
+  #|def reload_active(page, dpr, browser_session):
+  #|    open_slot(page,'a'); gate(page); calibrate(page,dpr); begin(page,'开始单图预演')
+  #|    expect(page.locator('#trial-status')).to_have_text('时段 01')
+  #|    opening = checkpoint(page,'a')
+  #|    assert opening['stage']==['Rendering','First'] and opening['accepted_responses']==0
+  #|    before = snapshot(page,f'{dpr}x-reload-open',False)
+  #|    before['pid'] = browser_pid(browser_session)
+  #|    page.reload()
+  #|    after = snapshot(page,f'{dpr}x-reload-landing')
+  #|    after['pid'] = browser_pid(browser_session)
+  #|    assert before['pid']==after['pid']
+  #|    assert before['page']!=after['page'] and not after['full']
+  #|    same_page = [event for event in after['trace'] if event['page']==before['page']]
+  #|    hide = next(i for i,event in enumerate(same_page) if event['event']=='pagehide')
+  #|    writes = [event for event in same_page if event['event']=='write']
+  #|    assert len(writes)==2 and same_page.index(writes[1])>hide
+  #|    settled = writes[1]['trial']
+  #|    assert settled['stage']=='Retry' and settled['attempts'][0]['outcome']==['Invalid','FocusLost']
+  #|    first_read = next(event for event in after['trace'] if event['page']==after['page'] and event['event']=='read')
+  #|    assert first_read['trial']==settled==checkpoint(page,'a')
+  #|    assert settled['plan']==opening['plan'] and settled['staircase']==opening['staircase']
+  #|    log['snapshots'][f'{dpr}x-reload-landing']['document_order'] = [event['event'] for event in same_page]
+  #|    final = settle_retry(page,dpr,opening,'FocusLost')
+  #|    page.reload(); gate(page); calibrate(page,dpr)
+  #|    expect(page.locator('#trial-start')).to_have_text('下一题')
+  #|    assert checkpoint(page,'a')==final
+  #|    snapshot(page,f'{dpr}x-reload-completed')
+  #|
+  #|def restart_active(dpr, profile, options):
+  #|    context,page,pid = launch_profile(profile,options)
+  #|    try:
+  #|        open_slot(page,'a'); gate(page); calibrate(page,dpr); begin(page,'开始单图预演'); answer(page,'1')
+  #|        prior = checkpoint(page,'a')
+  #|        begin(page,'下一题'); expect(page.locator('#trial-status')).to_have_text('时段 01')
+  #|        opening = checkpoint(page,'a')
+  #|        assert opening['stage']==['Rendering','First'] and opening['attempts']==prior['attempts']
+  #|        snapshot(page,f'{dpr}x-restart-open',False)
+  #|    finally:
+  #|        close_profile(context,profile,pid)
+  #|    context,page,reopened = launch_profile(profile,options)
+  #|    try:
+  #|        assert reopened!=pid
+  #|        open_slot(page,'a')
+  #|        state = snapshot(page,f'{dpr}x-restart-landing')
+  #|        assert not state['full'] and checkpoint(page,'a')==opening
+  #|        reads = [event for event in state['trace'] if event['event']=='read']
+  #|        assert len(reads)==1 and reads[0]['trial']==opening
+  #|        expect(page.locator('#session-history')).to_contain_text('有效 1 次，无效 1 次')
+  #|        final = settle_retry(page,dpr,opening,'PageRestart')
+  #|        assert final['attempts'][0]==prior['attempts'][0]
+  #|    finally:
+  #|        close_profile(context,profile,reopened)
+  #|
+  #|server = ThreadingHTTPServer(('127.0.0.1',0),functools.partial(QuietHandler,directory=str(root)))
+  #|origin = f'http://127.0.0.1:{server.server_port}'
+  #|threading.Thread(target=server.serve_forever,daemon=True).start()
+  #|try:
+  #|    with sync_playwright() as pw, tempfile.TemporaryDirectory(prefix='gsr93-',dir='/tmp') as tmp:
+  #|        browser = pw.chromium.launch(executable_path=chromium,headless=True)
+  #|        browser_session = browser.new_browser_cdp_session()
+  #|        log['chromium'] = browser.version
+  #|        for w,h,dpr in ((1440,900,1),(1920,1080,2)):
+  #|            size = dict(width=w,height=h)
+  #|            options = dict(viewport=size,screen=size,device_scale_factor=dpr,locale='zh-CN',accept_downloads=False,service_workers='block')
+  #|            with browser.new_context(**options) as context:
+  #|                navigation(prepare(context),dpr)
+  #|            with browser.new_context(**options) as context:
+  #|                page = prepare(context)
+  #|                page.goto(origin + '/default/index.html?session=a#staircase')
+  #|                expect(page.locator('#trial-session')).to_have_count(0)
+  #|                gate(page); calibrate(page,dpr)
+  #|                expect(page.locator('#trial-start')).to_have_count(0)
+  #|                assert page.evaluate('localStorage.length')==0
+  #|                leave(page)
+  #|                activate(page,page.get_by_role('link',name='Science ↗'),'enter')
+  #|                if baseline:
+  #|                    try: page.wait_for_url(science,timeout=600)
+  #|                    except TimeoutError: pass
+  #|                    else: raise AssertionError('baseline Science link unexpectedly navigated')
+  #|                    events = snapshot(page,f'{dpr}x-default-science',False)['trace']
+  #|                    click = [event for event in events if event['event']=='click'][-1]
+  #|                    assert click['url']==science and click['trusted'] and click['prevented']
+  #|                else:
+  #|                    page.wait_for_url(science)
+  #|                    expect(page).to_have_title('Science navigation test')
+  #|            with browser.new_context(**options) as context:
+  #|                reload_active(prepare(context),dpr,browser_session)
+  #|            print(f'{dpr}x: navigation, default Science link and same-process reload checks passed',flush=True)
+  #|            if not baseline:
+  #|                restart_active(dpr,Path(tmp)/f'restart-{dpr}',options)
+  #|                print(f'{dpr}x: Chromium process exit and restart checks passed',flush=True)
+  #|        browser.close()
+  #|    assert len(log['requests'])==(0 if baseline else 2)
+  #|    assert not [entry for entry in log['browser'] if entry[0] in ('error','pageerror','dialog','popup')]
+  #|    log['pass'] = True
+  #|except BaseException:
+  #|    log['failure'] = traceback.format_exc()
+  #|    raise
+  #|finally:
+  #|    (output/'navigation.json').write_text(json.dumps(log,ensure_ascii=False,indent=2))
+  #|    server.shutdown()
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 6 && (args[5] == "baseline" || args[5] == "fixed") else {
+    fail(
+      "Usage: moonx tests/session-navigation.mbtx ROOT OUTPUT PYTHON CHROMIUM baseline|fixed",
+    )
+  }
+  ignore(
+    @process.run(
+      args[3],
+      ["-I", "-c", checks, args[1], args[2], args[4], args[5]],
+      inherit_env=false,
+      extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
+      accepted_exit_code=code => code == 0,
+    ),
+  )
+}

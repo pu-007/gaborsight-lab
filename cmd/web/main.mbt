@@ -76,6 +76,7 @@ fn preview(
           @html.div(class="tools", [
             @html.a(
               href="https://github.com/pu-007/gaborsight-science",
+              escape=true,
               "Science ↗",
             ),
             @html.button(
@@ -119,8 +120,9 @@ fn preview(
                 "恢复预演 · 会话 " + storage.slot.name(),
               ),
               @html.div(class="tools", [
-                @html.a(href="?session=a#staircase", "会话 a"),
-                @html.a(href="?session=b#staircase", "会话 b"),
+                // A new document must read the selected slot and recalibrate.
+                @html.a(href="?session=a#staircase", escape=true, "会话 a"),
+                @html.a(href="?session=b#staircase", escape=true, "会话 b"),
               ]),
               ..if session.storage_blocked {
                 []

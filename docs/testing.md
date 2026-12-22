@@ -171,16 +171,20 @@ moonx evidence/review.mbtx "$PWD" run sequence-pixels sequence-blur
 
 ### 单图双会话和跨重启恢复
 
-默认入口只做校准门禁和空预览检查。固定 Science 组合在同源 HTTP 地址使用 ?session=a#staircase 和 ?session=b#staircase。每个会话槽使用独立的 localStorage 键。页面刷新时，开放尝试留下一个 PageRestart 无效记录，保留原计划、游标和阶梯，重新校准后以新尝试号继续。真正关闭 Chromium 进程后用相同临时 profile 重启，已提交题不重复，另一会话槽的记录不出现。写入失败保持旧记录和阶梯，提供重试保存。损坏记录阻止开始并显示恢复提示。
+在固定 Science 组合的同源 HTTP 页面从 `?session=a#staircase` 开始，完成一题并退出全屏。按 Tab 聚焦「会话 b」后按 Enter，或点击该链接。新页面显示目标 URL 和会话 b 的历史，需重新确认校准。完成会话 b 的一题后，用「会话 a」返回并核对先前记录。默认入口只提供无记录的预览和校准，页眉「Science ↗」使用浏览器原生导航。
 
-验证命令如下。ROOT 是从固定 Lab 与 Science 归档重建并应用隔离入口的目录，PYTHON 和 CHROMIUM 是 WSL Linux 的绝对路径。每次运行都新建 0700 临时 profile，运行结束关闭浏览器进程。
+在第一时段刷新时，实测旧页先收到 `pagehide`，再保存 `FocusLost` 和 `Retry`，新页读取同一份已结算记录。另用专属临时 profile 实际退出 Chromium，并以新 PID 在同源重启。若新页读到仍开放的 `Rendering` 检查点，则恢复为一条 `PageRestart`。两种情况下都需重新校准，原计划、已提交游标及阶梯保持，重试使用新尝试号。写入失败保留旧检查点并提供重试保存。损坏记录阻止开始并显示恢复提示。
+
+按 `GS012-restart-overlay.tar.gz` 的 README 从 Lab 提交与 Science `1c4b9106546ef4316cc9ca7ea2a6aea0a3683f6d` 归档重建 `ROOT`，保留 `default/` 和 `combo/lab/` 两个入口。`PYTHON` 和 `CHROMIUM` 指向 WSL Linux 的 Playwright Python 与 Chromium 可执行文件。使用未创建的输出子目录。仅进程重启场景复用本次新建的专属临时 profile。
 
 ~~~sh
 moon -C "$ROOT/combo/lab" build cmd/web --target js
+moon -C "$ROOT/default" build --target js
+moonx tests/session-navigation.mbtx "$ROOT" "$ROOT/navigation" "$PYTHON" "$CHROMIUM" fixed
 moonx tests/session-restart.mbtx "$ROOT" "$ROOT/recovery" "$PYTHON" "$CHROMIUM" restart
 ~~~
 
-结果 JSON、原始失败和成功截图写入 recovery/。本轮还保留旧 persistence-reload-fixed.log，其中两档失败停在找不到 #trial-start。该日志属于旧入口，不能代替本轮默认与隔离入口分开的复验。
+导航脚本在 1440×900 DPR1 与 1920×1080 DPR2 验证双向键鼠操作、两个会话槽的隔离和两条恢复路径。`navigation.json` 保存点击与写读事件顺序，以及重启前后的 Chromium PID。`*-a-b-enter.png` 显示跳转后目标会话，`*-FocusLost-recalibrated.png` 和 `*-PageRestart-recalibrated.png` 显示重校准后的重试提示。将 Lab 固定为 `843a08f00388a8f2c154e8285fd925cc8a888c7c` 并把 `fixed` 改为 `baseline`，可复现旧链接被拦截及页面刷新时的 `FocusLost`。旧 `persistence-reload-fixed.log` 记录的是找不到 `#trial-start` 的入口失败。
 
 ### 单图历史与下载复算
 
@@ -195,4 +199,4 @@ moonx tests/session-restart.mbtx "$ROOT" "$ROOT/history" "$PYTHON" "$CHROMIUM" r
 moonx tests/recompute_history.mbtx "$ROOT/history"
 ~~~
 
-复算入口只读页面实际下载的两对文件，逐次对照选择、无效原因、校准、来源、抽样和阶梯边界。脚本同时保留进程退出记录、失败保存现场、损坏记录与新 profile 对照。此处用固定 URL 逐个打开会话；键鼠直接切换会话另行验收。
+复算入口只读页面实际下载的两对文件，逐次对照选择、无效原因、校准、来源、抽样和阶梯边界。脚本通过固定 URL 逐个打开会话，并保留进程退出记录、失败保存现场、损坏记录与新 profile 对照。
