@@ -5,6 +5,7 @@ import {
   "moonbit-community/rabbita/sub",
   "moonbitlang/core/string",
   "moonbitlang/core/double",
+  "moonbitlang/core/json",
 }
 
 pkgtype(kind: "executable")

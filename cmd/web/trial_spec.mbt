@@ -90,6 +90,8 @@ type StaircaseAdvance = (TrialPlan, StaircaseState, Bool) -> (
 )
 
 ///|
+/// A page-restart event preserves the active plan and staircase state while
+/// closing the former attempt as invalid.
 #derive(Eq)
 priv struct TrialAttempt {
   id : Int32

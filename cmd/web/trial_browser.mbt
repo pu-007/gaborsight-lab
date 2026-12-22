@@ -9,6 +9,26 @@ type TrialRenderer = (
 )
 
 ///|
+/// Persist the last attempt atomically in the browser profile. The adapter
+/// chooses whether the record is durable, while the host supplies the complete
+/// JSON boundary in one call.
+extern "js" fn persist_trial_marker(
+  plan : Int32,
+  attempt : Int32,
+  target : String,
+  outcome : String,
+  selected : String,
+  complete : Bool,
+) =
+  #| (plan,attempt,target,outcome,selected,complete) => {
+  #|   try { localStorage.setItem('gabor-sight:last-attempt', JSON.stringify({plan,attempt,target,outcome,selected,complete})) } catch (_) {}
+  #| }
+
+///|
+extern "js" fn persisted_trial_marker() -> String? =
+  #| () => { try { return localStorage.getItem('gabor-sight:last-attempt') } catch (_) { return null } }
+
+///|
 extern "js" fn trial_now() -> Double = "() => performance.now()"
 
 ///|
@@ -105,6 +125,17 @@ fn trial_effect(
       return trial_clear(renderer)
     }
     let (_, _, _, record) = renderer
+    let target = if attempt.target == First { "first" } else { "second" }
+    let selected = match attempt.selected {
+      Some(First) => "first"
+      Some(Second) => "second"
+      None => ""
+    }
+    let outcome = match attempt.outcome {
+      Valid(_) => "valid"
+      Invalid(_) => "invalid"
+      InProgress => "active"
+    }
     let focus = if next.next_plan is Some(_) {
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("trial-start"))
     } else {
@@ -113,6 +144,16 @@ fn trial_effect(
     return @cmd.batch([
       trial_clear(renderer),
       @cmd.custom_cmd(_ => record(attempt)),
+      @cmd.custom_cmd(_ => {
+        persist_trial_marker(
+          attempt.plan_id,
+          attempt.id,
+          target,
+          outcome,
+          selected,
+          next.stage == Complete,
+        )
+      }),
       focus,
     ])
   }

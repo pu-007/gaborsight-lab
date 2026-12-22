@@ -89,5 +89,6 @@ fn preview(
 
 ///|
 fn main {
+  ignore(persisted_trial_marker())
   @rabbita.new(() => preview()).mount("app")
 }
