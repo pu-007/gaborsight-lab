@@ -1,0 +1,139 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let browser_check =
+  #|import json, platform, sys, traceback
+  #|from pathlib import Path
+  #|
+  #|from playwright.sync_api import expect, sync_playwright
+  #|
+  #|entry, output, executable = map(Path, sys.argv[1:])
+  #|assert platform.system() == 'Linux' and 'microsoft' in platform.release().lower()
+  #|with executable.open('rb') as binary:
+  #|    assert binary.read(4) == b'\x7fELF', 'Expected Linux Chromium'
+  #|output.mkdir(exist_ok=False)
+  #|
+  #|def exercise(page, dpr, record, prefix, run):
+  #|    page.goto(entry.as_uri())
+  #|    page.evaluate('document.fonts.ready')
+  #|    page.evaluate('''() => {
+  #|        window.hits = [];
+  #|        document.addEventListener('click', event => {
+  #|            hits.push([event.target.id, event.isTrusted]);
+  #|        }, true);
+  #|    }''')
+  #|    button = page.locator('#confirm')
+  #|    restart = page.locator('#restart')
+  #|    start = page.locator('#trial-start')
+  #|    slider = page.locator('#card-width')
+  #|    distance = page.locator('#distance')
+  #|    result = page.locator('#result')
+  #|    for key in ('Tab', 'Tab', 'Enter'):
+  #|        page.keyboard.press(key)
+  #|    expect(slider).to_be_focused()
+  #|    assert page.evaluate('document.fullscreenElement === document.documentElement')
+  #|    expect(start).to_be_hidden()
+  #|    for _ in range(28):
+  #|        page.keyboard.press('ArrowRight')
+  #|    page.wait_for_function("document.getElementById('card').getBoundingClientRect().width === 428")
+  #|    page.keyboard.press('Tab')
+  #|    expect(distance).to_be_focused()
+  #|    page.keyboard.type('500')
+  #|    page.keyboard.press('Tab')
+  #|    expect(button).to_be_focused()
+  #|    expect(button).to_be_enabled()
+  #|    box = button.bounding_box()
+  #|    record['before'] = [box, restart.bounding_box()]
+  #|    point = [box['x'] + box['width'] / 2, box['y'] + box['height'] * 0.85]
+  #|    record['point'] = point
+  #|    if run == 0:
+  #|        page.screenshot(path=prefix.with_name(prefix.name+'-before.png'), scale='device')
+  #|    page.mouse.click(*point)
+  #|    expect(result).to_contain_text(f'{428*dpr} 缓冲像素')
+  #|    expect(start).to_be_visible()
+  #|    expect(start).to_be_enabled()
+  #|    record['confirmed'] = [button.bounding_box(), restart.bounding_box()]
+  #|    record['hit'] = page.evaluate('([x,y]) => document.elementFromPoint(x,y)?.id', point)
+  #|    page.mouse.click(*point)
+  #|    page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+  #|    record['clicks'] = page.evaluate('hits')
+  #|    record['distanceAfter'] = distance.input_value()
+  #|    record['sliderAfter'] = slider.input_value()
+  #|    record['resultAfter'] = result.inner_text()
+  #|    if run == 0:
+  #|        page.screenshot(path=prefix.with_name(prefix.name+'-repeat.png'), scale='device')
+  #|    assert record['before'] == record['confirmed']
+  #|    assert record['hit'] == 'confirm'
+  #|    assert record['clicks'] == [['enter', True], ['confirm', True], ['confirm', True]]
+  #|    expect(distance).to_have_value('500')
+  #|    expect(slider).to_have_value('428')
+  #|    expect(result).to_contain_text(f'{428*dpr} 缓冲像素')
+  #|    expect(button).to_be_focused()
+  #|    expect(page.locator('#trial-status')).to_be_empty()
+  #|    assert not page.evaluate("document.getElementById('surface').trialAttempt")
+  #|    if run == 0:
+  #|        restart.click()
+  #|    else:
+  #|        page.keyboard.press('Tab')
+  #|        expect(restart).to_be_focused()
+  #|        page.keyboard.press('Enter')
+  #|    expect(slider).to_be_focused()
+  #|    expect(slider).to_have_value('400')
+  #|    expect(distance).to_have_value('')
+  #|    expect(start).to_be_hidden()
+  #|    assert '输入已确认' not in result.inner_text()
+  #|    if run == 0:
+  #|        page.screenshot(path=prefix.with_name(prefix.name+'-restart.png'), scale='device')
+  #|
+  #|failures = []
+  #|with sync_playwright() as playwright:
+  #|    browser = playwright.chromium.launch(headless=True, executable_path=executable)
+  #|    try:
+  #|        for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2)]:
+  #|            size = dict(width=width, height=height)
+  #|            for run in range(3):
+  #|                case = f'confirm-{dpr}x-{run}'
+  #|                prefix = output / case
+  #|                record = dict(chromium=browser.version, viewport=size, dpr=dpr, errors=[])
+  #|                with browser.new_context(viewport=size, screen=size, device_scale_factor=dpr) as context:
+  #|                    page = context.new_page()
+  #|                    page.set_default_timeout(6000)
+  #|                    page.on('pageerror', lambda error: record['errors'].append(str(error)))
+  #|                    page.on('console', lambda msg: record['errors'].append(msg.text) if msg.type == 'error' else None)
+  #|                    try:
+  #|                        exercise(page, dpr, record, prefix, run)
+  #|                        assert not record['errors'], record['errors']
+  #|                    except Exception:
+  #|                        record['failure'] = traceback.format_exc()
+  #|                        failures.append(case)
+  #|                    prefix.with_suffix('.json').write_text(json.dumps(record, ensure_ascii=False, indent=2))
+  #|                    print(case, 'failed' if case in failures else 'passed', record.get('hit'), record.get('distanceAfter'), flush=True)
+  #|    finally:
+  #|        browser.close()
+  #|assert not failures, failures
+
+///|
+fn main {
+  guard @env.args() is [_, entry, output, python, chromium, temp_home] else {
+    fail(
+      "usage: moonx tests/confirm-click.mbtx ENTRY OUTPUT PYTHON CHROMIUM TEMP_HOME",
+    )
+  }
+  let _ = @process.run(
+    python,
+    ["-I", "-c", browser_check, entry, output, chromium],
+    inherit_env=false,
+    extra_env={
+      "HOME": temp_home,
+      "TMPDIR": temp_home,
+      "PATH": "/usr/bin:/bin",
+      "LANG": "C.UTF-8",
+    },
+    accepted_exit_code=code => code == 0,
+  )
+}

@@ -338,12 +338,13 @@ fn trial_controls(
     Answer => "按 1 选择时段 01，按 2 选择时段 02。"
     Complete => "已记录一次选择。"
   }
-  let controls = if (state.stage == Ready || state.stage == Retry) &&
-    session.calibration.confirmed is Some(_) &&
-    session.epoch >= state.required_calibration_epoch {
+  let controls = if state.stage == Ready || state.stage == Retry {
+    let can_start = session.calibration.confirmed is Some(_) &&
+      session.epoch >= state.required_calibration_epoch
     [
       @html.button(
         id="trial-start",
+        disabled=!can_start,
         on_click=emit(BeginTrial),
         if state.stage == Retry {
           "重试同一计划"

@@ -100,3 +100,22 @@ Unsafe attempt to load URL file:///…/index.html from frame with URL file:///�
 宽屏、DPR、Fullscreen API 成功、焦点与按键仅反映受控的无头浏览器。未验证真实设备全屏、实体换屏、系统切换窗口、浏览器菜单缩放或原生 Esc 行为、实际卡片与视距、光度和时序。
 
 后续真实呈现需要基于测试种子捕获指定帧，对照原始缓冲和位置，不在正式计时路径中截图。另测存储失败和导出。审查者应写出观察位置、预期与实际差异，不能查看图片时标记未验证。
+
+### 单图预演确认键原位连击
+
+在提供试次渲染器的隔离源码组合中进入全屏，分别用 1440×900 DPR1 和 1920×1080 DPR2。将卡宽调到 428 CSS px，输入 500 mm。记录确认按钮水平中心、距顶边 85% 高的位置。第一次点该坐标，等绿色确认出现，在同一坐标再点。两次都应命中确认键，保留卡宽、视距和开始按钮。随后点击「重新校准」，或从确认键按 Tab、Enter，应清空视距、恢复 400 CSS px 并聚焦滑块。
+
+![左图再次点击后视距为空。右图仍显示 500、绿色确认和开始按钮。](images/confirm-repeat.webp)
+
+图为 1920×1080 CSS px、DPR2 的第二击后画面。左侧为 Lab `c184f76`，右侧为预留启动按钮位置的修订。两版均使用固定 Science `1699c242e3352b6cfdbfc3a21ffe0d9c4e8771e9` 的源码组合，合成输入，WSL Linux 无头 Chromium 159.0.8154.112 / Playwright 1.66.1。修前两档各三例误触「重新校准」，修后两档各三例保留 428 CSS px 和 500 mm。
+
+从 Lab 根目录运行以下命令。`combo` 指已构建的隔离源码组合，`python` 指安装 Playwright 的 Linux Python，`chromium` 指 Linux Chromium 二进制，三者均为绝对路径。脚本为各例创建独立临时上下文，在新目录保存实际点击坐标、命中元素、按钮边界、状态及原尺寸诊断 PNG。默认预览用 `python tests/preview.py` 复测。
+
+```sh
+moon -C "$combo/lab" build cmd/web --target js
+capture=$(mktemp -d /var/tmp/lab-confirm.XXXXXXXX)
+moonx tests/confirm-click.mbtx "$combo/lab/index.html" "$capture/results" \
+  "$python" "$chromium" "$capture"
+```
+
+复现插图时，从两版 3840×2160 的第二击后截图分别裁切 `860x840+2640+970` 和 `860x840+2640+910`，各缩到 430×420 后从左到右拼接，编码为无损 WebP。坐标随浏览器与字体度量变化时，以原图中的视距、两个校准按钮和结果区为准。
