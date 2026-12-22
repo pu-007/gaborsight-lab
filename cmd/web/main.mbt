@@ -122,6 +122,11 @@ fn preview(
                 @html.a(href="?session=a#staircase", "会话 a"),
                 @html.a(href="?session=b#staircase", "会话 b"),
               ]),
+              ..if session.storage_blocked {
+                []
+              } else {
+                [session_history(session.trial, dispatch)]
+              },
             ]
           None => []
         },

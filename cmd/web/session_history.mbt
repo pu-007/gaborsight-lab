@@ -1,0 +1,256 @@
+///|
+fn Interval::number(self : Interval) -> String {
+  if self == First {
+    "1"
+  } else {
+    "2"
+  }
+}
+
+///|
+fn AttemptOutcome::status(self : AttemptOutcome) -> String {
+  match self {
+    Valid(_) => "valid"
+    Invalid(_) => "invalid"
+    InProgress => "open"
+  }
+}
+
+///|
+fn AttemptOutcome::reason(self : AttemptOutcome) -> String {
+  match self {
+    Invalid(FocusLost) => "FocusLost"
+    Invalid(FullscreenExit) => "FullscreenExit"
+    Invalid(CalibrationChanged) => "CalibrationChanged"
+    Invalid(LateFrame) => "LateFrame"
+    Invalid(LateBoundary) => "LateBoundary"
+    Invalid(RendererUnavailable) => "RendererUnavailable"
+    Invalid(ResponseTimeout) => "ResponseTimeout"
+    Invalid(PageRestart) => "PageRestart"
+    _ => ""
+  }
+}
+
+///|
+fn Trial::stop_reason(self : Trial) -> String {
+  if self.stage == Complete && self.next_plan is None {
+    "plan_exhausted"
+  } else {
+    ""
+  }
+}
+
+///|
+let threshold_reason = "insufficient_evidence"
+
+///|
+fn session_json(slot : SessionSlot, trial : Trial) -> String {
+  let record : SavedTrial = { version: 1, slot, trial, }
+  let reason = trial.stop_reason()
+  let no_reason : String? = None
+  let stop_reason : Json = if reason.is_empty() {
+    @json.to_json(no_reason)
+  } else {
+    @json.to_json(reason)
+  }
+  let threshold : Double? = None
+  let result : Json = {
+    "stop_reason": stop_reason,
+    "threshold": threshold,
+    "threshold_reason": threshold_reason,
+  }
+  let value : Json = {
+    "export_version": 1,
+    "protocol": "single_target_2ifc",
+    "checkpoint": @json.to_json(record),
+    "result": result,
+  }
+  value.stringify(indent=2)
+}
+
+///|
+fn csv_field(value : String) -> String {
+  if value.contains(",") ||
+    value.contains("\"") ||
+    value.contains("\r") ||
+    value.contains("\n") {
+    "\"" + value.replace_all(old="\"", new="\"\"") + "\""
+  } else {
+    value
+  }
+}
+
+///|
+fn append_staircase(cells : Array[String], value : StaircaseState?) -> Unit {
+  match value {
+    Some(state) => {
+      cells.push(state.cursor.to_string())
+      cells.push(state.streak.to_string())
+      cells.push(state.contrast.to_string())
+    }
+    None => cells.append(["", "", ""])
+  }
+}
+
+///|
+fn append_calibration(
+  cells : Array[String],
+  value : AttemptCalibration?,
+) -> Unit {
+  match value {
+    Some(cal) =>
+      cells.append([
+        cal.card_mm.to_string(),
+        cal.card_buffer_px.to_string(),
+        cal.distance_mm.to_string(),
+        cal.width_css_px.to_string(),
+        cal.height_css_px.to_string(),
+        cal.width_buffer_px.to_string(),
+        cal.height_buffer_px.to_string(),
+      ])
+    None => cells.append(["", "", "", "", "", "", ""])
+  }
+}
+
+///|
+fn session_csv(slot : SessionSlot, trial : Trial) -> String {
+  let header = [
+    "session", "plan", "attempt", "status", "invalid_reason", "target", "selected",
+    "science_revision", "algorithm_version", "draw_before", "draw_after", "cursor_before",
+    "streak_before", "contrast_before", "cursor_after", "streak_after", "contrast_after",
+    "requested_step", "stimulus_contrast", "card_mm", "card_buffer_px", "distance_mm",
+    "width_css_px", "height_css_px", "width_buffer_px", "height_buffer_px", "response_ms",
+    "stop_reason", "threshold_reason",
+  ]
+  let rows = [header.join(",")]
+  for attempt in trial.attempts {
+    let (draw_before, draw_after) = match attempt.source.random_states {
+      Some((before, after)) => (before.to_string(), after.to_string())
+      None => ("", "")
+    }
+    let response = match (attempt.response_started_at, attempt.responded_at) {
+      (Some(start), Some(end)) => (end - start).to_string()
+      _ => ""
+    }
+    let cells = [
+      slot.name(),
+      attempt.plan_id.to_string(),
+      attempt.id.to_string(),
+      attempt.outcome.status(),
+      attempt.outcome.reason(),
+      attempt.target.number(),
+      attempt.selected.map(Interval::number).unwrap_or(""),
+      attempt.source.science_revision.unwrap_or(""),
+      attempt.source.algorithm_version,
+      draw_before,
+      draw_after,
+    ]
+    append_staircase(cells, attempt.staircase_before)
+    append_staircase(cells, attempt.staircase_after)
+    cells.push(attempt.step.map(fn(value) { value.to_string() }).unwrap_or(""))
+    cells.push(attempt.contrast.to_string())
+    append_calibration(cells, attempt.calibration)
+    cells.append([response, trial.stop_reason(), threshold_reason])
+    rows.push(cells.map(csv_field).join(","))
+  }
+  rows.join("\r\n") + "\r\n"
+}
+
+///|
+fn history_staircase(value : StaircaseState?) -> String {
+  match value {
+    Some({ cursor, streak, contrast, }) =>
+      "游标 \{cursor}，连中 \{streak}，对比度 \{contrast}"
+    None => "缺少记录"
+  }
+}
+
+///|
+extern "js" fn download_history(
+  filename : String,
+  mime : String,
+  content : String,
+) =
+  #| (filename, mime, content) => {
+  #|   const link = document.createElement('a');
+  #|   const url = URL.createObjectURL(new Blob([content], {type:mime}));
+  #|   link.href = url;
+  #|   link.download = filename;
+  #|   document.body.appendChild(link);
+  #|   link.click();
+  #|   link.remove();
+  #|   setTimeout(() => URL.revokeObjectURL(url), 0);
+  #| }
+
+///|
+fn session_history(
+  trial : Trial,
+  emit : @cmd.Emit[SessionMsg],
+) -> @rabbita.Html {
+  let valid = trial.accepted_responses
+  let invalid = trial.attempts.length() - valid
+  let can_export = trial.active is None && trial.attempts.length() > 0
+  let outcomes = trial.attempts.map(fn(attempt) {
+    let target = "目标时段 " + attempt.target.number()
+    let details = match attempt.outcome {
+      Valid(choice) => "有效 · 作答时段 " + choice.number()
+      Invalid(reason) =>
+        "无效 · " +
+        (match reason {
+          FocusLost => "窗口失焦"
+          FullscreenExit => "退出全屏"
+          CalibrationChanged => "校准变化"
+          LateFrame => "绘制迟帧"
+          LateBoundary => "计时迟到"
+          RendererUnavailable => "刺激绘制失败"
+          ResponseTimeout => "应答超时"
+          PageRestart => "页面关闭或刷新"
+        })
+      InProgress => "尚未提交"
+    }
+    let plan = attempt.plan_id
+    let id = attempt.id
+    let revision = attempt.source.science_revision.unwrap_or("未记录")
+    let algorithm = attempt.source.algorithm_version
+    let viewing = match attempt.calibration {
+      Some({ distance_mm, card_buffer_px, .. }) =>
+        "视距 \{distance_mm} mm，卡宽 \{card_buffer_px} 缓冲像素"
+      None => "未记录本次校准条件"
+    }
+    let after = if attempt.outcome is Invalid(_) {
+      "未提交"
+    } else {
+      history_staircase(attempt.staircase_after)
+    }
+    @html.li([
+      @html.details([
+        @html.summary("题 \{plan} · 尝试 \{id} · \{target} · \{details}"),
+        @html.p(viewing),
+        @html.p("应答前 · " + history_staircase(attempt.staircase_before)),
+        @html.p("应答后 · " + after),
+        @html.p("计划算法 \{algorithm} · Science \{revision}"),
+      ]),
+    ])
+  })
+  @html.div(id="session-history", [
+    @html.h2("会话历史"),
+    @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
+    @html.p(
+      if trial.stop_reason().is_empty() {
+        "序列未完成。"
+      } else {
+        "已完成预演的全部计划。"
+      },
+    ),
+    @html.p("有效样本不足，暂不估计阈值。"),
+    @html.ol(outcomes),
+    @html.div(class="tools", [
+      @html.button(
+        disabled=!can_export,
+        on_click=emit(ExportJson),
+        "导出 JSON",
+      ),
+      @html.button(disabled=!can_export, on_click=emit(ExportCsv), "导出 CSV"),
+    ]),
+  ])
+}

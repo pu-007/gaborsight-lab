@@ -21,7 +21,13 @@ fn TrialStorage::key(self : TrialStorage) -> String {
 
 ///|
 extern "js" fn read_trial_checkpoint(key : String) -> String =
-  #| key => { try { return localStorage.getItem(key) || "" } catch (_) { return "" } }
+  #| key => {
+  #|   try {
+  #|     if (typeof localStorage === 'undefined') return '';
+  #|     const raw = localStorage.getItem(key);
+  #|     return raw === null ? '' : (raw || 'null');
+  #|   } catch (_) { return 'null'; }
+  #| }
 
 ///|
 extern "js" fn write_trial_checkpoint(key : String, value : String) -> Bool =
@@ -74,17 +80,32 @@ fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
   attempt.plan_id == plan.id &&
   attempt.target == plan.target &&
   attempt.source == plan.source &&
-  attempt.contrast == plan.contrast
+  attempt.contrast == plan.contrast &&
+  (attempt.plan_snapshot is None || attempt.plan_snapshot == Some(plan))
 }
 
 ///|
 fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   guard checkpoint_plan(storage, trial.plan) else { return false }
   let mut accepted = 0
+  let mut last_committed = 0
   for index, attempt in trial.attempts {
-    guard attempt.id == index + 1 else { return false }
+    guard attempt.id == index + 1 &&
+      attempt.plan_id > last_committed &&
+      attempt.source.science_revision == Some(storage.revision) &&
+      attempt.source.algorithm_version == storage.algorithm &&
+      (match attempt.plan_snapshot {
+        Some(plan) =>
+          checkpoint_plan(storage, plan) && checkpoint_attempt(plan, attempt)
+        None => true
+      }) else {
+      return false
+    }
     match attempt.outcome {
-      Valid(choice) if attempt.selected == Some(choice) => accepted += 1
+      Valid(choice) if attempt.selected == Some(choice) => {
+        accepted += 1
+        last_committed = attempt.plan_id
+      }
       Invalid(_) if attempt.selected is None && attempt.staircase_after is None =>
         ()
       _ => return false

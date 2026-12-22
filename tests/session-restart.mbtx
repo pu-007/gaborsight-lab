@@ -53,7 +53,7 @@ let checks =
   #|    assert not processes(profile)
   #|    context = pw.chromium.launch_persistent_context(profile, executable_path=binary, headless=True,
   #|        viewport=dict(width=1440,height=900), screen=dict(width=1440,height=900), device_scale_factor=1,
-  #|        locale='zh-CN', accept_downloads=False, service_workers='block')
+  #|        locale='zh-CN', accept_downloads=mode=='restart', service_workers='block')
   #|    context.route('**/*', lambda r: r.continue_() if r.request.url.startswith((origin+'/', 'data:')) else r.abort())
   #|    context.add_init_script('window.open=()=>null')
   #|    page = context.pages[0]
@@ -83,14 +83,14 @@ let checks =
   #|    expect(page.locator('#trial-start')).to_have_count(0)
   #|    assert page.url.endswith(f'?session={slot}#staircase')
   #|
-  #|def calibrate():
+  #|def calibrate(distance='500'):
   #|    page.locator('#enter').focus(); page.keyboard.press('Enter')
   #|    expect(page.locator('#card-width')).to_be_focused()
   #|    expect(page.locator('#distance')).to_have_value('')
   #|    assert not page.locator('#trial-start').is_visible()
   #|    for _ in range(28): page.keyboard.press('ArrowRight')
   #|    page.keyboard.press('Tab')
-  #|    page.keyboard.type('500')
+  #|    page.keyboard.type(distance)
   #|    page.keyboard.press('Tab')
   #|    print('calibrate-input', page.evaluate('''() => ({card:document.querySelector('#card-width')?.value, distance:document.querySelector('#distance')?.value, focus:document.activeElement?.id, full:!!document.fullscreenElement, viewport:[innerWidth,innerHeight]})'''), flush=True)
   #|    expect(page.locator('#confirm')).to_be_focused()
@@ -121,6 +121,30 @@ let checks =
   #|    snapshot(label, shot=True)
   #|    return rec
   #|
+  #|def download_exports(slot, status, rows):
+  #|    page.keyboard.press('Escape')
+  #|    page.wait_for_function('!document.fullscreenElement')
+  #|    history=page.locator('#session-history')
+  #|    expect(history).to_contain_text(status)
+  #|    expect(history).to_contain_text('有效样本不足，暂不估计阈值')
+  #|    expect(history.locator('li')).to_have_count(rows)
+  #|    if slot=='a': expect(history).to_contain_text('页面关闭或刷新')
+  #|    summary=history.locator('summary').first
+  #|    summary.press('Enter')
+  #|    expect(history.get_by_text('视距 '+('500' if slot=='a' else '600')+' mm，卡宽 428 缓冲像素',exact=True).first).to_be_visible()
+  #|    for ext, label in (('json','导出 JSON'),('csv','导出 CSV')):
+  #|        with page.expect_download() as pending:
+  #|            history.get_by_role('button',name=label).press('Enter')
+  #|        download=pending.value
+  #|        assert download.suggested_filename==f'gabor-sight-session-{slot}.{ext}'
+  #|        download.save_as(output/(slot+'-download.'+ext))
+  #|    snapshot(f'{slot}-history', shot=True)
+  #|    if slot=='a':
+  #|        page.set_viewport_size(dict(width=360,height=820))
+  #|        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  #|        expect(summary).to_be_visible()
+  #|        snapshot('a-history-narrow', shot=True)
+  #|
   #|def default_entry():
   #|    page.goto(origin+'/default/index.html?session=a#staircase')
   #|    page.evaluate('key=>localStorage.setItem(key,"synthetic legacy marker")', legacy)
@@ -129,6 +153,7 @@ let checks =
   #|    after = snapshot('default-after-calibration', shot=True)
   #|    assert after['start'] is None and before['storage']==after['storage']
   #|    assert not after['records'] and not after['paints']
+  #|    expect(page.locator('#session-history')).to_have_count(0)
   #|    page.evaluate('document.exitFullscreen()')
   #|    page.wait_for_function('!document.fullscreenElement')
   #|    page.goto('about:blank')
@@ -166,6 +191,7 @@ let checks =
   #|            open_trial = checkpoint('a')
   #|            assert open_trial['accepted_responses']==1 and open_trial['active']['id']==2
   #|            assert open_trial['plan']==first['next_plan']
+  #|            assert open_trial['active']['calibration']['distance_mm']==500
   #|            snapshot('a-open-before-process-exit')
   #|            close(context, pid, profile)
   #|
@@ -173,14 +199,14 @@ let checks =
   #|            assert restarted != pid
   #|            visit('b'); assert checkpoint('b') is None
   #|            assert checkpoint('a')==open_trial
-  #|            calibrate(); begin('开始单图预演'); answer('2')
-  #|            other = terminal('b', 'b-first-committed', 1, 1)
-  #|            assert other['staircase']!=first['staircase'] and checkpoint('a')==open_trial
-  #|            page.keyboard.press('Escape'); expect(page.locator('#enter')).to_be_focused()
+  #|            calibrate('600')
+  #|            other = commit_sequence('b', ('1','1','2','1'))
+  #|            download_exports('b', '有效 4 次，无效 0 次', 4)
+  #|            assert checkpoint('a')==open_trial
   #|            page.goto(origin + '/combo/lab/index.html?session=a#staircase')
   #|            page.wait_for_timeout(100)
   #|            snapshot('a-process-restart', shot=True)
-  #|            calibrate()
+  #|            calibrate('550')
   #|            expect(page.locator('#trial-status')).to_contain_text('中断')
   #|            snapshot('a-recalibrated', shot=True)
   #|            begin('重试同一计划')
@@ -189,6 +215,8 @@ let checks =
   #|            assert retry['active']['id']==3 and retry['accepted_responses']==1
   #|            abandoned = retry['attempts'][1]
   #|            assert abandoned['id']==2 and abandoned.get('selected') is None and 'PageRestart' in str(abandoned['outcome'])
+  #|            assert abandoned['calibration']==open_trial['active']['calibration']
+  #|            assert retry['active']['calibration']['distance_mm']==550
   #|            page.evaluate('''key=>{window.__origSetItem=Storage.prototype.setItem;
   #|                window.restoreWrite=()=>{Storage.prototype.setItem=window.__origSetItem};
   #|                Storage.prototype.setItem=function(k,v){if(k===key) throw new DOMException('synthetic write failure','QuotaExceededError');return window.__origSetItem.call(this,k,v)}}''', keys['a'])
@@ -205,6 +233,7 @@ let checks =
   #|                begin('下一题'); answer(key)
   #|                final = terminal('a',f'a-committed-{plan}',plan,plan+1)
   #|            assert checkpoint('b')==other
+  #|            download_exports('a', '有效 4 次，无效 1 次', 5)
   #|            close(context, restarted, profile)
   #|
   #|            context, final_pid = launch(profile)
@@ -214,7 +243,7 @@ let checks =
   #|            assert checkpoint('a')==final and not page.locator('#trial-start').is_visible()
   #|            assert not snapshot('a-complete-restart', shot=True)['draws']
   #|            visit('b'); calibrate()
-  #|            expect(page.locator('#trial-start')).to_have_text('下一题')
+  #|            expect(page.locator('#trial-status')).to_contain_text('序列已完成')
   #|            assert checkpoint('b')==other
   #|            page.evaluate('key=>localStorage.setItem(key,"{broken")', keys['b'])
   #|            page.reload(); calibrate()
@@ -230,6 +259,7 @@ let checks =
   #|            calibrate()
   #|            baseline = commit_sequence('a', ('1','1','2','1'))
   #|            assert comparable(baseline)==comparable(final)
+  #|            assert comparable(other)==comparable(final)
   #|            assert checkpoint('b') is None
   #|            close(context, clean_pid, clean)
   #|    assert not [entry for entry in log['browser_events'] if entry[0] in ('error','pageerror','dialog','popup')]

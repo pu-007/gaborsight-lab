@@ -181,3 +181,18 @@ moonx tests/session-restart.mbtx "$ROOT" "$ROOT/recovery" "$PYTHON" "$CHROMIUM" 
 ~~~
 
 结果 JSON、原始失败和成功截图写入 recovery/。本轮还保留旧 persistence-reload-fixed.log，其中两档失败停在找不到 #trial-start。该日志属于旧入口，不能代替本轮默认与隔离入口分开的复验。
+
+### 单图历史与下载复算
+
+从 `GS012-restart-overlay.tar.gz` 的 README 重建固定 Science 组合。使用同源 HTTP 的 `?session=a#staircase` 与 `?session=b#staircase`。完成或中断后退出全屏，在会话历史里展开「题 · 尝试」行查看校准、作答、阶梯前后值和计划来源。聚焦「导出 JSON」或「导出 CSV」，按 Enter 下载本槽记录。字段和缺失值见[应用状态](application.md#单图恢复记录)。
+
+![会话 a 显示四次有效和一次无效，题 2 的尝试 2 因页面关闭无效，尝试 3 作答有效。展开题 1 可见视距、前后游标及 Science 版本。](images/single-session-history.webp)
+
+图源为 `a-history.png`，用 1440×900 DPR1 的无头 Chromium 复跑，并在展开第一条、按键下载 CSV 后截图。会话 a 在 500 mm 校准下完成题 1，题 2 第一段关闭浏览器，重启并在 550 mm 下以尝试 3 重试。会话 b 在 600 mm 下不中断完成相同四题。两会话均按 1、1、2、1 作答，复算得到相同终态游标 `1914720637`、连中 0、对比度 0.4 与结束原因 `plan_exhausted`。四道合成题的证据不足以估计阈值。
+
+~~~sh
+moonx tests/session-restart.mbtx "$ROOT" "$ROOT/history" "$PYTHON" "$CHROMIUM" restart
+moonx tests/recompute_history.mbtx "$ROOT/history"
+~~~
+
+复算入口只读页面实际下载的两对文件，逐次对照选择、无效原因、校准、来源、抽样和阶梯边界。脚本同时保留进程退出记录、失败保存现场、损坏记录与新 profile 对照。此处用固定 URL 逐个打开会话；键鼠直接切换会话另行验收。

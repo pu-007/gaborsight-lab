@@ -103,6 +103,8 @@ fn trial_transition(
         calibration_epoch: epoch.unwrap(),
         target: plan.target,
         source: plan.source,
+        plan_snapshot: Some(plan),
+        calibration: None,
         contrast: plan.contrast,
         staircase_before: state.staircase,
         staircase_after: None,

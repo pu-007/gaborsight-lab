@@ -72,3 +72,62 @@ test "only durable boundaries write and a restored completion cannot submit agai
     trial_transition(restored, Begin(Some(1), true, 1400)) == restored,
   )
 }
+
+///|
+test "old checkpoint fields stay missing in history and exports" {
+  let first = trial_transition(test_storage_start(), Begin(Some(1), true, 100))
+  let open = first.active.unwrap()
+  let legacy = { ..first, active: Some({ ..open, plan_snapshot: None, }), }
+  let record : SavedTrial = { version: 1, slot: SessionA, trial: legacy, }
+  let raw = @json.to_json(record).stringify()
+  assert_false(raw.contains("plan_snapshot"))
+  assert_false(raw.contains("calibration\""))
+  let restored = restore_trial(test_storage, raw).unwrap()
+  let attempt = restored.attempts[0]
+  assert_true(attempt.calibration is None && attempt.plan_snapshot is None)
+  assert_true(attempt.outcome == Invalid(PageRestart))
+  let exported = session_json(SessionA, restored)
+  assert_true(exported.contains("insufficient_evidence"))
+  assert_false(exported.contains("plan_exhausted"))
+  let csv = session_csv(SessionA, restored)
+  assert_true(
+    csv.contains("a,12,1,invalid,PageRestart,2,,test-revision,fixed,"),
+  )
+}
+
+///|
+test "corrupt checkpoints cannot submit the same plan twice in history" {
+  let first = start_trial(target=Second)
+  let plan = {
+    ..first.plan,
+    source: { ..first.plan.source, science_revision: Some("test-revision"), },
+  }
+  let started = trial_transition(trial_state(plan), Begin(Some(1), true, 100))
+  let answer = finish_intervals(started, 1)
+  let completed = trial_transition(
+    answer,
+    Respond(1, Second, false, false, 1320),
+  )
+  let attempt = completed.attempts[0]
+  let duplicate = {
+    ..completed,
+    attempts: [attempt, { ..attempt, id: 2, }],
+    next_attempt_id: 2,
+    accepted_responses: 2,
+  }
+  let record : SavedTrial = { version: 1, slot: SessionA, trial: duplicate, }
+  assert_true(
+    restore_trial(test_storage, @json.to_json(record).stringify()) is None,
+  )
+}
+
+///|
+test "CSV quotes commas quotes and either line ending" {
+  assert_eq(csv_field("ordinary"), "ordinary")
+  assert_eq(
+    csv_field("field,\"quoted\"\r\nnext"),
+    "\"field,\"\"quoted\"\"\r\nnext\"",
+  )
+  assert_eq(csv_field("a\rb"), "\"a\rb\"")
+  assert_eq(csv_field("a\nb"), "\"a\nb\"")
+}

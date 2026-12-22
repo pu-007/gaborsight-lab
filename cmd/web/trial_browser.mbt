@@ -187,6 +187,8 @@ priv enum SessionMsg {
   BeginTrial
   RunTrial(TrialMsg)
   RetrySave
+  ExportJson
+  ExportCsv
 }
 
 ///|
@@ -309,6 +311,26 @@ fn session_update(
       }
       session_trial_update(state, trial, renderer, trial_emit)
     }
+    ExportJson | ExportCsv => {
+      guard state.storage is Some(storage) &&
+        !state.storage_blocked &&
+        state.trial.active is None &&
+        state.trial.attempts.length() > 0 else {
+        return (state, @cmd.none)
+      }
+      let trial = state.trial
+      let (format, content, mime) = if event is ExportJson {
+        (
+          "json",
+          session_json(storage.slot, trial),
+          "application/json;charset=utf-8",
+        )
+      } else {
+        ("csv", session_csv(storage.slot, trial), "text/csv;charset=utf-8")
+      }
+      let filename = "gabor-sight-session-" + storage.slot.name() + "." + format
+      (state, @cmd.custom_cmd(_ => download_history(filename, mime, content)))
+    }
     BeginTrial => {
       guard state.trial.pending_plan() is Some(plan) &&
         !state.storage_blocked &&
@@ -328,6 +350,23 @@ fn session_update(
         state.trial,
         Begin(Some(state.epoch), prepared, trial_now()),
       )
+      let next = if next.active is Some(attempt) {
+        let calibration : AttemptCalibration = {
+          card_mm: inputs.card_mm,
+          card_buffer_px: inputs.card_pixels,
+          distance_mm: inputs.distance_mm,
+          width_css_px: display.width,
+          height_css_px: display.height,
+          width_buffer_px: display.pixels_x,
+          height_buffer_px: display.pixels_y,
+        }
+        {
+          ..next,
+          active: Some({ ..attempt, calibration: Some(calibration), }),
+        }
+      } else {
+        next
+      }
       session_trial_update(state, next, renderer, trial_emit)
     }
     RunTrial(msg) => {

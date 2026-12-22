@@ -62,6 +62,12 @@
 
 ### 单图恢复记录
 
-本阶段选择浏览器 `localStorage` 作为最小重载记录。隔离单图宿主为每个会话槽写入版本化的完整试次边界，包括固定 Science 来源、计划、游标、阶梯、已提交尝试和当前未完成尝试。只有开始和终止边界写入，写入成功后才采用对应内存状态，写入失败留下可重试提示，不改变游标或阶梯。页面刷新会把开放尝试留为一次 `PageRestart` 无效记录，保留相同计划并分配新尝试号。已完成记录不能重复作答。页面关闭后由同一临时 profile 重新加载，另一个会话槽不能读取该记录。损坏、版本不匹配、Science 版本或算法不匹配的记录会阻止开始并提示重新建立会话。校准条件仍属于页面会话，恢复后必须重新确认。
+隔离单图宿主在同源 `localStorage` 中为每个会话槽保存一份版本 1 检查点。它包含当前或待用计划、已提交游标、阶梯和有序尝试记录。试次开始时把计划和已确认的观察条件记到本次尝试。开始和终止边界写入成功后才采用对应的内存转换。失败保留原检查点，并提示重试。
+
+继续使用原检查点格式。旧尝试缺少的 `plan_snapshot` 和 `calibration` 按缺失读取，显示和导出都保留缺失。历史上单独保存的全局 `last-attempt` marker 没有会话归属或足够的恢复状态，原键保留。损坏或 Science 来源不匹配的检查点会阻止继续。重新打开时若读到仍未结算的尝试，保留同题并记录一次 `PageRestart`，重试时以新号重新确认校准。已经结算的尝试沿用存储中的结果及原因。
+
+JSON 的 `export_version` 是下载格式版本。`checkpoint` 内保留可供复算的计划与尝试字段。`result.stop_reason` 在全部计划用尽时为 `plan_exhausted`，进行中为 `null`。阈值为 `null`，原因是 `insufficient_evidence`。同一会话序列的有效和无效记录均可从尝试计算。预演没有 JSON 导入入口。
+
+CSV 每个尝试一行，按会话槽与尝试号标识，`plan` 可因重试重复出现。`status` 为 `valid` 或 `invalid`，无效行给出 `invalid_reason`。`target` 和 `selected` 用 1 或 2 表示时段。`draw_before`、`draw_after` 是计划的抽样前后状态，`cursor_before`、`cursor_after` 是已提交的阶梯边界；游标以十进制记录。对比度和请求步长表示无量纲比例，连中按次计。卡宽用 mm 与缓冲像素记录，视距用 mm，显示尺寸用 CSS 像素与缓冲像素。JSON 的事件时间以本页 `performance.now()` 的毫秒计，CSV 的 `response_ms` 是同一应答窗内的用时。未发生的事件、未记载的校准和无效尝试未提交的后阶梯在 JSON 尝试对象中可省略，CSV 为空字段。CSV 对逗号、双引号或换行进行双引号转义。
 
 恢复验证入口是 `moonx tests/session-restart.mbtx ROOT OUTPUT PYTHON CHROMIUM restart`。它在 WSL Linux 中使用独立临时 profile，分别跑页面刷新、浏览器进程退出后重启、另一会话槽、写入失败和损坏 JSON。`default` 入口只验证默认预览的校准门禁，不读取隔离记录。测试中固定 Science 源码组合使用 `?session=a#staircase` 和 `?session=b#staircase`，不会把默认入口的空试次误判为存储故障。

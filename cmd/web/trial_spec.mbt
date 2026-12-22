@@ -91,6 +91,19 @@ type StaircaseAdvance = (TrialPlan, StaircaseState, Bool) -> (
 )
 
 ///|
+/// Confirmed viewing conditions at the start of this attempt.
+#derive(Eq, ToJson, FromJson)
+priv struct AttemptCalibration {
+  card_mm : Double
+  card_buffer_px : Double
+  distance_mm : Double
+  width_css_px : Double
+  height_css_px : Double
+  width_buffer_px : Int32
+  height_buffer_px : Int32
+}
+
+///|
 /// A page-restart event preserves the active plan and staircase state while
 /// closing the former attempt as invalid.
 #derive(Eq, ToJson, FromJson)
@@ -101,6 +114,8 @@ priv struct TrialAttempt {
   target : Interval
   contrast : Double
   source : TrialPlanSource
+  plan_snapshot : TrialPlan?
+  calibration : AttemptCalibration?
   staircase_before : StaircaseState?
   staircase_after : StaircaseState?
   step : Double?

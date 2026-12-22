@@ -1,0 +1,92 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let recompute =
+  #|import csv, json, math, sys
+  #|from pathlib import Path
+  #|
+  #|root = Path(sys.argv[1])
+  #|revision = '1c4b9106546ef4316cc9ca7ea2a6aea0a3683f6d'
+  #|vectors = [
+  #|    (1, 48271, 0, 1, .4, .4, 0, 'First', 'First'),
+  #|    (48271, 182605794, 1, 2, .4, .4, 0, 'First', 'First'),
+  #|    (182605794, 1291394886, 2, 0, .4, .3, -.1, 'Second', 'Second'),
+  #|    (1291394886, 1914720637, 0, 0, .3, .4, .1, 'Second', 'First'),
+  #|]
+  #|
+  #|def replay(slot, plans, distances):
+  #|    doc = json.loads((root / f'{slot}-download.json').read_text())
+  #|    assert doc['export_version'] == 1 and doc['protocol'] == 'single_target_2ifc'
+  #|    saved = doc['checkpoint']
+  #|    assert saved['slot'] == 'Session' + slot.upper() and saved['version'] == 1
+  #|    trial = saved['trial']
+  #|    assert trial['stage'] == 'Complete' and not trial.get('next_plan') and not trial.get('active')
+  #|    assert doc['result'] == {'stop_reason':'plan_exhausted','threshold':None,'threshold_reason':'insufficient_evidence'}
+  #|    with (root / f'{slot}-download.csv').open(newline='', encoding='utf-8') as stream:
+  #|        rows = list(csv.DictReader(stream))
+  #|    attempts = trial['attempts']
+  #|    assert len(rows) == len(attempts) == len(plans)
+  #|    assert len({row['attempt'] for row in rows}) == len(rows)
+  #|    cursor, streak, contrast, valid, invalid = '1', 0, .4, 0, 0
+  #|    for attempt_id, (attempt, row, plan_id, distance) in enumerate(zip(attempts, rows, plans, distances), 1):
+  #|        assert None not in row and all(value is not None for value in row.values()), row
+  #|        assert row['session'] == slot and int(row['attempt']) == attempt['id'] == attempt_id
+  #|        assert int(row['plan']) == attempt['plan_id'] == plan_id
+  #|        source, plan, cal = (attempt[k] for k in ('source','plan_snapshot','calibration'))
+  #|        assert plan['id'] == plan_id and plan['target'] == attempt['target'] and plan['source'] == source
+  #|        expected = vectors[plan_id-1]
+  #|        before, after, prior_hits, next_hits, prior_contrast, next_contrast, step, target, choice = expected
+  #|        assert source['science_revision'] == row['science_revision'] == revision
+  #|        assert source['algorithm_version'] == row['algorithm_version'] == 'minstd-rand-2ifc-v1'
+  #|        assert source['random_states'] == [row['draw_before'],row['draw_after']] == [str(before),str(after)]
+  #|        assert attempt['target'] == target and row['target'] == ('1' if target=='First' else '2')
+  #|        assert math.isclose(float(row['stimulus_contrast']), attempt['contrast']) and attempt['contrast'] == plan['contrast'] == prior_contrast
+  #|        assert attempt['staircase_before'] == {'cursor':cursor,'streak':streak,'contrast':contrast}
+  #|        assert (row['cursor_before'],int(row['streak_before']),float(row['contrast_before'])) == (cursor,streak,contrast)
+  #|        assert (cursor, streak, contrast) == (str(before), prior_hits, prior_contrast)
+  #|        assert cal == {'card_mm':85.6,'card_buffer_px':428,'distance_mm':distance,
+  #|            'width_css_px':1440,'height_css_px':900,'width_buffer_px':1440,'height_buffer_px':900}
+  #|        assert all(float(row[k]) == value for k,value in cal.items())
+  #|        assert row['stop_reason'] == 'plan_exhausted' and row['threshold_reason'] == 'insufficient_evidence'
+  #|        if slot=='a' and attempt_id==2:
+  #|            invalid += 1
+  #|            assert attempt['outcome'] == ['Invalid','PageRestart'] and not attempt.get('selected')
+  #|            assert not attempt.get('staircase_after') and not attempt.get('interrupted_at')
+  #|            assert row['status']=='invalid' and row['invalid_reason']=='PageRestart'
+  #|            assert all(row[k]=='' for k in ('selected','cursor_after','contrast_after','streak_after','requested_step','response_ms'))
+  #|        else:
+  #|            valid += 1
+  #|            assert attempt['outcome']==['Valid',choice] and attempt['selected']==choice
+  #|            assert row['status']=='valid' and row['invalid_reason']=='' and row['selected']==('1' if choice=='First' else '2')
+  #|            cursor, streak, contrast = str(after), next_hits, next_contrast
+  #|            assert attempt['staircase_after'] == {'cursor':cursor,'streak':streak,'contrast':contrast}
+  #|            assert (row['cursor_after'],int(row['streak_after']),float(row['contrast_after'])) == (cursor,streak,contrast)
+  #|            assert float(row['requested_step']) == attempt['step'] == step
+  #|            elapsed = attempt['responded_at'] - attempt['response_started_at']
+  #|            assert 0 <= elapsed < plan['response_ms'] and math.isclose(float(row['response_ms']),elapsed,abs_tol=1e-8)
+  #|    assert valid == trial['accepted_responses'] == 4 and invalid == len(plans)-4
+  #|    assert trial['staircase'] == {'cursor':cursor,'streak':streak,'contrast':contrast}
+  #|    return dict(valid=valid,invalid=invalid,cursor=cursor,streak=streak,contrast=contrast,stop='plan_exhausted')
+  #|
+  #|a = replay('a', [1,2,2,3,4], [500,500,550,550,550])
+  #|b = replay('b', [1,2,3,4], [600,600,600,600])
+  #|assert {k:v for k,v in a.items() if k != 'invalid'} == {k:v for k,v in b.items() if k != 'invalid'}
+  #|print(json.dumps({'a':a,'b':b}, ensure_ascii=False))
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 2 else { fail("Usage: moonx tests/recompute_history.mbtx OUTPUT") }
+  ignore(@process.run(
+    "/usr/bin/python",
+    ["-I", "-c", recompute, args[1]],
+    inherit_env=false,
+    extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
+    accepted_exit_code=code => code == 0,
+  ))
+}
