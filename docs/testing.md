@@ -154,7 +154,7 @@ moonx tests/confirm-click.mbtx "$combo/lab/index.html" "$capture/results" \
 
 ![四题完成后的校准面板记录第 5 次尝试、选择时段 01、提高对比度并结束序列。](images/staircase-sequence.webp)
 
-这张宽屏图是第四题的真实合成完成记录。逐题时段与动作见上述表，原图和两份试次 JSON 保存在独立证据目录。
+这张宽屏图是第四题的真实合成完成记录，显示第 4 次尝试。失焦重试场景的图显示第 5 次尝试，原图和两份试次 JSON 保存在独立证据目录。
 
 重跑固定源码临时组合时用 Lab 与 Science 的 git archive 建立 `combo/lab`、`combo/science`，应用隔离覆盖包后运行下列命令。`moon tree` 必须显示 Science 为本地 workspace member。
 
