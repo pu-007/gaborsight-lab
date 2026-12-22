@@ -152,18 +152,19 @@ moonx tests/confirm-click.mbtx "$combo/lab/index.html" "$capture/results" \
 
 独立运行 Science `@two_interval.State::new(seed).plan()`、`@staircase.Streak::respond(correct~)`。实际每题的 frame `generate_stimulus` 来自同一 Science 归档并在真实校准窗口中呈现。无效尝试保留 pending 计划，过期回调、迟帧和超时不调用 Staircase adapter。重复响应和旧题响应只有首个当前有效编号可以推进。
 
-![四题完成后的校准面板记录第 5 次尝试、选择时段 01、提高对比度并结束序列。](images/staircase-sequence.webp)
+![四题完成后的校准面板记录第 4 次尝试、选择时段 01、提高对比度并结束序列。](images/staircase-sequence.webp)
 
 这张宽屏图是第四题的真实合成完成记录，显示第 4 次尝试。失焦重试场景的图显示第 5 次尝试，原图和两份试次 JSON 保存在独立证据目录。
 
-重跑固定源码临时组合时用 Lab 与 Science 的 git archive 建立 `combo/lab`、`combo/science`，应用隔离覆盖包后运行下列命令。`moon tree` 必须显示 Science 为本地 workspace member。
+按修订采图包 `GS012-staircase-revised.tar.gz` 的 README 在新目录解包，用 Lab `5e4321f05a03d817d2637670bf58a48766e16232` 与 Science `1c4b9106546ef4316cc9ca7ea2a6aea0a3683f6d` 的 `git archive` 建立 `combo/lab`、`combo/science`，再应用包内覆盖层。`moon tree` 应显示 Science 为本地 workspace member。使用 WSL Linux 的 Playwright Chromium 无头运行，每例使用独立临时上下文。
 
 ```sh
 moon -C combo/lab tree
 moon -C combo/lab build cmd/web --target js
+mkdir -p tmp
 moon -C combo/lab run cmd/reference --target js > tmp/refs
 moon -C combo/lab run cmd/staircase_reference --target js > tmp/lower-refs
-moonx evidence/staircase.mbtx "$PWD" run sequence sequence-blur sequence-late sequence-timeout sequence-pixels
+moonx evidence/review.mbtx "$PWD" run sequence-pixels sequence-blur
 ```
 
-隔离脚本还测原位连击、默认预览与每段 RGBA/设备图逐点对照。它把浏览器侧 source revision、算法版本、随机游标、阶梯前后值和动作保存为 JSON。Bayer、其他步长、阈值估计和边界饱和未在本阶段开放。
+修订入口沿用视觉事项 79 的独立采图脚本。两档分别对照四题各阶段的 Canvas RGBA 和原尺寸 PNG，缺题、缺阶段或像素不匹配会使采图失败。试次 JSON 保存版本、随机游标、阶梯前后值和动作。失焦组另记重校准后的同题重试。旧 `staircase.mbtx` 和 `timers.mbtx` 留在历史证据中供复现采集失败。Bayer、其他步长、阈值估计和边界饱和未在本阶段开放。
