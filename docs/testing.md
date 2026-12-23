@@ -1,15 +1,15 @@
 # 交互与视觉验收
 
-[文档目录](README.md) · [运行环境](../README.md) · [自动化脚本](../tests/preview.py)
+[文档目录](README.md) · [默认预览](../README.md#本地运行) · [隔离单图](#重建隔离单图演示)
 
 在仓库根运行 `moon build`、`moon test --deny-warn`、`python tests/preview.py`。Playwright 读取本地 `index.html`，无需启动 Web 服务。`_build/visual` 写入按视口标记的 JSON 和 PNG。CI 将其作为 `preview-<SHA>` 附件保留 14 天。检查前确认本次命令成功并核对本次产物，不采用历史截图。
 
-本地仅在 WSL 内使用 Linux Playwright Chromium，CI 同样使用 Linux。两个测试入口共用[无头启动器](../tests/browser.py)，显式 `headless=True`，每种视口新建并关闭独立的临时上下文。启动前只从测试进程移除显示、会话和调试变量。不连接 WSLg、Windows 浏览器或用户会话，不使用 Xvfb 或有界面回退。默认使用 Playwright 安装的 Chromium，另可用以下命令指定 Linux ELF 二进制并验证无显示运行。
+本地仅在 WSL 内使用 Linux Playwright Chromium，CI 同样使用 Linux。默认预览和校准测试共用[无头启动器](../tests/browser.py)，显式设置 `headless=True`，每种视口新建并关闭独立的临时上下文。启动前只从测试进程移除显示、会话和调试变量。默认使用 Playwright 安装的 Chromium。也可将 `CHROMIUM` 指向 Linux Chromium ELF 文件，按下面的命令运行。
 
 ```sh
 env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
   -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS -u MIR_SOCKET -u PWDEBUG -u BROWSER \
-  CHROMIUM_PATH=/usr/sbin/chromium python tests/preview.py
+  CHROMIUM_PATH="$CHROMIUM" python tests/preview.py
 ```
 
 | 操作顺序 | 时段一 / 二的图标数量 | 看图时检查 |
@@ -20,6 +20,55 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
 | 切回单图 | 0 / 1 | 顺序保留，无残留侧翼或遮挡 |
 
 2026-12-18 在 Chromium 159.0.8154.58、DPR 1、360×820 与 1200×820 的本地检查中，八张图均已由多模态模型查看。窄屏两列标签完整，交换后橙色焦点框可见，宽屏两种侧翼条件位置一致。控制台错误和页面异常均为零。该证据只覆盖预览，未测试校准、计时、保存或训练效果。
+
+## 重建隔离单图演示
+
+从公开仓库固定 [Lab c02fb9a](https://github.com/pu-007/gaborsight-lab/tree/c02fb9a292b865c7e898b58174b88975799c51f0) 与 [Science a7e2eb6](https://github.com/pu-007/gaborsight-science/tree/a7e2eb67f425977c47166d312fecab11138bbc31)。构建使用 `moon 0.1.20261207`、`moonc v1.0.0-rc2`、Node.js、Git 与 tar。`moonx` 脚本从两个 Git 归档创建隔离工作区，检查并构建 JS 入口。Science 源码清单为 0.1.0。Rabbita 等依赖仍经 Mooncakes 解析。
+
+先从[本地运行步骤](../README.md#本地运行)克隆 Lab，在 Lab 根目录运行：
+
+~~~sh
+lab_sha=c02fb9a292b865c7e898b58174b88975799c51f0
+science_sha=a7e2eb67f425977c47166d312fecab11138bbc31
+demo_dir=$(mktemp -d /tmp/lab-demo.XXXXXXXX)
+science_repo="$demo_dir/science-git"
+git clone https://github.com/pu-007/gaborsight-science.git "$science_repo"
+git -C "$science_repo" cat-file -e "$science_sha^{commit}"
+git cat-file -e "$lab_sha^{commit}"
+build_dir="$demo_dir/build"
+moonx tests/build-single-demo.mbtx "$PWD" "$lab_sha" "$science_repo" "$build_dir"
+~~~
+
+`build_dir` 必须是尚未创建的绝对路径。成功时 `moon tree` 显示两个工作区成员。默认 Lab 仓仍可单独构建，演示的清单和入口改动都在输出目录。手工操作时运行以下命令，在终端保持服务；按 `Ctrl+C` 停止。
+
+~~~sh
+python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
+~~~
+
+打开 <http://127.0.0.1:4178/lab/?session=a> 并[走完键盘流程](training.md#隔离单图键盘操作)。如默认预览已占用 4178，先停掉它或为演示选择另一个本地端口。恢复时回到同一浏览器配置和同一演示地址。
+
+### 复跑与下载复算
+
+在 WSL Linux 中，将 `PYTHON` 设为已安装 Playwright 的 Linux Python 绝对路径。`CHROMIUM` 设为 Linux Chromium 或 Chromium Headless Shell 的 ELF 文件绝对路径。自动化会自行开启和关闭回环服务。它用 `headless=True`、独立临时配置和合成输入；只有同一轮的重启检查复用该轮临时配置。
+
+~~~sh
+evidence_dir="$demo_dir/evidence"
+moonx tests/single-demo.mbtx "$build_dir" "$evidence_dir" "$PYTHON" "$CHROMIUM"
+moonx tests/recompute-single-demo.mbtx "$evidence_dir" "$PYTHON"
+~~~
+
+在 1440×900 与 820×700、DPR 1、Playwright 1.66.1 和 Chromium Headless Shell 160.0.8195.19 下验证了键盘流程、练习隔离、正式反馈、重复应答、重试、浏览器重启、两槽切换与真实下载。`02-practice.png` 显示练习反馈和正式入口焦点，`03-formal-first.png` 显示目标时段的画布，`05-retry.png` 显示重校准后的重试提示，`06-completed.png` 和 `08-narrow-all-invalid.png` 分别显示两档结果。`07-history.png` 展开尝试并标出导出焦点。`console.json` 保存本轮收集的错误。该 SHA 的 [push CI](https://github.com/pu-007/gaborsight-lab/actions/runs/51246424329) 覆盖默认预览，隔离演示由上述本地命令验证。
+
+复算程序直接读取实际下载的 `a.json`、`a.csv`、`b.json` 和 `b.csv`。它重放抽题游标并用十进制独立复算阶梯，逐次比较有效性、时段、对比度、停止原因和分频统计。
+
+| 会话 | 空间频率 | 有效 | 无效 | 停止原因 | 阈值缺失原因 |
+|---|---:|---:|---:|---|---|
+| a | 2 cpd | 4 | 1 | 四题用尽（`plan_exhausted`） | 缺公开估计接口（`estimator_unavailable`） |
+| b | 4 cpd | 0 | 1 | 用户结束（`user_stopped`） | 没有有效作答（`no_valid_attempts`） |
+
+会话 a 在时段一刷新，浏览器产生的 `pagehide` 经与 `window.blur` 共用的适配路径保存 `FocusLost`。重启后重新校准，两次尝试号不同，计划和未提交的阶梯状态相同。会话 b 在时段一退出全屏，再主动结束该会话。固定 Science 公开了 `Streak::respond`，尚无阈值估计或科学停止接口。四题是演示安排，末态对比度只是阶梯状态。
+
+时段和 Canvas 样点属于软件证据。首题中心样点为目标 217、灰色间隔与空白 188。无头 Chromium 未验证物理切屏失焦、面板发光时刻、真实卡宽或坐姿、实际存储介质故障、读屏和临床有效性。应用状态契约有单测覆盖，形式证明未通过工具链检查。
 
 ## 字体采集与本地来源
 
@@ -99,7 +148,13 @@ Unsafe attempt to load URL file:///…/index.html from frame with URL file:///�
 
 宽屏、DPR、Fullscreen API 成功、焦点与按键仅反映受控的无头浏览器。未验证真实设备全屏、实体换屏、系统切换窗口、浏览器菜单缩放或原生 Esc 行为、实际卡片与视距、光度和时序。
 
-后续真实呈现需要基于测试种子捕获指定帧，对照原始缓冲和位置，不在正式计时路径中截图。另测存储失败和导出。审查者应写出观察位置、预期与实际差异，不能查看图片时标记未验证。
+### 快速调宽后立即确认
+
+视觉复核 103 对照 [Lab 4707aca](https://github.com/pu-007/gaborsight-lab/tree/4707aca5ea42e5c2a2c1d06fe2e4d823acee29ea) 和 [Lab adf7f16](https://github.com/pu-007/gaborsight-lab/tree/adf7f1694ffd93e870ac473b14e2c2c23b27f4f3)。在两版的默认预览中，快速调宽后立即输入 500 mm 并确认，曾观察到滑块已为 428 CSS px，确认时读到的轮廓宽度仍为 425 或 422 CSS px，首次确认被拒。再次按 `Enter`，或等轮廓宽度更新到 428 CSS px 再确认，可以通过。观察分别来自模拟 1920×1080 DPR 2 和 1440×900 DPR 1，Chromium 160 无头。该记录用于复查，原因与发生频率尚未确定。
+
+## 历史隔离组合
+
+以下各节保留早期源码组合的固定证据与图片。旧命令需要对应归档和覆盖层。首次使用请从[公开 Git 重建入口](#重建隔离单图演示)开始。
 
 ### 单图预演确认键原位连击
 
@@ -188,11 +243,11 @@ moonx tests/session-restart.mbtx "$ROOT" "$ROOT/recovery" "$PYTHON" "$CHROMIUM" 
 
 ### 单图历史与下载复算
 
-从 `GS012-restart-overlay.tar.gz` 的 README 重建固定 Science 组合。使用同源 HTTP 的 `?session=a#staircase` 与 `?session=b#staircase`。完成或中断后退出全屏，在会话历史里展开「题 · 尝试」行查看校准、作答、阶梯前后值和计划来源。聚焦「导出 JSON」或「导出 CSV」，按 Enter 下载本槽记录。字段和缺失值见[应用状态](application.md#单图恢复记录)。
+从 `GS012-restart-overlay.tar.gz` 的 README 重建固定 Science 组合。使用同源 HTTP 的 `?session=a#staircase` 与 `?session=b#staircase`。完成或中断后退出全屏，在会话历史里展开「题 · 尝试」行查看校准、作答、阶梯前后值和计划来源。聚焦「导出 JSON」或「导出 CSV」，按 Enter 下载本槽记录。新版与历史字段的差异见[应用状态](application.md#单图恢复记录)。
 
 ![会话 a 说明合成尝试和当时的校准条件保存在本浏览器，退出全屏会清空本次表单。历史显示四次有效和一次无效，展开题 1 可见 500 mm 视距、前后游标及 Science 版本。](images/single-session-history.webp)
 
-图源为 `1x-history.png`，用 1440×900 DPR1 的无头 Chromium 复跑，展开第一条并用 Tab 聚焦「导出 CSV」后截图。会话 a 在 500 mm 校准下完成题 1，题 2 第一段关闭浏览器，重启并在 550 mm 下以尝试 3 重试。此前固定的下载复算中，会话 b 在 600 mm 下不中断完成相同四题。两会话均按 1、1、2、1 作答，复算得到相同终态游标 `1914720637`、连中 0、对比度 0.4 与结束原因 `plan_exhausted`。四道合成题的证据不足以估计阈值。
+图源为 Lab `adf7f16` 和 Science `1c4b910` 组合的 `1x-history.png`，在 1440×900 DPR1 的无头 Chromium 展开第一条并用 Tab 聚焦「导出 CSV」后截图。会话 a 在 500 mm 校准下完成题 1，题 2 第一段关闭浏览器，重启并在 550 mm 下以尝试 3 重试。早期下载复算中的会话 b 在 600 mm 下不中断完成相同四题。两会话均按 1、1、2、1 作答，复算得到相同终态游标 `1914720637`、连中 0、对比度 0.4 与结束原因 `plan_exhausted`。早期导出仅保留 `insufficient_evidence`，阈值为 `null`。
 
 ~~~sh
 moonx tests/session-restart.mbtx "$ROOT" "$ROOT/history" "$PYTHON" "$CHROMIUM" restart
