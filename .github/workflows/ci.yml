@@ -11,6 +11,8 @@ jobs:
       - run: moon version --all
       - run: moon update
       - run: moon fmt --check
+      - run: moon fmt --check scripts/release.mbtx
+      - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
       - run: moon build
       - run: moon test --deny-warn

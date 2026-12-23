@@ -39,6 +39,8 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 浏览器回归在 WSL Linux 或 Linux CI 中进行。使用 Python 虚拟环境安装 `playwright==1.66.0` 和 Chromium，运行 `python tests/preview.py`。也可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试使用无头浏览器和隔离的临时配置。[复跑与视觉检查](docs/testing.md)
 
+Lab 也有 [Mooncakes 0.1.0 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.1.0)。[安装与构建记录](docs/release.md#首发与安装范围)说明如何验证固定版本并单独构建 Web 入口。
+
 ## 隔离单图演示
 
 从两个公开 Git 仓的固定提交在新目录构建演示。用键盘完成校准、练习和正式演示题，查看反馈、按空间频率显示的结果和本地历史。可关闭浏览器后恢复同一题，下载 JSON 和 CSV，再从逐次记录复算。练习只保留在当前页面，正式记录另存。[重建与复跑命令](docs/testing.md#重建隔离单图演示) · [键盘操作](docs/training.md#隔离单图键盘操作)

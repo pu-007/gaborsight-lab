@@ -1,0 +1,30 @@
+# Lab 的 Mooncakes 发布
+
+在 Linux 或 WSL 的 Lab 仓根运行。使用 MoonBit `0.1.20261207` / `moonc v1.0.0-rc2`、Node.js、Python 和 Playwright。需要 Git、`gh`、`tar`、`unzip` 及 GNU `sha256sum`。先按[本地运行](../README.md#本地运行)准备依赖和 Chromium。
+
+| 命令 | 行为 |
+|---|---|
+| `moonx scripts/release.mbtx` 或 `moonx scripts/release.mbtx check` | 本地格式、JS 检查、构建、单测、离线发布回归及浏览器门禁。运行 `moon package`，检查实际 ZIP、必要文件与许可。 |
+| `moonx scripts/release.mbtx verify VERSION` | 只读回查公开版本和归档校验值，在全新临时模块固定安装，再复制下载源码并单独构建。 |
+| `moonx scripts/release.mbtx dry-run VERSION SHA` | 检查实包，核对发布条件，把候选发给 Mooncakes 预检。 |
+| `moonx scripts/release.mbtx publish VERSION SHA --confirm-publish` | 维护者确认版本和完整提交后执行。先走同一预检，再正式提交并回查。 |
+
+候选版本必须与 `moon.mod` 一致。脚本检查 `pu-007/gaborsight-lab`、干净工作树、40 字符的预期 SHA、实时 `origin/main`、该 SHA 的 Lab 工作流 `main` push 成功记录以及 `moon whoami` 显示的 `pu-007`。用该提交的 Git 归档准备候选源码。已发布的版本包括已弃用版本，均会阻断发布。`check` 只用已准备好的本地依赖。
+
+预检只接受 HTTP 202。正式请求前重新读取主线和版本列表，正式响应必须是 HTTP 200，随后执行只读安装检查。子命令失败或响应不明时停止，先执行 `verify VERSION` 查看结果。成功读取版本列表且目标版本缺席，才报告版本缺失。连接、权限或响应错误会单独报错。脚本不重发请求，也不打印登录或远端命令的原始诊断。
+
+用以下命令单独执行离线回归。测试只注入内存响应，不启动真实命令。
+
+```sh
+moon test scripts/release.mbtx --target wasm --deny-warn
+```
+
+## 首发与安装范围
+
+2026-12-23 首发 [Lab `0.1.0`](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.1.0) 对应完整 Git SHA `3c6e4a7c5fba1712310aa4761df337398a4d0837`。[首发提交](https://github.com/pu-007/gaborsight-lab/commit/3c6e4a7c5fba1712310aa4761df337398a4d0837) · [首发 CI](https://github.com/pu-007/gaborsight-lab/actions/runs/51251711306)
+
+`moonx scripts/release.mbtx verify 0.1.0` 用空缓存执行 `moon add pu-007/gaborsight-lab@0.1.0`，核对临时模块的版本固定项与下载归档 SHA-256 `2b563b44f5d19da242e32a7ec3fde4c87b947cccbfe1c83940e84f72b0736914`。从实际安装的源码另建目录，执行 `moon build --target js`，生成 `cmd/web/web.js`（1,297,008 字节）。
+
+Lab 的 `cmd/web` 是 JS 可执行包。安装回查验证的是源码交付和独立构建。下游模块不能把该可执行包作为库导入。Lab 主线使用 Rabbita，尚未接入 Mooncakes 发布版 Science。隔离单图演示仍按[固定 Science 源码的复现流程](testing.md#重建隔离单图演示)构建。
+
+Mooncakes 分发源码、文档和回归脚本。部署 Web 预览时另行组装静态入口、样式、所需 JS 构建产物和第三方许可。

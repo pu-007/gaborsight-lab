@@ -15,6 +15,10 @@
 
 推后核对实际远端和本地完整 SHA，检查该 SHA 的 `main` 推送 CI。网络异常先查远端结果再退避重试。修复用追加提交并重测。将固定 SHA、证据、局限和恢复点交给 `gs-lead` 安排独立工程与视觉复核。
 
+## Mooncakes 源码包
+
+Mooncakes 源码包走[发布手册](docs/release.md)。在仓根用 `moonx scripts/release.mbtx check` 检查本地门禁和实际 ZIP，以 `verify VERSION` 回查已发布版并在临时目录下载安装和构建。`dry-run VERSION SHA` 会把候选包送到 Mooncakes 预检，`publish VERSION SHA --confirm-publish` 仅在维护者确认固定版本和提交后使用。预检 202 只代表受理，正式 200 后复查发布版。响应不明时停止并用 `verify` 查证。
+
 ## MoonBit 与 Rabbita 的开发路径
 
 基线 `moon 0.1.20261207` / `moonc v1.0.0-rc2`。先看 `moon.mod`、`cmd/web/moon.pkg`、`cmd/web/pkg.generated.mbti` 和 `moon tree`。Rabbita 升级前用 `moon view moonbit-community/rabbita --versions` 查版本，在本地用 `moon ide doc` 查当前 API。目标固定为 JS。

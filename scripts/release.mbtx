@@ -1,0 +1,916 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+let module_name = "pu-007/gaborsight-lab"
+
+///|
+let repository = "https://github.com/pu-007/gaborsight-lab"
+
+///|
+let public_registry = "https://mooncakes.io"
+
+///|
+let usage = "Usage: moonx scripts/release.mbtx [check | verify VERSION | dry-run VERSION SHA | publish VERSION SHA --confirm-publish]"
+
+///|
+#derive(Debug)
+suberror ReleaseError {
+  ReleaseError(String)
+}
+
+///|
+enum Action {
+  Check
+  Verify(String)
+  Release(String, String, Bool)
+}
+
+///|
+fn decimal(text : StringView) -> Bool {
+  !text.is_empty() && text.iter().all(c => c.is_ascii_digit())
+}
+
+///|
+fn version_identifiers(text : StringView, prerelease~ : Bool) -> Bool {
+  text
+  .split(".")
+  .all(part => {
+    !part.is_empty() &&
+    part
+    .iter()
+    .all(c => c.is_ascii_digit() || c.is_ascii_alphabetic() || c == '-') &&
+    !(prerelease && decimal(part) && part.length() > 1 && part.has_prefix("0"))
+  })
+}
+
+///|
+fn valid_version(version : String) -> Bool {
+  let (release, build) = match version[:].split_once("+") {
+    Some((release, build)) => (release, Some(build))
+    None => (version[:], None)
+  }
+  let (core, prerelease) = match release.split_once("-") {
+    Some((core, prerelease)) => (core, Some(prerelease))
+    None => (release, None)
+  }
+  let parts = core.split(".").collect()
+  parts.length() == 3 &&
+  parts.all(part => {
+    decimal(part) && (part.length() == 1 || !part.has_prefix("0"))
+  }) &&
+  prerelease.map_or(true, text => version_identifiers(text, prerelease=true)) &&
+  build.map_or(true, text => version_identifiers(text, prerelease=false))
+}
+
+///|
+fn is_hex(text : String, length : Int32) -> Bool {
+  text.length() == length &&
+  text.iter().all(c => c.is_ascii_digit() || (c >= 'a' && c <= 'f'))
+}
+
+///|
+fn parse_action(args : ArrayView[String]) -> Action raise ReleaseError {
+  match args {
+    [] | ["check"] => Check
+    ["verify", version] if valid_version(version) => Verify(version)
+    ["dry-run", version, sha] if valid_version(version) && is_hex(sha, 40) =>
+      Release(version, sha, false)
+    ["publish", version, sha, "--confirm-publish"] if valid_version(version) &&
+      is_hex(sha, 40) => Release(version, sha, true)
+    _ => raise ReleaseError(usage)
+  }
+}
+
+///|
+async fn command(
+  label : String,
+  program : String,
+  args : ArrayView[String],
+  cwd~ : String = ".",
+  extra_env~ : Map[String, String] = {},
+) -> @process.ProcessResult {
+  // Registry and authentication diagnostics may include secrets.
+  let result = @process.run(
+    program,
+    args,
+    cwd~,
+    extra_env~,
+    stdin=Empty,
+    stdout=Collect,
+    stderr=Collect,
+  ) catch {
+    _ => raise ReleaseError("\{label} could not run.")
+  }
+  guard result.exit_code == 0 else {
+    raise ReleaseError("\{label} failed (exit \{result.exit_code}).")
+  }
+  result
+}
+
+///|
+async fn moon(
+  label : String,
+  args : ArrayView[String],
+  cwd~ : String = ".",
+  extra_env~ : Map[String, String] = {},
+) -> @process.ProcessResult {
+  let isolated = extra_env.copy()
+  isolated["MOON_WORK"] = "off"
+  command(label, "moon", args, cwd~, extra_env=isolated)
+}
+
+///|
+fn read_json(
+  report : @process.ProcessResult,
+  label : String,
+) -> Json raise ReleaseError {
+  @json.parse(report.stdout_text(), reject_duplicate_keys=true) catch {
+    _ => raise ReleaseError("\{label} returned invalid JSON.")
+  }
+}
+
+///|
+async fn manifest_version(dir : String) -> String {
+  let manifest = @fs.read_text("\{dir}/moon.mod")
+  let version_fields = manifest
+    .split("\n")
+    .filter_map(line => {
+      guard line.trim().strip_prefix("version = \"") is Some(field) else {
+        return None
+      }
+      field.strip_suffix("\"").map(value => value.to_owned())
+    })
+    .collect()
+  guard manifest
+    .split("\n")
+    .any(line => line.trim() == "name = \"pu-007/gaborsight-lab\"") &&
+    version_fields is [version] &&
+    valid_version(version) else {
+    raise ReleaseError(
+      "Expected the Lab module and an explicit version in moon.mod.",
+    )
+  }
+  version
+}
+
+///|
+async fn check_git(sha : String) -> Unit {
+  let status = command("Check worktree", "git", [
+    "status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=none",
+  ])
+  guard status.stdout_text().is_empty() else {
+    raise ReleaseError("The worktree must be clean, including untracked files.")
+  }
+  let head = command("Read HEAD", "git", ["rev-parse", "--verify", "HEAD"])
+  guard head.stdout_text().trim() == sha[:] else {
+    raise ReleaseError("HEAD differs from the expected SHA.")
+  }
+}
+
+///|
+async fn check_release_head(sha : String) -> Unit {
+  check_git(sha)
+  let url = command("Read origin", "git", ["remote", "get-url", "origin"])
+    .stdout_text()
+    .trim()
+  guard url == "\{repository}.git" ||
+    url == repository[:] ||
+    url == "git@github.com:pu-007/gaborsight-lab.git" else {
+    raise ReleaseError("origin must identify pu-007/gaborsight-lab on GitHub.")
+  }
+  let remote = command(
+    "Read live origin/main",
+    "git",
+    ["ls-remote", "--exit-code", "origin", "refs/heads/main"],
+    extra_env={ "GIT_TERMINAL_PROMPT": "0" },
+  )
+  guard remote.stdout_text().trim() == "\{sha}	refs/heads/main"[:] else {
+    raise ReleaseError("Live origin/main differs from the expected SHA.")
+  }
+}
+
+///|
+async fn check_ci(sha : String) -> Unit {
+  let response = command(
+    "Read Lab push CI",
+    "gh",
+    [
+      "run", "list", "--repo", module_name, "--workflow", "ci.yml", "--branch", "main",
+      "--event", "push", "--commit", sha, "--json", "headSha,headBranch,event,status,conclusion",
+    ],
+    extra_env={
+      "GH_HOST": "github.com",
+      "GH_PROMPT_DISABLED": "1",
+      "GH_DEBUG": "",
+    },
+  )
+  guard read_json(response, "Lab push CI") is Array(runs) &&
+    runs.any(run => {
+      run
+      is {
+        "headSha": String(head),
+        "headBranch": "main",
+        "event": "push",
+        "status": "completed",
+        "conclusion": "success",
+        ..
+      } &&
+      head == sha
+    }) else {
+    raise ReleaseError("No successful Lab main push CI run for \{sha}.")
+  }
+  println("Lab main push CI passed for \{sha}.")
+}
+
+///|
+fn has_release(report : Json, version : String) -> Bool raise ReleaseError {
+  guard report
+    is { "version": 1, "status": "success", "result": Array(releases), .. } else {
+    raise ReleaseError(
+      "Mooncakes version list is unavailable. Check access and connectivity.",
+    )
+  }
+  let mut found = false
+  for release in releases {
+    guard release
+      is { "version": String(published), "yanked": True | False, .. } &&
+      valid_version(published) else {
+      raise ReleaseError("Mooncakes returned an invalid release entry.")
+    }
+    if published == version {
+      found = true
+    }
+  }
+  found
+}
+
+///|
+async fn registry_has(
+  version : String,
+  extra_env : Map[String, String],
+) -> Bool {
+  let report = moon(
+    "Read Mooncakes version list (check access and connectivity if this fails)",
+    ["view", module_name, "--versions", "--json"],
+    extra_env~,
+  )
+  has_release(read_json(report, "Mooncakes version list"), version)
+}
+
+///|
+async fn registry_env(scratch : String) -> Map[String, String] {
+  let cache = "\{scratch}/moon-home"
+  @fs.mkdir(cache)
+  // Use the public registry and an empty cache with no saved login.
+  @fs.write_text(
+    "\{cache}/config.json",
+    (
+      #|{"api":"https://mooncakes.io","index":"https://mooncakes.io/git/index","download":"https://download.mooncakes.io"}
+    ),
+  )
+  {
+    "MOON_HOME": cache,
+    "MOON_DEP_CACHE": "\{cache}/deps",
+    "MOON_BUILD_CACHE": "\{cache}/build",
+  }
+}
+
+///|
+async fn verify(version : String, scratch : String) -> Unit {
+  let isolated = registry_env(scratch)
+  guard registry_has(version, isolated) else {
+    raise ReleaseError(
+      "\{module_name}@\{version} is absent from the Mooncakes release list.",
+    )
+  }
+  let coordinate = "\{module_name}@\{version}"
+  let report = moon(
+    "Read exact Mooncakes release",
+    ["view", coordinate, "--json"],
+    extra_env=isolated,
+  )
+  guard read_json(report, "Exact Mooncakes release")
+    is {
+      "version": 1,
+      "status": "success",
+      "result": {
+        "module": String(name),
+        "version": String(released),
+        "metadata": { "checksum": String(checksum), "license": "MIT", .. },
+        ..
+      },
+      ..
+    } &&
+    name == module_name &&
+    released == version &&
+    is_hex(checksum, 64) else {
+    raise ReleaseError(
+      "Mooncakes did not confirm the requested release and MIT metadata.",
+    )
+  }
+  let consumer = "\{scratch}/consumer"
+  @fs.mkdir(consumer)
+  @fs.write_text(
+    "\{consumer}/moon.mod",
+    "name = \"local/lab-release-verify\"\nversion = \"0.1.0\"\n",
+  )
+  ignore(
+    moon(
+      "Install exact Mooncakes dependency",
+      ["add", coordinate],
+      cwd=consumer,
+      extra_env=isolated,
+    ),
+  )
+  guard @fs.read_text("\{consumer}/moon.mod")
+    .split("\n")
+    .any(line => line.trim() == "\"\{coordinate}\",") else {
+    raise ReleaseError(
+      "The temporary consumer did not record the exact version pin.",
+    )
+  }
+  let cache = isolated["MOON_HOME"]
+  let downloaded = "\{cache}/registry/cache/\{module_name}/\{version}.zip"
+  let digest = command(
+    "Check downloaded archive against Mooncakes metadata",
+    "sha256sum",
+    [downloaded],
+  ).stdout_text()
+  guard digest.has_prefix("\{checksum}  ") else {
+    raise ReleaseError(
+      "Downloaded archive checksum differs from Mooncakes metadata.",
+    )
+  }
+  let materialized = "\{consumer}/.mooncakes/\{module_name}"
+  guard manifest_version(materialized) == version else {
+    raise ReleaseError(
+      "The installed source manifest differs from the requested version.",
+    )
+  }
+  let source = "\{scratch}/source"
+  ignore(
+    command("Copy downloaded Lab sources", "cp", [
+      "-aL", "--", materialized, source,
+    ]),
+  )
+  ignore(
+    moon(
+      "Build downloaded Lab sources for JS",
+      ["build", "--target", "js"],
+      cwd=source,
+      extra_env=isolated,
+    ),
+  )
+  let size = @fs.file_size("\{source}/_build/js/debug/build/cmd/web/web.js")
+  guard size > 0 else {
+    raise ReleaseError("Downloaded Lab build produced an empty JS entry.")
+  }
+  println("Mooncakes confirmed \{coordinate} (archive SHA-256 \{checksum}).")
+  println(
+    "Installed the exact version in a new module and built the downloaded sources separately (web.js, \{size} bytes).",
+  )
+}
+
+///|
+async fn check_local() -> Unit {
+  let checks : Array[Array[String]] = [
+    ["fmt", "--check"],
+    ["fmt", "--check", "scripts/release.mbtx"],
+    ["check", "--frozen", "--target", "js", "--deny-warn", "--no-mbti"],
+    ["build", "--frozen", "--target", "js"],
+    ["test", "--frozen", "--target", "js", "--deny-warn"],
+    ["test", "scripts/release.mbtx", "--target", "wasm", "--deny-warn"],
+  ]
+  for args in checks {
+    let label = "moon \{args.join(" ")}"
+    ignore(moon(label, args))
+    println("Passed \{label}.")
+  }
+  ignore(
+    command("Preview browser regression (python tests/preview.py)", "python", [
+      "tests/preview.py",
+    ]),
+  )
+  println("Passed python tests/preview.py.")
+}
+
+///|
+async fn check_package(
+  source : String,
+  version : String,
+  scratch : String,
+) -> Unit {
+  let target = "\{scratch}/candidate"
+  ignore(
+    moon(
+      "Build candidate ZIP",
+      ["package", "--frozen", "--target-dir", target],
+      cwd=source,
+    ),
+  )
+  let archive = "\{target}/publish/pu-007-gaborsight-lab-\{version}.zip"
+  ignore(command("Test candidate ZIP integrity", "unzip", ["-tq", archive]))
+  let listing = command("List candidate ZIP contents", "unzip", ["-Z1", archive])
+    .stdout_text()
+    .trim()
+  let entries = listing.split("\n").map(line => line.to_owned()).collect()
+  for file in entries {
+    guard file
+      .split("/")
+      .all(part => {
+        !part.is_empty() &&
+        !part.has_prefix(".") &&
+        part != "_build" &&
+        part != "__pycache__"
+      }) &&
+      !file.contains("\\") &&
+      (
+        file
+        is ("AGENTS.md"
+        | "AGENT.md"
+        | "LICENSE"
+        | "README.md"
+        | "moon.mod"
+        | "index.html"
+        | "lab.css") ||
+        file.has_prefix("cmd/web/") ||
+        file.has_prefix("docs/") ||
+        file.has_prefix("scripts/") ||
+        file.has_prefix("tests/")
+      ) else {
+      raise ReleaseError("Candidate ZIP contains an unexpected path.")
+    }
+  }
+  for
+    file in [
+      "moon.mod", "README.md", "LICENSE", "index.html", "lab.css", "AGENTS.md", "AGENT.md",
+      "cmd/web/moon.pkg", "cmd/web/main.mbt", "docs/release.md", "scripts/release.mbtx",
+      "tests/preview.py",
+    ] {
+    guard entries.contains(file) else {
+      raise ReleaseError("Candidate ZIP is missing \{file}.")
+    }
+    let packaged = command("Read candidate ZIP entry", "unzip", [
+      "-p", archive, file,
+    ])
+    guard packaged.stdout_binary() == @fs.read_binary("\{source}/\{file}") else {
+      raise ReleaseError("Candidate ZIP differs from the source at \{file}.")
+    }
+  }
+  guard @fs.read_text("\{source}/LICENSE").has_prefix("MIT License") &&
+    @fs.read_text("\{source}/moon.mod")
+    .split("\n")
+    .any(line => line.trim() == "license = \"MIT\"") else {
+    raise ReleaseError("Expected MIT license in the manifest and license file.")
+  }
+  let size = @fs.file_size(archive)
+  println(
+    "Checked \{module_name}@\{version} ZIP (\{entries.length()} files, \{size} bytes).",
+  )
+}
+
+///|
+#derive(Eq, Debug)
+enum Gate {
+  Package
+  Authorize
+  Registry
+  Preflight
+  Recheck
+  Publish
+  Readback
+}
+
+///|
+fn require_response(output : String, dry~ : Bool) -> Unit raise ReleaseError {
+  let expected = if dry {
+    "Server status: 202 Accepted"
+  } else {
+    "Server status: 200 OK"
+  }
+  let statuses = output
+    .split("\n")
+    .map(line => line.trim())
+    .filter(line => line.has_prefix("Server status:"))
+    .collect()
+  guard statuses == [expected[:]] else {
+    raise ReleaseError(
+      "Unexpected Mooncakes response. Stop and use verify VERSION for read-only follow-up.",
+    )
+  }
+}
+
+///|
+async fn run_release(publish : Bool, step : async (Gate) -> String) -> Unit {
+  ignore(step(Package))
+  ignore(step(Authorize))
+  guard step(Registry) == "absent" else {
+    raise ReleaseError(
+      "The requested version is already published, including deprecated versions.",
+    )
+  }
+  require_response(step(Preflight), dry=true)
+  if publish {
+    ignore(step(Recheck))
+    guard step(Registry) == "absent" else {
+      raise ReleaseError(
+        "The requested version became visible after preflight.",
+      )
+    }
+    require_response(step(Publish), dry=false)
+    ignore(step(Readback))
+  }
+}
+
+///|
+async fn submit(
+  dry : Bool,
+  source : String,
+  scratch : String,
+  login_env : Map[String, String],
+) -> String {
+  let args = ["publish", "--frozen", "--target-dir", "\{scratch}/request"]
+  if dry {
+    args.push("--dry-run")
+  }
+  let result = moon(
+    "Mooncakes request (stop and use verify VERSION for read-only follow-up)",
+    args,
+    cwd=source,
+    extra_env=login_env,
+  )
+  (result.stdout_text() + "\n" + result.stderr_text()) catch {
+    _ =>
+      raise ReleaseError(
+        "Mooncakes response could not be read. Stop and use verify VERSION for read-only follow-up.",
+      )
+  }
+}
+
+///|
+async fn login_environment() -> Map[String, String] {
+  let path = if @env.get_env_var("MOON_HOME") is Some(path) {
+    path
+  } else {
+    guard @env.get_env_var("HOME") is Some(home) else {
+      raise ReleaseError("MoonBit home could not be determined.")
+    }
+    "\{home}/.moon"
+  }
+  let moon_home = @fs.realpath(path)
+  let config_path = "\{moon_home}/config.json"
+  if @fs.exists(config_path) {
+    let config = @json.parse(
+      @fs.read_text(config_path),
+      reject_duplicate_keys=true,
+    ) catch {
+      _ =>
+        raise ReleaseError("MoonBit registry configuration could not be read.")
+    }
+    guard (config is { "api": String(api), .. } && api == public_registry) ||
+      (
+        config is { "registry": String(api), "api"? : None, .. } &&
+        api == public_registry
+      ) else {
+      raise ReleaseError(
+        "Release requires the public Mooncakes registry in MoonBit configuration.",
+      )
+    }
+  }
+  { "MOON_HOME": moon_home, "MOONCAKES_REGISTRY": public_registry }
+}
+
+///|
+async fn check_login(login_env : Map[String, String]) -> Unit {
+  let identity = moon("Check Mooncakes login", ["whoami"], extra_env=login_env)
+  guard identity.stdout_text().trim() == "Logged in as pu-007" else {
+    raise ReleaseError("Mooncakes must be logged in as pu-007.")
+  }
+}
+
+///|
+async fn release(
+  version : String,
+  sha : String,
+  publish : Bool,
+  scratch : String,
+) -> Unit {
+  let source = "\{scratch}/checkout"
+  let public = registry_env(scratch)
+  let mut login_env : Map[String, String] = Map([])
+  run_release(publish, gate => {
+    match gate {
+      Package => {
+        check_git(sha)
+        guard manifest_version(".") == version else {
+          raise ReleaseError("The requested version differs from moon.mod.")
+        }
+        check_local()
+        @fs.mkdir(source)
+        let tar = "\{scratch}/checkout.tar"
+        ignore(
+          command("Archive the expected Git commit", "git", [
+            "archive", "--output", tar, sha,
+          ]),
+        )
+        ignore(
+          command("Extract the expected Git commit", "tar", [
+            "-xf", tar, "-C", source,
+          ]),
+        )
+        let dependencies = @fs.realpath(".mooncakes")
+        ignore(
+          command("Use prepared dependencies in the candidate checkout", "ln", [
+            "-s",
+            "--",
+            dependencies,
+            "\{source}/.mooncakes",
+          ]),
+        )
+        check_package(source, version, scratch)
+        ""
+      }
+      Authorize => {
+        check_release_head(sha)
+        check_ci(sha)
+        login_env = login_environment()
+        check_login(login_env)
+        ""
+      }
+      Registry =>
+        if registry_has(version, public) {
+          "present"
+        } else {
+          "absent"
+        }
+      Preflight => submit(true, source, scratch, login_env)
+      Recheck => {
+        check_release_head(sha)
+        login_env = login_environment()
+        check_login(login_env)
+        ""
+      }
+      Publish => submit(false, source, scratch, login_env)
+      Readback => {
+        println(
+          "Mooncakes publish returned HTTP 200 OK. Checking the released dependency.",
+        )
+        let readback = "\{scratch}/readback"
+        @fs.mkdir(readback)
+        verify(version, readback)
+        ""
+      }
+    }
+  })
+  if !publish {
+    println("Mooncakes preflight returned HTTP 202 Accepted.")
+  }
+}
+
+///|
+async fn execute(action : Action) -> Unit {
+  let scratch = @fs.tmpdir(prefix="gs-lab-release-")
+  defer @fs.remove(scratch, recursive=true)
+  if action is Verify(version) {
+    verify(version, scratch)
+    return
+  }
+  let root = command("Find Lab Git repository root", "git", [
+      "rev-parse", "--show-toplevel",
+    ])
+    .stdout_text()
+    .trim()
+  guard @fs.realpath(".")[:] == root else {
+    raise ReleaseError("Run from the Lab repository root.")
+  }
+  match action {
+    Check => {
+      let version = manifest_version(".")
+      check_local()
+      check_package(".", version, scratch)
+    }
+    Release(version, sha, publish) => release(version, sha, publish, scratch)
+    Verify(_) => ()
+  }
+}
+
+///|
+fn main {
+  execute(parse_action(@env.args()[1:])) catch {
+    ReleaseError(message) => {
+      println(message)
+      @env.exit(1)
+    }
+    _ => {
+      println(
+        "Lab release operation stopped. Check local prerequisites and use verify VERSION for read-only follow-up if a request was sent.",
+      )
+      @env.exit(1)
+    }
+  }
+}
+
+///|
+let sample_sha = "0123456789abcdef0123456789abcdef01234567"
+
+///|
+test "parser requires an exact invocation and explicit confirmation" {
+  assert_true(parse_action([]) is Check)
+  assert_true(parse_action(["check"]) is Check)
+  assert_true(parse_action(["verify", "0.1.0"]) is Verify("0.1.0"))
+  assert_true(
+    parse_action(["dry-run", "0.2.0", sample_sha]) is Release("0.2.0", _, false),
+  )
+  assert_true(
+    parse_action(["publish", "0.2.0", sample_sha, "--confirm-publish"])
+    is Release("0.2.0", _, true),
+  )
+  let invalid : Array[Array[String]] = [
+    ["check", "0.1.0"],
+    ["unknown"],
+    ["verify", "latest"],
+    ["verify", "../0.1.0"],
+    ["verify", "00.1.0"],
+    ["verify", "0.1.0+"],
+    ["verify", "0.1.0-01"],
+    ["verify", "0.1.0+build+other"],
+    ["dry-run", "0.2.0", "0123456"],
+    ["dry-run", "0.2.0", sample_sha, "--confirm-publish"],
+    ["publish", "0.2.0", sample_sha],
+    ["publish", "0.2.0", sample_sha, "--yes"],
+  ]
+  for args in invalid {
+    let result = Ok(parse_action(args)) catch { error => Err(error) }
+    assert_true(result is Err(_))
+  }
+  assert_true(valid_version("0.2.0-rc.1+build.01"))
+}
+
+///|
+test "only a successful version list can establish that a version is absent" {
+  let releases : Json = {
+    "version": 1,
+    "status": "success",
+    "result": [{ "version": "0.1.0", "yanked": true }],
+  }
+  assert_true(has_release(releases, "0.1.0"))
+  assert_false(has_release(releases, "0.2.0"))
+  for messages in ["403 Forbidden", "network timeout", "404 Not Found"] {
+    let unavailable : Json = {
+      "version": 1,
+      "status": "failure",
+      "result": null,
+      "messages": [Json::string(messages)],
+    }
+    let result = Ok(has_release(unavailable, "0.2.0")) catch {
+      error => Err(error)
+    }
+    assert_true(result is Err(_))
+  }
+}
+
+///|
+async fn fixture(
+  publish : Bool,
+  responses : ArrayView[(Gate, String?)],
+  succeeds~ : Bool,
+) -> Unit {
+  // The callback only supplies in-memory responses. It cannot run commands.
+  let visited = []
+  let outcome = Ok(
+    run_release(publish, gate => {
+      let index = visited.length()
+      visited.push(gate)
+      guard index < responses.length() && responses[index].0 == gate else {
+        raise ReleaseError("Unexpected gate order")
+      }
+      guard responses[index].1 is Some(output) else {
+        raise ReleaseError("Synthetic command failure")
+      }
+      output
+    }),
+  ) catch {
+    error => Err(error)
+  }
+  assert_eq(visited, responses.map(response => response.0))
+  assert_eq(outcome is Ok(_), succeeds)
+}
+
+///|
+async test "preflight and publish take the expected route once" {
+  fixture(
+    false,
+    [
+      (Package, Some("")),
+      (Authorize, Some("")),
+      (Registry, Some("absent")),
+      (Preflight, Some("Server status: 202 Accepted")),
+    ],
+    succeeds=true,
+  )
+  fixture(
+    true,
+    [
+      (Package, Some("")),
+      (Authorize, Some("")),
+      (Registry, Some("absent")),
+      (Preflight, Some("Server status: 202 Accepted")),
+      (Recheck, Some("")),
+      (Registry, Some("absent")),
+      (Publish, Some("Server status: 200 OK")),
+      (Readback, Some("")),
+    ],
+    succeeds=true,
+  )
+}
+
+///|
+async test "existing versions and failed prerequisites stop before preflight" {
+  fixture(true, [(Package, None)], succeeds=false)
+  fixture(true, [(Package, Some("")), (Authorize, None)], succeeds=false)
+  fixture(
+    true,
+    [(Package, Some("")), (Authorize, Some("")), (Registry, None)],
+    succeeds=false,
+  )
+  fixture(
+    true,
+    [(Package, Some("")), (Authorize, Some("")), (Registry, Some("present"))],
+    succeeds=false,
+  )
+}
+
+///|
+async test "refused or ambiguous preflight never reaches formal publication" {
+  for
+    response in [
+      None,
+      Some("Server status: 403 Forbidden"),
+      Some("Server status: 200 OK"),
+      Some("Server status: 202 Accepted\nServer status: 403 Forbidden"),
+    ] {
+    fixture(
+      true,
+      [
+        (Package, Some("")),
+        (Authorize, Some("")),
+        (Registry, Some("absent")),
+        (Preflight, response),
+      ],
+      succeeds=false,
+    )
+  }
+}
+
+///|
+async test "publication stops if main advances or a version appears after preflight" {
+  let preflight = [
+    (Package, Some("")),
+    (Authorize, Some("")),
+    (Registry, Some("absent")),
+    (Preflight, Some("Server status: 202 Accepted")),
+  ]
+  fixture(true, [..preflight, (Recheck, None)], succeeds=false)
+  fixture(
+    true,
+    [..preflight, (Recheck, Some("")), (Registry, Some("present"))],
+    succeeds=false,
+  )
+}
+
+///|
+async test "formal 202 and a network failure never count as published and are never retried" {
+  let before_publish = [
+    (Package, Some("")),
+    (Authorize, Some("")),
+    (Registry, Some("absent")),
+    (Preflight, Some("Server status: 202 Accepted")),
+    (Recheck, Some("")),
+    (Registry, Some("absent")),
+  ]
+  for
+    response in [
+      None,
+      Some("Server status: 202 Accepted"),
+      Some("connection closed"),
+    ] {
+    fixture(true, [..before_publish, (Publish, response)], succeeds=false)
+  }
+  fixture(
+    true,
+    [
+      ..before_publish,
+      (Publish, Some("Server status: 200 OK")),
+      (Readback, None),
+    ],
+    succeeds=false,
+  )
+}
