@@ -33,7 +33,9 @@ fn AttemptOutcome::reason(self : AttemptOutcome) -> String {
 
 ///|
 fn Trial::stop_reason(self : Trial) -> String {
-  if self.stage == Complete && self.next_plan is None {
+  if self.stopped == Some(true) {
+    "user_stopped"
+  } else if self.stage == Complete && self.next_plan is None {
     "plan_exhausted"
   } else {
     ""
@@ -41,7 +43,51 @@ fn Trial::stop_reason(self : Trial) -> String {
 }
 
 ///|
-let threshold_reason = "insufficient_evidence"
+fn Trial::threshold_reason(self : Trial) -> String {
+  if self.frequency_cpd is None {
+    "insufficient_evidence"
+  } else if self.accepted_responses == 0 {
+    "no_valid_attempts"
+  } else {
+    "estimator_unavailable"
+  }
+}
+
+///|
+fn stop_control(emit : @cmd.Emit[SessionMsg]) -> @rabbita.Html {
+  @html.button(id="trial-stop", on_click=emit(StopTrial), "结束本会话")
+}
+
+///|
+fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
+  let frequency = trial.frequency_cpd.unwrap()
+  let valid = trial.accepted_responses
+  let invalid = trial.attempts.length() - valid
+  let stop = match trial.stop_reason() {
+    "user_stopped" => "用户结束。"
+    "plan_exhausted" => "已完成本会话的全部计划。"
+    _ => "会话进行中。"
+  }
+  let threshold = if valid == 0 {
+    "阈值缺失：没有有效作答。"
+  } else {
+    "阈值缺失：当前 Science 版本没有公开估计接口。"
+  }
+  @html.div(
+    id=if focusable { "session-result" } else { "trial-result" },
+    [
+      @html.h2("单图结果 · \{frequency} cpd"),
+      @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
+      @html.p(stop),
+      @html.p(threshold),
+    ],
+    attrs=if focusable {
+      @html.Attrs::build().tabindex(-1)
+    } else {
+      @html.Attrs::build()
+    },
+  )
+}
 
 ///|
 fn session_json(slot : SessionSlot, trial : Trial) -> String {
@@ -54,16 +100,23 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
     @json.to_json(reason)
   }
   let threshold : Double? = None
-  let result : Json = {
+  let result : Map[String, Json] = {
     "stop_reason": stop_reason,
     "threshold": threshold,
-    "threshold_reason": threshold_reason,
+    "threshold_reason": trial.threshold_reason(),
+  }
+  if trial.frequency_cpd is Some(frequency) {
+    result["frequency_cpd"] = @json.to_json(frequency)
+    result["valid_count"] = @json.to_json(trial.accepted_responses)
+    result["invalid_count"] = @json.to_json(
+      trial.attempts.length() - trial.accepted_responses,
+    )
   }
   let value : Json = {
     "export_version": 1,
     "protocol": "single_target_2ifc",
     "checkpoint": @json.to_json(record),
-    "result": result,
+    "result": @json.to_json(result),
   }
   value.stringify(indent=2)
 }
@@ -122,6 +175,9 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     "width_css_px", "height_css_px", "width_buffer_px", "height_buffer_px", "response_ms",
     "stop_reason", "threshold_reason",
   ]
+  if trial.frequency_cpd is Some(_) {
+    header.push("frequency_cpd")
+  }
   let rows = [header.join(",")]
   for attempt in trial.attempts {
     let (draw_before, draw_after) = match attempt.source.random_states {
@@ -150,7 +206,10 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     cells.push(attempt.step.map(fn(value) { value.to_string() }).unwrap_or(""))
     cells.push(attempt.contrast.to_string())
     append_calibration(cells, attempt.calibration)
-    cells.append([response, trial.stop_reason(), threshold_reason])
+    cells.append([response, trial.stop_reason(), trial.threshold_reason()])
+    if trial.frequency_cpd is Some(frequency) {
+      cells.push(frequency.to_string())
+    }
     rows.push(cells.map(csv_field).join(","))
   }
   rows.join("\r\n") + "\r\n"
@@ -232,28 +291,46 @@ fn session_history(
       ]),
     ])
   })
-  @html.div(id="session-history", [
-    @html.h2("会话历史"),
-    @html.p(
-      "本浏览器保存本会话的合成尝试及当时的校准条件。退出全屏会清空本次校准表单。",
-    ),
-    @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
-    @html.p(
-      if trial.stop_reason().is_empty() {
-        "序列未完成。"
+  @html.div(
+    id="session-history",
+    [
+      ..if trial.frequency_cpd is Some(_) {
+        [result_view(trial, focusable=true)]
       } else {
-        "已完成预演的全部计划。"
+        []
       },
-    ),
-    @html.p("有效样本不足，暂不估计阈值。"),
-    @html.ol(outcomes),
-    @html.div(class="tools", [
-      @html.button(
-        disabled=!can_export,
-        on_click=emit(ExportJson),
-        "导出 JSON",
+      @html.h2("会话历史"),
+      @html.p(
+        "本浏览器保存本会话的合成尝试及当时的校准条件。退出全屏会清空本次校准表单。",
       ),
-      @html.button(disabled=!can_export, on_click=emit(ExportCsv), "导出 CSV"),
-    ]),
-  ])
+      ..if trial.frequency_cpd is None {
+        [
+          @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
+          @html.p(
+            if trial.stop_reason().is_empty() {
+              "序列未完成。"
+            } else {
+              "已完成预演的全部计划。"
+            },
+          ),
+          @html.p("有效样本不足，暂不估计阈值。"),
+        ]
+      } else {
+        []
+      },
+      @html.ol(outcomes),
+      @html.div(class="tools", [
+        @html.button(
+          disabled=!can_export,
+          on_click=emit(ExportJson),
+          "导出 JSON",
+        ),
+        @html.button(
+          disabled=!can_export,
+          on_click=emit(ExportCsv),
+          "导出 CSV",
+        ),
+      ]),
+    ],
+  )
 }

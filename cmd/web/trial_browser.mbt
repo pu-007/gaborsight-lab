@@ -105,7 +105,9 @@ fn trial_effect(
       return trial_clear(renderer)
     }
     let (_, _, _, record) = renderer
-    let focus = if next.next_plan is Some(_) {
+    let focus = if next.frequency_cpd is Some(_) && next.stop_reason() != "" {
+      focus_trial_history()
+    } else if next.next_plan is Some(_) {
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("trial-start"))
     } else {
       @cmd.none
@@ -170,11 +172,20 @@ fn trial_effect(
 }
 
 ///|
+fn focus_trial_history() -> @cmd.Cmd {
+  @cmd.custom_cmd(kind=AfterRender, _ => {
+    focus_control("trial-history")
+    focus_control("session-result")
+  })
+}
+
+///|
 #derive(Eq)
 priv struct LabSession {
   calibration : Calibration
   epoch : Int32
   trial : Trial
+  practice : Trial?
   storage : TrialStorage?
   storage_blocked : Bool
   storage_notice : String
@@ -185,10 +196,28 @@ priv struct LabSession {
 priv enum SessionMsg {
   Calibrate(CalibrationMsg)
   BeginTrial
+  BeginPractice
   RunTrial(TrialMsg)
+  RunPractice(TrialMsg)
+  StopTrial
   RetrySave
   ExportJson
   ExportCsv
+}
+
+///|
+fn LabSession::practice_active(self : LabSession) -> Bool {
+  self.practice is Some({ active: Some(_), .. })
+}
+
+///|
+fn LabSession::can_practice(self : LabSession) -> Bool {
+  self.practice is Some(_) && self.trial.stage == Ready && !self.storage_blocked
+}
+
+///|
+fn LabSession::practice_required(self : LabSession) -> Bool {
+  self.can_practice() && !(self.practice is Some({ stage: Complete, .. }))
 }
 
 ///|
@@ -206,15 +235,22 @@ fn session_trial_update(
     ) {
     (
       { ..state, trial, pending_save: None, storage_notice: "", },
-      trial_effect(state.trial, trial, renderer, emit),
+      if state.trial.stopped != trial.stopped {
+        focus_trial_history()
+      } else {
+        trial_effect(state.trial, trial, renderer, emit)
+      },
     )
   } else {
-    let pending_save = if state.trial.active is Some(_) {
+    let stopping = state.trial.stopped != trial.stopped
+    let pending_save = if state.trial.active is Some(_) || stopping {
       Some(trial)
     } else {
       None
     }
-    let storage_notice = if pending_save is Some(_) {
+    let storage_notice = if stopping {
+      "未能保存会话的结束状态。请重试保存。"
+    } else if pending_save is Some(_) {
       "未能保存这次尝试。请重试保存后继续。"
     } else {
       "未能保存尝试的起点。本题尚未开始，请重试。"
@@ -236,15 +272,22 @@ fn session_subscriptions(
       if event.key() == "Escape" && !event.repeat() && !event.is_composing() {
         return emit(Calibrate(Cancel))
       }
+      let practice = session.practice_active()
+      let running = if practice {
+        session.practice.unwrap()
+      } else {
+        session.trial
+      }
       match
         trial_key(
-          session.trial,
+          running,
           event.key(),
           event.repeat(),
           event.is_composing(),
           trial_now(),
         ) {
-        Some(msg) => emit(RunTrial(msg))
+        Some(msg) =>
+          emit(if practice { RunPractice(msg) } else { RunTrial(msg) })
         None => @cmd.none
       }
     }),
@@ -274,6 +317,7 @@ fn session_update(
 ) -> (LabSession, @cmd.Cmd) {
   let cal_emit = emit.map(fn(msg) { Calibrate(msg) })
   let trial_emit = emit.map(fn(msg) { RunTrial(msg) })
+  let practice_emit = emit.map(fn(msg) { RunPractice(msg) })
   match event {
     Calibrate(msg) => {
       let (next_calibration, effect) = calibration_update(
@@ -282,6 +326,7 @@ fn session_update(
         cal_emit,
       )
       let epoch = if msg is Confirm(_, _) &&
+        !state.practice_active() &&
         next_calibration.confirmed is Some(_) &&
         state.trial.active is None {
         state.epoch + 1
@@ -290,6 +335,22 @@ fn session_update(
       }
       let next = { ..state, calibration: next_calibration, epoch, }
       if renderer is Some(renderer) &&
+        next.practice is Some({ active: Some(_), .. } as practice) &&
+        calibration_interruption(next_calibration, msg) is Some(reason) {
+        let stopped = trial_transition(practice, Interrupt(reason, trial_now()))
+        (
+          { ..next, practice: Some(stopped), },
+          @cmd.batch([
+            trial_effect(
+              practice,
+              stopped,
+              practice_renderer(renderer),
+              practice_emit,
+            ),
+            effect,
+          ]),
+        )
+      } else if renderer is Some(renderer) &&
         state.pending_save is None &&
         state.trial.active is Some(_) &&
         calibration_interruption(next_calibration, msg) is Some(reason) {
@@ -311,9 +372,19 @@ fn session_update(
       }
       session_trial_update(state, trial, renderer, trial_emit)
     }
+    StopTrial => {
+      guard state.pending_save is None &&
+        !state.storage_blocked &&
+        !state.practice_active() &&
+        renderer is Some(renderer) else {
+        return (state, @cmd.none)
+      }
+      session_trial_update(state, state.trial.stop(), renderer, trial_emit)
+    }
     ExportJson | ExportCsv => {
       guard state.storage is Some(storage) &&
         !state.storage_blocked &&
+        state.pending_save is None &&
         state.trial.active is None &&
         state.trial.attempts.length() > 0 else {
         return (state, @cmd.none)
@@ -331,8 +402,14 @@ fn session_update(
       let filename = "gabor-sight-session-" + storage.slot.name() + "." + format
       (state, @cmd.custom_cmd(_ => download_history(filename, mime, content)))
     }
-    BeginTrial => {
-      guard state.trial.pending_plan() is Some(plan) &&
+    BeginTrial | BeginPractice => {
+      let practice = event is BeginPractice
+      guard !state.practice_active() &&
+        (if practice {
+          state.can_practice()
+        } else {
+          !state.practice_required()
+        }) &&
         !state.storage_blocked &&
         state.pending_save is None &&
         !state.calibration.pending &&
@@ -340,16 +417,39 @@ fn session_update(
         trial_has_focus() &&
         renderer is Some(renderer) &&
         state.calibration.confirmed is Some(inputs) &&
-        state.calibration.display is Some(display) &&
-        state.epoch >= state.trial.required_calibration_epoch else {
+        state.calibration.display is Some(display) else {
+        return (state, @cmd.none)
+      }
+      let running = if practice {
+        let previous = state.practice.unwrap()
+        {
+          ..trial_state(previous.plan),
+          next_attempt_id: previous.next_attempt_id,
+        }
+      } else {
+        state.trial
+      }
+      guard running.pending_plan() is Some(plan) &&
+        state.epoch >= running.required_calibration_epoch else {
         return (state, @cmd.none)
       }
       let (prepare, _, _, _) = renderer
       let prepared = prepare(inputs, display, plan)
       let next = trial_transition(
-        state.trial,
+        running,
         Begin(Some(state.epoch), prepared, trial_now()),
       )
+      if practice {
+        return (
+          { ..state, practice: Some(next), },
+          trial_effect(
+            running,
+            next,
+            practice_renderer(renderer),
+            practice_emit,
+          ),
+        )
+      }
       let next = if next.active is Some(attempt) {
         let calibration : AttemptCalibration = {
           card_mm: inputs.card_mm,
@@ -369,10 +469,12 @@ fn session_update(
       }
       session_trial_update(state, next, renderer, trial_emit)
     }
-    RunTrial(msg) => {
+    RunTrial(msg) | RunPractice(msg) => {
+      let practice = event is RunPractice(_)
+      let running = if practice { state.practice } else { Some(state.trial) }
       guard state.pending_save is None &&
         renderer is Some(renderer) &&
-        state.trial.active is Some(attempt) else {
+        running is Some({ active: Some(attempt), .. } as running) else {
         return (state, @cmd.none)
       }
       match msg {
@@ -390,7 +492,38 @@ fn session_update(
       } else {
         msg
       }
-      let trial = trial_transition(state.trial, msg, advance?)
+      if practice {
+        let next = trial_transition(running, msg)
+        let effect = trial_effect(
+          running,
+          next,
+          practice_renderer(renderer),
+          practice_emit,
+        )
+        let next_state = { ..state, practice: Some(next), }
+        return match next.stage {
+          Complete =>
+            (
+              next_state,
+              @cmd.batch([
+                effect,
+                @cmd.custom_cmd(kind=AfterRender, _ => {
+                  focus_control("trial-start")
+                }),
+              ]),
+            )
+          Retry => {
+            let (calibration, reset) = calibration_update(
+              state.calibration,
+              Restart,
+              cal_emit,
+            )
+            ({ ..next_state, calibration, }, @cmd.batch([effect, reset]))
+          }
+          _ => (next_state, effect)
+        }
+      }
+      let trial = trial_transition(running, msg, advance?)
       let (next, effect) = session_trial_update(
         state, trial, renderer, trial_emit,
       )
@@ -408,6 +541,12 @@ fn session_update(
       }
     }
   }
+}
+
+///|
+fn practice_renderer(renderer : TrialRenderer) -> TrialRenderer {
+  let (prepare, paint, clear, _) = renderer
+  (prepare, paint, clear, _ => ())
 }
 
 ///|
@@ -436,9 +575,14 @@ fn trial_controls(
   session : LabSession,
   emit : @cmd.Emit[SessionMsg],
 ) -> @rabbita.Html {
-  let state = session.trial
-  let can_start = session.calibration.confirmed is Some(_) &&
-    session.epoch >= state.required_calibration_epoch
+  let formal = session.trial
+  let practice = session.can_practice()
+  let state = if practice { session.practice.unwrap() } else { formal }
+  let confirmed = session.calibration.confirmed is Some(_)
+  let can_start = confirmed &&
+    session.epoch >= state.required_calibration_epoch &&
+    session.pending_save is None &&
+    !session.practice_active()
   let label = match state.stage {
     Ready => state.notice
     Retry if can_start =>
@@ -456,7 +600,20 @@ fn trial_controls(
       match state.attempts.last() {
         Some({ id, plan_id, outcome: Valid(selected), step, .. }) => {
           let interval = if selected == First { "01" } else { "02" }
-          let result = "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}。"
+          let result = if formal.frequency_cpd is Some(_) {
+            let correct = if selected == state.plan.target {
+              "正确"
+            } else {
+              "错误"
+            }
+            if practice {
+              "练习完成。选择时段 \{interval}，作答\{correct}。"
+            } else {
+              "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}，作答\{correct}。"
+            }
+          } else {
+            "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}。"
+          }
           match step {
             None => result
             Some(step) => {
@@ -478,15 +635,35 @@ fn trial_controls(
         _ => "已记录一次选择。"
       }
   }
-  let controls = if state.pending_plan() is Some(_) && !session.storage_blocked {
+  let controls = if practice &&
+    session.practice_required() &&
+    confirmed &&
+    !session.practice_active() {
+    [
+      @html.button(
+        id="trial-practice",
+        disabled=!can_start,
+        on_click=emit(BeginPractice),
+        if state.stage == Retry {
+          "重试练习"
+        } else {
+          "开始单图练习"
+        },
+      ),
+    ]
+  } else if !session.practice_required() &&
+    formal.pending_plan() is Some(_) &&
+    !session.storage_blocked &&
+    !session.practice_active() {
     [
       @html.button(
         id="trial-start",
         disabled=!can_start,
         on_click=emit(BeginTrial),
-        match state.stage {
+        match formal.stage {
           Retry => "重试同一计划"
           Complete => "下一题"
+          _ if formal.frequency_cpd is Some(_) => "开始正式单图"
           _ => "开始单图预演"
         },
       ),
@@ -506,6 +683,25 @@ fn trial_controls(
         },
       ),
       ..controls,
+      ..if !session.practice_active() &&
+        formal.frequency_cpd is Some(_) &&
+        formal.active is None &&
+        formal.stop_reason() != "" {
+        [
+          result_view(formal),
+          @html.button(
+            id="trial-history",
+            on_click=emit(Calibrate(Request(false))),
+            "退出全屏查看历史与导出",
+          ),
+        ]
+      } else if !session.practice_active() &&
+        formal.can_stop() &&
+        session.pending_save is None {
+        [stop_control(emit)]
+      } else {
+        []
+      },
       ..storage_feedback(session, emit),
     ],
   )

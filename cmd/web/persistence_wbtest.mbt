@@ -3,6 +3,7 @@ let test_storage : TrialStorage = {
   slot: SessionA,
   revision: "test-revision",
   algorithm: "fixed",
+  frequency_cpd: None,
 }
 
 ///|
@@ -156,4 +157,38 @@ test "CSV quotes commas quotes and either line ending" {
   )
   assert_eq(csv_field("a\rb"), "\"a\rb\"")
   assert_eq(csv_field("a\nb"), "\"a\nb\"")
+}
+
+///|
+test "stopping an all-invalid frequency cell is durable and preserves its pending plan" {
+  let storage = { ..test_storage, frequency_cpd: Some(4.0), }
+  let ready = { ..test_storage_start(), frequency_cpd: Some(4.0), }
+  let open = trial_transition(ready, Begin(Some(1), true, 100))
+  assert_true(open.stop() == open)
+  let interrupted = trial_transition(open, Interrupt(FocusLost, 200))
+  let stopped = interrupted.stop()
+  assert_true(stopped.stop() == stopped)
+  assert_true(stopped.pending_plan() is None)
+  assert_true(
+    stopped.plan == interrupted.plan && stopped.attempts == interrupted.attempts,
+  )
+  assert_eq(stopped.accepted_responses, 0)
+  assert_eq(stopped.threshold_reason(), "no_valid_attempts")
+  assert_eq(stopped.stop_reason(), "user_stopped")
+  assert_false(
+    save_trial_before_adopting(interrupted, stopped, Some(storage), (_, _) => {
+      false
+    }),
+  )
+  let mut raw = ""
+  assert_true(
+    save_trial_before_adopting(interrupted, stopped, Some(storage), (_, value) => {
+      raw = value
+      true
+    }),
+  )
+  assert_true(
+    restore_trial(storage, raw).unwrap().stop_reason() == "user_stopped",
+  )
+  assert_true(restore_trial(test_storage, raw) is None)
 }

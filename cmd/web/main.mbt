@@ -19,14 +19,17 @@ fn preview(
   plan~ : TrialPlan = synthetic_plan(target=Second),
   staircase? : (Int64, Int32, Double, StaircaseAdvance),
   saved? : (SessionSlot, String, String, () -> Trial),
+  practice? : TrialPlan,
+  frequency_cpd? : Double,
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
+  let demo = frequency_cpd is Some(_)
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
   let initial = staircase.map(fn(config) {
     { cursor: config.0, streak: config.1, contrast: config.2, }
   })
   let storage : TrialStorage? = saved.map(fn(config) {
-    { slot: config.0, revision: config.1, algorithm: config.2, }
+    { slot: config.0, revision: config.1, algorithm: config.2, frequency_cpd, }
   })
   let (trial, storage_blocked) = match (storage, saved) {
     (Some(storage), Some((_, _, _, fresh))) => {
@@ -48,6 +51,7 @@ fn preview(
       calibration: calibration(),
       epoch: 0,
       trial,
+      practice: practice.map(fn(plan) { trial_state(plan) }),
       storage,
       storage_blocked,
       storage_notice: if storage_blocked {
@@ -67,7 +71,7 @@ fn preview(
     let c = session.calibration
     if c.active {
       let extra = renderer.map(_ => trial_controls(session, dispatch))
-      return calibration_view(c, adjust, extra?)
+      return calibration_view(c, adjust, extra?, demo~)
     }
     @html.main_(
       [
@@ -92,42 +96,77 @@ fn preview(
           attrs=@html.Attrs::build().role("status"),
           c.notice,
         ),
-        @html.small("协议预览  /  2IFC"),
+        ..if demo {
+          []
+        } else {
+          [@html.small("协议预览  /  2IFC")]
+        },
         @html.h1("哪一段出现了中心目标？"),
-        @html.p(
-          "切换任务，比较两次呈现的差别。条纹圆点标出刺激位置。示意图未经校准，不计时、不记录作答。",
-        ),
-        @html.div(class="options", [
-          @html.button(
-            disabled=s.protocol == Detection,
-            on_click=emit(Select(Detection)),
-            "单目标检测",
-          ),
-          @html.button(
-            disabled=s.protocol == Masking,
-            on_click=emit(Select(Masking)),
-            "侧向掩蔽",
-          ),
-        ]),
-        @html.section([interval(s, first=true), interval(s, first=false)]),
-        @html.button(on_click=emit(Swap), "交换时段顺序"),
+        ..if demo {
+          [
+            @html.p(
+              "全屏校准后，先做一题练习。等两个时段播放完毕，按 1 或 2 选择出现目标的时段。正式会话的四题供合成演示。",
+            ),
+          ]
+        } else {
+          [
+            @html.p(
+              "切换任务，比较两次呈现的差别。条纹圆点标出刺激位置。示意图未经校准，不计时、不记录作答。",
+            ),
+            @html.div(class="options", [
+              @html.button(
+                disabled=s.protocol == Detection,
+                on_click=emit(Select(Detection)),
+                "单目标检测",
+              ),
+              @html.button(
+                disabled=s.protocol == Masking,
+                on_click=emit(Select(Masking)),
+                "侧向掩蔽",
+              ),
+            ]),
+            @html.section([interval(s, first=true), interval(s, first=false)]),
+            @html.button(on_click=emit(Swap), "交换时段顺序"),
+          ]
+        },
         ..storage_feedback(session, dispatch),
         ..match session.storage {
           Some(storage) =>
             [
               @html.p(
                 id="trial-session",
-                "恢复预演 · 会话 " + storage.slot.name(),
+                if storage.frequency_cpd is Some(cpd) {
+                  "单图演示 · 会话 " +
+                  storage.slot.name() +
+                  " · \{cpd} cpd"
+                } else {
+                  "恢复预演 · 会话 " + storage.slot.name()
+                },
               ),
               @html.div(class="tools", [
                 // A new document must read the selected slot and recalibrate.
-                @html.a(href="?session=a#staircase", escape=true, "会话 a"),
-                @html.a(href="?session=b#staircase", escape=true, "会话 b"),
+                @html.a(
+                  href=if demo { "?session=a" } else { "?session=a#staircase" },
+                  escape=true,
+                  "会话 a",
+                ),
+                @html.a(
+                  href=if demo { "?session=b" } else { "?session=b#staircase" },
+                  escape=true,
+                  "会话 b",
+                ),
               ]),
               ..if session.storage_blocked {
                 []
               } else {
-                [session_history(session.trial, dispatch)]
+                [
+                  ..if session.pending_save is None && session.trial.can_stop() {
+                    [stop_control(dispatch)]
+                  } else {
+                    []
+                  },
+                  session_history(session.trial, dispatch),
+                ]
               },
             ]
           None => []

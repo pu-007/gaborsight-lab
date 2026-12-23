@@ -16,7 +16,12 @@ fn SessionSlot::name(self : SessionSlot) -> String {
 
 ///|
 fn TrialStorage::key(self : TrialStorage) -> String {
-  "gabor-sight:single:v1:" + self.slot.name()
+  let prefix = if self.frequency_cpd is Some(_) {
+    "gabor-sight:single:demo:v1:"
+  } else {
+    "gabor-sight:single:v1:"
+  }
+  prefix + self.slot.name()
 }
 
 ///|
@@ -86,7 +91,16 @@ fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
 
 ///|
 fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
-  guard checkpoint_plan(storage, trial.plan) else { return false }
+  guard trial.frequency_cpd == storage.frequency_cpd &&
+    checkpoint_plan(storage, trial.plan) else {
+    return false
+  }
+  if trial.stopped is Some(_) {
+    guard trial.stopped is Some(true) &&
+      { ..trial, stopped: None, }.stop() == trial else {
+      return false
+    }
+  }
   let mut accepted = 0
   let mut last_committed = 0
   for index, attempt in trial.attempts {
@@ -178,7 +192,10 @@ fn save_trial_before_adopting(
   write : (String, String) -> Bool,
 ) -> Bool {
   guard storage is Some(storage) else { return true }
-  guard (previous.active is None) != (next.active is None) else { return true }
+  guard (previous.active is None) != (next.active is None) ||
+    previous.stopped != next.stopped else {
+    return true
+  }
   let record : SavedTrial = { version: 1, slot: storage.slot, trial: next, }
   write(storage.key(), @json.Json::Json(record).stringify())
 }

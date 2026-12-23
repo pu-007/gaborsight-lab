@@ -1,0 +1,90 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+let science_revision = "a7e2eb67f425977c47166d312fecab11138bbc31"
+
+///|
+async fn run(program : String, args : Array[String]) -> Unit {
+  ignore(@process.run(program, args, accepted_exit_code=code => code == 0))
+}
+
+///|
+async fn unpack(repo : String, revision : String, dest : String) -> Unit {
+  let archive = dest + ".tar"
+  run("mkdir", [dest])
+  run("git", ["-C", repo, "archive", "--output", archive, revision])
+  run("tar", ["-xf", archive, "-C", dest])
+  run("rm", [archive])
+}
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 5 && args[4].has_prefix("/") else {
+    fail(
+      "Usage: moonx tests/build-single-demo.mbtx LAB_GIT LAB_REF SCIENCE_GIT NEW_ABSOLUTE_OUTPUT",
+    )
+  }
+  let root = args[4]
+  let lab = root + "/lab"
+  let web = lab + "/cmd/web"
+  // mkdir refuses to overwrite any existing evidence or source tree.
+  run("mkdir", ["-m", "700", root])
+  unpack(args[1], args[2], lab)
+  unpack(args[3], science_revision, root + "/science")
+  @fs.write_text(root + "/moon.work", "members = [\"./lab\", \"./science\"]\n")
+  let manifest = @fs.read_text(lab + "/moon.mod")
+  @fs.write_text(
+    lab + "/moon.mod",
+    manifest.replace(
+      old="import {",
+      new="import {\n  \"pu-007/gaborsight-science@0.1.0\",",
+    ),
+  )
+  let packages = @fs.read_text(web + "/moon.pkg")
+  let science = [
+      "frame", "geometry", "photometry", "quantization", "staircase", "two_interval",
+    ]
+    .map(name => "  \"pu-007/gaborsight-science/" + name + "\",")
+    .join("\n")
+  @fs.write_text(
+    web + "/moon.pkg",
+    packages.replace(old="import {", new="import {\n" + science),
+  )
+  let source = @fs.read_text(lab + "/tests/single-demo/entry.mbt.in")
+  @fs.write_text(
+    web + "/demo_entry.mbt",
+    source.replace(old="@SCIENCE_REVISION@", new=science_revision),
+  )
+  let main = @fs.read_text(web + "/main.mbt")
+  let entry = "@rabbita.new(() => preview())"
+  guard main.contains(entry) else { fail("Default Lab entry changed") }
+  @fs.write_text(
+    web + "/main.mbt",
+    main.replace(old=entry, new="@rabbita.new(demo_preview)"),
+  )
+  let html = @fs.read_text(lab + "/index.html")
+  @fs.write_text(
+    lab + "/index.html",
+    html.replace(
+      old="_build/js/debug/build/cmd/web/web.js",
+      new="../_build/js/debug/build/pu-007/gaborsight-lab/cmd/web/web.js",
+    ),
+  )
+  run("moon", ["-C", lab, "tree"])
+  run("moon", ["-C", lab, "check", "cmd/web", "--target", "js", "--deny-warn"])
+  run("moon", ["-C", lab, "build", "cmd/web", "--target", "js"])
+  println("Science " + science_revision)
+  println(
+    "Serve with: python3 -m http.server 4178 --bind 127.0.0.1 --directory " +
+    root,
+  )
+  println("Open http://127.0.0.1:4178/lab/?session=a")
+}

@@ -18,8 +18,14 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
 }
 
 ///|
-fn trial_state(plan : TrialPlan, staircase? : StaircaseState) -> Trial {
+fn trial_state(
+  plan : TrialPlan,
+  staircase? : StaircaseState,
+  frequency_cpd? : Double,
+) -> Trial {
   {
+    frequency_cpd,
+    stopped: None,
     plan,
     next_plan: None,
     staircase,
@@ -35,11 +41,25 @@ fn trial_state(plan : TrialPlan, staircase? : StaircaseState) -> Trial {
 
 ///|
 fn Trial::pending_plan(self : Trial) -> TrialPlan? {
+  guard self.stopped is None else { return None }
   match self.stage {
     Ready | Retry => Some(self.plan)
     Complete => self.next_plan
     _ => None
   }
+}
+
+///|
+fn Trial::can_stop(self : Trial) -> Bool {
+  self.frequency_cpd is Some(_) &&
+  self.attempts.length() > 0 &&
+  self.pending_plan() is Some(_)
+}
+
+///|
+fn Trial::stop(self : Trial) -> Trial {
+  guard self.can_stop() else { return self }
+  { ..self, stopped: Some(true), }
 }
 
 ///|

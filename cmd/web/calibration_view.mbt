@@ -3,6 +3,7 @@ fn calibration_view(
   c : Calibration,
   emit : @cmd.Emit[CalibrationMsg],
   extra? : @rabbita.Html,
+  demo~ : Bool = false,
 ) -> @rabbita.Html {
   let limit = if c.display is Some(d) { d.available.max(1) } else { c.width }
   let invalid = c.distance != "" && distance_mm(c.distance) is None
@@ -142,7 +143,11 @@ fn calibration_view(
       ),
     ]),
     @html.footer(
-      "仅准备本次全屏的校准输入，正式训练尚未开放。换屏、调整缩放或移动座位后请重新校准。",
+      if demo {
+        "本次全屏校准后可进行单图演示。换屏、调整缩放或移动座位后请重新校准。"
+      } else {
+        "仅准备本次全屏的校准输入，正式训练尚未开放。换屏、调整缩放或移动座位后请重新校准。"
+      },
     ),
   ])
 }

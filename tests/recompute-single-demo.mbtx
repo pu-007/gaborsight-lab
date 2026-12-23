@@ -1,0 +1,81 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let replay =
+  #|import csv, json, sys
+  #|from decimal import Decimal
+  #|from pathlib import Path
+  #|
+  #|root = Path(sys.argv[1])
+  #|revision = 'a7e2eb67f425977c47166d312fecab11138bbc31'
+  #|for slot, cpd, seed in [('a', 2, 1), ('b', 4, 30000)]:
+  #|    document = json.loads((root/f'{slot}.json').read_text(), parse_float=Decimal)
+  #|    with (root/f'{slot}.csv').open(newline='') as stream:
+  #|        rows = list(csv.DictReader(stream))
+  #|    assert document['checkpoint']['slot'] == ('SessionA' if slot == 'a' else 'SessionB')
+  #|    trial = document['checkpoint']['trial']
+  #|    assert len(trial['attempts']) == len(rows)
+  #|    cursor, contrast, streak, plan, invalid = seed, Decimal('0.4'), 0, 1, 0
+  #|    for index, (attempt, row) in enumerate(zip(trial['attempts'], rows), 1):
+  #|        # Independent integer reference for the fixed Science plan and documented demo schedule.
+  #|        drawn = cursor * 48271 % 2147483647
+  #|        target = 1 if drawn <= 1073741823 else 2
+  #|        assert row['session'] == slot and int(row['frequency_cpd']) == cpd
+  #|        assert attempt['id'] == int(row['attempt']) == index
+  #|        assert attempt['plan_id'] == int(row['plan']) == plan
+  #|        assert attempt['source']['science_revision'] == row['science_revision'] == revision
+  #|        assert attempt['source']['random_states'] == [row['draw_before'], row['draw_after']] == [str(cursor), str(drawn)]
+  #|        assert attempt['contrast'] == Decimal(row['stimulus_contrast']) == contrast
+  #|        assert int(row['target']) == target and attempt['target'] == ('First' if target == 1 else 'Second')
+  #|        assert attempt['staircase_before'] == dict(cursor=str(cursor), streak=streak, contrast=contrast)
+  #|        status, detail = attempt['outcome']
+  #|        if status == 'Invalid':
+  #|            invalid += 1
+  #|            assert row['status'] == 'invalid' and row['invalid_reason'] == detail
+  #|            assert not row['selected'] and not row['cursor_after'] and not attempt.get('staircase_after')
+  #|            continue
+  #|        choice = 1 if detail == 'First' else 2
+  #|        assert status == 'Valid' and row['status'] == 'valid' and int(row['selected']) == choice
+  #|        assert attempt['selected'] == detail
+  #|        if choice != target:
+  #|            streak, step = 0, Decimal('0.1')
+  #|        elif streak == 2:
+  #|            streak, step = 0, Decimal('-0.1')
+  #|        else:
+  #|            streak, step = streak + 1, Decimal(0)
+  #|        contrast = max(Decimal('0.1'), min(Decimal('0.9'), contrast + step))
+  #|        cursor, plan = drawn, plan + 1
+  #|        assert attempt['step'] == Decimal(row['requested_step']) == step
+  #|        assert attempt['staircase_after'] == dict(cursor=str(cursor), streak=streak, contrast=contrast)
+  #|        assert row['cursor_after'] == str(cursor) and Decimal(row['contrast_after']) == contrast
+  #|    valid = plan - 1
+  #|    stop = 'plan_exhausted' if valid == 4 else 'user_stopped' if trial.get('stopped') else None
+  #|    reason = 'estimator_unavailable' if valid else 'no_valid_attempts'
+  #|    assert trial['accepted_responses'] == valid
+  #|    assert trial['staircase'] == dict(cursor=str(cursor), streak=streak, contrast=contrast)
+  #|    assert all(r['stop_reason'] == stop and r['threshold_reason'] == reason for r in rows)
+  #|    expected = dict(frequency_cpd=cpd, valid_count=valid, invalid_count=invalid,
+  #|                    stop_reason=stop, threshold=None, threshold_reason=reason)
+  #|    assert document['result'] == expected
+  #|    assert (valid, invalid, stop) == ((4, 1, 'plan_exhausted') if slot == 'a' else (0, 1, 'user_stopped'))
+  #|    print(json.dumps(expected, ensure_ascii=False))
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 3 else {
+    fail(
+      "Usage: moonx tests/recompute-single-demo.mbtx DOWNLOAD_DIRECTORY PYTHON",
+    )
+  }
+  ignore(
+    @process.run(args[2], ["-I", "-c", replay, args[1]], accepted_exit_code=code => {
+      code == 0
+    }),
+  )
+}

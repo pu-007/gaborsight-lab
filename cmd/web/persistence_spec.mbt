@@ -11,6 +11,7 @@ priv struct TrialStorage {
   slot : SessionSlot
   revision : String
   algorithm : String
+  frequency_cpd : Double?
 }
 
 ///|

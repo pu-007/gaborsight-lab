@@ -138,6 +138,8 @@ priv struct TrialAttempt {
 ///|
 #derive(Eq, ToJson, FromJson)
 priv struct Trial {
+  frequency_cpd : Double?
+  stopped : Bool?
   plan : TrialPlan
   next_plan : TrialPlan?
   staircase : StaircaseState?
@@ -164,7 +166,11 @@ priv enum TrialMsg {
 declare fn synthetic_plan(target~ : Interval) -> TrialPlan
 
 ///|
-declare fn trial_state(plan : TrialPlan, staircase? : StaircaseState) -> Trial
+declare fn trial_state(
+  plan : TrialPlan,
+  staircase? : StaircaseState,
+  frequency_cpd? : Double,
+) -> Trial
 
 ///|
 /// Stale attempt callbacks and repeated input have no effect.
@@ -176,6 +182,10 @@ declare fn trial_transition(
 
 ///|
 declare fn Trial::pending_plan(self : Trial) -> TrialPlan?
+
+///|
+/// Finishes a demo session between attempts, retaining its plan and records.
+declare fn Trial::stop(self : Trial) -> Trial
 
 ///|
 /// Map only interval keys during the response window.
