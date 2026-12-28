@@ -10,6 +10,102 @@ let history_cal : AttemptCalibration = {
 }
 
 ///|
+test "history rejects a uniformly inconsistent card measurement without an external fixture" {
+  let training = single_training(SessionA, single_legacy_build)
+  let open = history_open(training)
+  let attempt = open.active.unwrap()
+  let corrupt = {
+    ..attempt,
+    calibration: Some({
+      ..history_cal,
+      width_css_px: history_cal.width_css_px + 1,
+    }),
+  }
+  let corrupt_open = { ..open, active: Some(corrupt), }
+  assert_true(
+    restore_trial(
+      training.storage,
+      history_record(training.storage, corrupt_open),
+    )
+    is None,
+  )
+  let answered = trial_transition(
+    finish_intervals(corrupt_open, 1),
+    Respond(1, First, false, false, 1320),
+    advance=single_advance,
+  )
+  assert_true(
+    restore_trial(training.storage, history_record(training.storage, answered))
+    is None,
+  )
+}
+
+///|
+test "history accepts fractional buffer card widths and a new calibration epoch" {
+  let training = single_training(SessionA, single_legacy_build)
+  let open = history_open(training)
+  let first = trial_transition(
+    finish_intervals(open, 1),
+    Respond(1, First, false, false, 1320),
+    advance=single_advance,
+  )
+  let second = trial_transition(first, Begin(Some(1), true, 2000))
+  let attempt = second.active.unwrap()
+  let same = {
+    ..second,
+    active: Some({ ..attempt, calibration: Some(history_cal), }),
+  }
+  assert_true(
+    restore_trial(training.storage, history_record(training.storage, same))
+    is Some(_),
+  )
+
+  // Keep the CSS card width on the calibration slider's integer grid while
+  // allowing fractional CSS viewport and card-buffer measurements.
+  let width_css_px = history_cal.width_css_px - 0.25
+  let card_buffer_px = card_buffer_width(
+    413.0,
+    width_css_px,
+    history_cal.width_buffer_px,
+  )
+  let changed = {
+    ..history_cal,
+    width_css_px,
+    card_buffer_px,
+    distance_mm: 555,
+  }
+  assert_true(card_buffer_px != card_buffer_px.round())
+  let same_epoch = {
+    ..second,
+    active: Some({ ..attempt, calibration: Some(changed), }),
+  }
+  assert_true(
+    restore_trial(
+      training.storage,
+      history_record(training.storage, same_epoch),
+    )
+    is None,
+  )
+  let later = {
+    ..second,
+    active: Some({
+      ..attempt,
+      calibration: Some(changed),
+      calibration_epoch: 2,
+    }),
+  }
+  let restored = restore_trial(
+    training.storage,
+    history_record(training.storage, later),
+  ).unwrap()
+  assert_true(
+    restored.plan == second.plan && restored.staircase == second.staircase,
+  )
+  assert_eq(restored.required_calibration_epoch, 3)
+  assert_true(restored.attempts[1].outcome == Invalid(PageRestart))
+}
+
+///|
 fn history_open(training : Training) -> Trial {
   let trial = trial_transition(training.fresh, Begin(Some(1), true, 100))
   let attempt = trial.active.unwrap()

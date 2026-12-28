@@ -19,9 +19,18 @@ fn prepare(display : Display, card_css : Double, distance : String) -> Inputs? {
     return None
   }
   guard distance_mm(distance) is Some(mm) else { return None }
-  let card_pixels = card_css * (display.pixels_x.to_double() / display.width)
+  let card_pixels = card_buffer_width(card_css, display.width, display.pixels_x)
   guard card_pixels.is_finite() && card_pixels > 0 else { return None }
   Some({ card_mm: 85.60, card_pixels, distance_mm: mm, })
+}
+
+///|
+fn card_buffer_width(
+  card_css : Double,
+  width_css : Double,
+  width_buffer : Int32,
+) -> Double {
+  card_css * (width_buffer.to_double() / width_css)
 }
 
 ///|

@@ -179,6 +179,22 @@ fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
 }
 
 ///|
+fn AttemptCalibration::has_confirmable_card_width(
+  self : AttemptCalibration,
+) -> Bool {
+  let scale = self.width_buffer_px.to_double() / self.width_css_px
+  let card_css = (self.card_buffer_px / scale).round()
+  // The HTML range input and Confirm admit only positive Int32 CSS widths.
+  // Recover the nearest candidate, then reproduce the recorded forward
+  // calculation to avoid requiring exact equality after a floating-point inverse.
+  card_css >= 1 &&
+  card_css <= 2147483647.0 &&
+  card_css <= self.width_css_px &&
+  card_buffer_width(card_css, self.width_css_px, self.width_buffer_px) ==
+  self.card_buffer_px
+}
+
+///|
 fn checkpoint_calibration(
   attempt : TrialAttempt,
   previous : TrialAttempt?,
@@ -197,6 +213,7 @@ fn checkpoint_calibration(
     calibration.height_css_px > 0 &&
     calibration.width_buffer_px >= minimum &&
     calibration.height_buffer_px >= minimum &&
+    calibration.has_confirmable_card_width() &&
     attempt.calibration_epoch > 0 &&
     attempt.calibration_epoch < 2147483647 else {
     return false
