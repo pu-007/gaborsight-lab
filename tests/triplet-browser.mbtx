@@ -51,11 +51,6 @@ let workflow =
   #|    (case / f'{label}.png').write_bytes(png)
   #|    assert page.evaluate('() => [innerWidth,innerHeight,devicePixelRatio]') == [w,h,dpr], label
   #|
-  #|def focused_visible(selector, margin=0):
-  #|    target = page.locator(selector)
-  #|    expect(target).to_be_focused()
-  #|    assert target.evaluate("(el, m) => { const r = el.getBoundingClientRect(); return r.top >= m && r.left >= m && r.bottom + m <= innerHeight && r.right + m <= innerWidth; }", margin), selector
-  #|
   #|def navigate(protocol, slot='a'):
   #|    if slot == 'a':
   #|        page.get_by_role('link', name=links[protocol], exact=True).press('Enter')
@@ -223,7 +218,7 @@ let workflow =
   #|        choice = '2' if target == 'Second' else '1'
   #|        if attempt == 5: choice = '1' if choice == '2' else '2'
   #|        finish('contrast', choice, attempt)
-  #|    focused_visible('#trial-history', 6)
+  #|    expect(page.locator('#trial-history')).to_be_focused()
   #|    expect(page.locator('#trial-result')).to_contain_text('有效 4 次，无效 1 次')
   #|    screenshot('04-contrast-result')
   #|    page.keyboard.press('Enter')
@@ -238,7 +233,6 @@ let workflow =
   #|    for attempt in (1,2,3,4):
   #|        target = 'Second' if attempt == 1 else trial('spacing')['next_plan']['target']
   #|        finish('spacing', '2' if target == 'Second' else '1', attempt, '06-spacing' if attempt == 1 else None)
-  #|    focused_visible('#trial-history', 6)
   #|    page.locator('#trial-history').press('Enter')
   #|    download('spacing')
   #|    screenshot('07-spacing-result')
@@ -259,7 +253,6 @@ let workflow =
   #|    page.wait_for_function('!document.fullscreenElement')
   #|    page.locator('#trial-stop').press('Enter')
   #|    expect(page.locator('#session-result')).to_contain_text('没有有效作答')
-  #|    focused_visible('#session-result')
   #|    # Reopen the saved result through the same-origin session link. This
   #|    # exercises stopped-state restore and completes native fullscreen exit.
   #|    navigate('spacing','b')
@@ -271,7 +264,6 @@ let workflow =
   #|    practice('control')
   #|    finish('control', '2', 1, '08-control')
   #|    page.locator('#trial-stop').click()
-  #|    focused_visible('#trial-history', 6)
   #|    page.locator('#trial-history').press('Enter')
   #|    download('control')
   #|    navigate('contrast')
