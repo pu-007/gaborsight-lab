@@ -63,7 +63,7 @@ input:focus-visible { outline: 3px solid #b5582d; outline-offset: 3px; }
 /* Keep the centered panel in place when confirmation reveals the trial button. */
 #trial-start:disabled { visibility: hidden; }
 #session-history { overflow-wrap: anywhere; }
-.history-downloads button { scroll-margin-block: 1rem; }
+#trial-history, .history-downloads button { scroll-margin-block: 1rem; }
 .panel input { font: inherit; min-height: 2.4rem; accent-color: #155d52; }
 #distance { border: 1px solid #93ada6; border-radius: 8px; padding: .6rem .9rem; }
 .panel p { margin-top: .4rem; font-size: .93rem; }

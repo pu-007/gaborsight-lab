@@ -49,6 +49,11 @@ let workflow =
   #|    tab_to(target)
   #|    page.keyboard.press('Enter')
   #|
+  #|def focused_visible(selector, margin=0):
+  #|    target = page.locator(selector)
+  #|    expect(target).to_be_focused()
+  #|    assert target.evaluate("(el, m) => { const r = el.getBoundingClientRect(); return r.top >= m && r.left >= m && r.bottom + m <= innerHeight && r.right + m <= innerWidth; }", margin), selector
+  #|
   #|def confirm(distance='500', card=401):
   #|    expect(page.locator('#card-width')).to_be_focused()
   #|    page.wait_for_function('document.hasFocus() && !!document.fullscreenElement')
@@ -200,7 +205,7 @@ let workflow =
   #|                    assert retried['active']['calibration']['distance_mm'] == 550
   #|                answer(choice)
   #|                expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
-  #|            expect(page.locator('#trial-history')).to_be_focused()
+  #|            focused_visible('#trial-history', 6)
   #|            shot('06-completed')
   #|            page.keyboard.press('Enter')
   #|            expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
@@ -219,7 +224,7 @@ let workflow =
   #|            page.keyboard.press('Escape')
   #|            expect(page.locator('#enter')).to_be_visible()
   #|            activate(page.locator('#trial-stop'))
-  #|            expect(page.locator('#session-result')).to_be_focused()
+  #|            focused_visible('#session-result')
   #|            expect(page.locator('#session-result')).to_contain_text('阈值缺失：没有有效作答')
   #|            download('b')
   #|            shot('08-all-invalid')

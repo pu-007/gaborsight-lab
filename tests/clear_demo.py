@@ -47,6 +47,20 @@ def activate(page, selector):
     page.keyboard.press('Enter')
 
 
+def visible_focus(page, expected_id, margin=0):
+    expect(page.locator(f'#{expected_id}')).to_be_focused()
+    state = page.evaluate("""margin => {
+        const el = document.activeElement;
+        const r = el.getBoundingClientRect();
+        return {id: el.id, top: r.top, left: r.left, bottom: r.bottom, right: r.right,
+                width: innerWidth, height: innerHeight, scrollY: scrollY,
+                visible: r.top >= margin && r.left >= margin &&
+                         r.bottom + margin <= innerHeight && r.right + margin <= innerWidth};
+    }""", margin)
+    assert state['id'] == expected_id and state['visible'], state
+    return state
+
+
 def confirm(page, dpr, distance, card=401):
     expect(page.locator('#card-width')).to_be_focused()
     page.wait_for_function('document.hasFocus() && !!document.fullscreenElement')
@@ -213,7 +227,7 @@ def visited_clear(page, dest, dpr):
     expect(page.locator('#trial-result')).to_contain_text('有效 4 次，无效 1 次')
     expect(page.locator('#trial-status')).to_contain_text('作答错误')
     assert checkpoint(page)['staircase']['contrast'] == .6
-    expect(page.locator('#trial-history')).to_be_focused()
+    visible_focus(page, 'trial-history', 6)
     shot(page, dest, '06-result')
     page.keyboard.press('Enter')
     page.wait_for_function('!document.fullscreenElement')
@@ -239,6 +253,7 @@ def visited_clear(page, dest, dpr):
     activate(page, '#trial-stop')
     expect(page.locator('#trial-result')).to_contain_text('有效 0 次，无效 1 次')
     expect(page.locator('#trial-result')).to_contain_text('没有有效作答')
+    visible_focus(page, 'trial-history', 6)
     exit_calibration(page)
     download(page, dest, 'b')
     assert checkpoint(page)['accepted_responses'] == 4
@@ -385,6 +400,7 @@ def combined_flow(page, dest, dpr, historical_single, historical_triplet):
         expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
         activate(page, '#trial-stop')
         expect(page.locator('#trial-result')).to_contain_text('有效 1 次，无效 1 次')
+        visible_focus(page, 'trial-history', 6)
         activate(page, '#trial-history')
         summary = page.locator('#session-history summary').first
         tab_to(page, summary)

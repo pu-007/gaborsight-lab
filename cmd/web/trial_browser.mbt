@@ -188,11 +188,18 @@ fn trial_effect(
 }
 
 ///|
+extern "js" fn focus_history_entry() =
+  #| () => {
+  #|   const target = document.getElementById('session-result') ||
+  #|     document.getElementById('trial-history');
+  #|   if (!target) return;
+  #|   target.focus();
+  #|   target.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  #| }
+
+///|
 fn focus_trial_history() -> @cmd.Cmd {
-  @cmd.custom_cmd(kind=AfterRender, _ => {
-    focus_control("trial-history")
-    focus_control("session-result")
-  })
+  @cmd.custom_cmd(kind=AfterRender, _ => focus_history_entry())
 }
 
 ///|
