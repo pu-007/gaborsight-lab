@@ -5,14 +5,23 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      MOON_WORK: "off"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
       - run: moon version --all
       - run: moon update
-      - run: moon tree | tee "$RUNNER_TEMP/moon-tree.txt" && grep -F 'pu-007/gaborsight-science -> pu-007/gaborsight-science@0.1.0' "$RUNNER_TEMP/moon-tree.txt"
+      - name: Verify published Science archive and build identity
+        run: |
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          moon tree --json > "$RUNNER_TEMP/moon-tree.json"
+          moon check --deny-warn
+          moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
-      - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx
+      - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx scripts/science-stamp.mbtx
       - run: moon fmt --check scripts/release.mbtx
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
@@ -29,9 +38,39 @@ jobs:
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
           python_bin=$(command -v python)
           evidence="$PWD/_build/training-visual"
-          moonx tests/single-demo.mbtx "$PWD" "$evidence" "$python_bin" "$chromium"
-          moonx tests/recompute-single-demo.mbtx "$evidence/1440x900-dpr1" "$python_bin" 1440 900 1 --mutations
-          moonx tests/recompute-single-demo.mbtx "$evidence/1920x1080-dpr2" "$python_bin" 1920 1080 2 --mutations
+          moonx tests/single-demo.mbtx "$PWD" "$evidence" "$python_bin" "$chromium" "$RUNNER_TEMP/science-stamp.json"
+          moonx tests/recompute-single-demo.mbtx "$evidence/1440x900-dpr1" "$python_bin" 1440 900 1 --mutations "$RUNNER_TEMP/science-stamp.json"
+          moonx tests/recompute-single-demo.mbtx "$evidence/1920x1080-dpr2" "$python_bin" 1920 1080 2 --mutations "$RUNNER_TEMP/science-stamp.json"
+      - name: Legacy Science 0.1.0 checkpoint fixtures and upgrade
+        run: |
+          chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          python_bin=$(command -v python)
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          legacy=$(mktemp -d /var/tmp/gsl.XXXXXX)
+          git archive f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f | tar -x -C "$legacy"
+          moon -C "$legacy" build
+          moonx tests/single-demo.mbtx "$legacy" "$PWD/_build/legacy-visual" "$python_bin" "$chromium"
+          moonx tests/science-upgrade.mbtx "$PWD" "$PWD/_build/upgrade-visual" "$python_bin" "$chromium" \
+            "$PWD/_build/legacy-visual/1440x900-dpr1" "$RUNNER_TEMP/science-stamp.json"
+          moonx tests/recompute-single-demo.mbtx "$PWD/_build/upgrade-visual/finished" "$python_bin" 1440 900 1 --mutations
+      - name: Triplet protocols, 4K frames and download replay
+        run: |
+          chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          python_bin=$(command -v python)
+          moonx tests/triplet-browser.mbtx "$PWD" "$PWD/_build/triplet-visual" "$python_bin" "$chromium" \
+            "$PWD/_build/legacy-visual/1440x900-dpr1/a.json" "$RUNNER_TEMP/science-stamp.json"
+          moonx tests/recompute-triplet.mbtx "$PWD/_build/triplet-visual" "$python_bin" "$RUNNER_TEMP/science-stamp.json"
+      - name: Clear-image and five-mode recovery browser suite
+        run: |
+          chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          python_bin=$(command -v python)
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          export CHROMIUM_PATH="$chromium"
+          "$python_bin" -B tests/clear_demo.py "$PWD" "$PWD/_build/combined-visual" --combined \
+            --historical-single "$PWD/_build/legacy-visual" --stamp "$RUNNER_TEMP/science-stamp.json"
+          "$python_bin" -B tests/recompute_clear_demo.py \
+            "$PWD/_build/combined-visual/1440x900-dpr1" "$PWD/_build/combined-visual/1920x1080-dpr2" \
+            --combined --stamp "$RUNNER_TEMP/science-stamp.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,5 +78,11 @@ jobs:
           path: |
             _build/visual/
             _build/training-visual/
+            _build/legacy-visual/
+            _build/upgrade-visual/
+            _build/triplet-visual/
+            _build/combined-visual/
+            ${{ runner.temp }}/science-stamp.json
+            ${{ runner.temp }}/moon-tree.json
           retention-days: 14
           if-no-files-found: error

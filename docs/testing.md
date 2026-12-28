@@ -4,54 +4,52 @@
 
 三模式使用同一试次宿主和同一首页。[三图条件与截边](three-target.md)与[清晰图像参数及归档对照](clear-image.md)有各自的刺激说明。
 
-## 同一构建的三模式验收
+## 注册表构建与五模式验收
 
-普通构建从 Mooncakes 解析 Science 0.1.0。运行 `moon build` 后可从首页使用课堂预览和正式单图，三图与清晰图像的链接会说明各自需要的 Science 能力。以下源码组合使用同一入口启用单图、两套三图及无侧翼对照、清晰图像四题演示。需要能解析 `c1694687b784927f93ce15d4f0751a7bf0060c40` 的 Science Git 仓库。
+Lab 主线从 Mooncakes 解析 Science 0.2.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像四题演示。
 
 ~~~sh
-science_repo=/absolute/path/to/gaborsight-science
-scratch=$(mktemp -d /var/tmp/gs3.XXXXXX)
-moonx tests/build-training-source.mbtx . HEAD "$science_repo" "$scratch/src"
-python -m http.server 4178 --bind 127.0.0.1 --directory "$scratch/src/lab"
+export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+stamp=$(mktemp /var/tmp/gs-stamp.XXXXXX.json)
+MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
+python -m http.server 4178 --bind 127.0.0.1
 ~~~
 
-打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。当前源码组合保留旧键，并按已知来源提供历史、原始检查点和 JSON/CSV 下载。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
+打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.2.0 构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键，旧 0.1.0 和固定源码记录保留原键，并从「查看旧会话」只读查看、导出原始检查点与 JSON/CSV。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
 
-从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。先用旧构建真实作答，生成旧单图与三图会话，再在当前构建重开、下载和比对这些会话。
+从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。`events` 是尚未创建的证据目录。当前构建下，单图、三图与清晰图像的下载复算都使用同一下载来源戳。
 
 ~~~sh
 python_bin=/absolute/path/to/python
 chromium_bin=/absolute/path/to/linux/chrome-headless-shell
-old_lab=1a09fcaf66540d7d7bb4d7c23921eb2a83b00aa8
-old_triplet=4968899af178d02fdbc7e7f492fd44a1f7478359
-mkdir "$scratch/old"
-git archive --output "$scratch/old.tar" "$old_lab"
-tar -xf "$scratch/old.tar" -C "$scratch/old"
-moon -C "$scratch/old" build
-moonx tests/single-demo.mbtx "$scratch/old" "$scratch/old-single" "$python_bin" "$chromium_bin"
-moonx tests/build-triplet.mbtx . "$old_triplet" "$science_repo" "$scratch/old-source"
-moonx tests/triplet-browser.mbtx "$scratch/old-source/lab" "$scratch/old-triplet" \
-  "$python_bin" "$chromium_bin" "$scratch/old-single/1440x900-dpr1/a.json"
+events=$(mktemp -d /var/tmp/gs-events.XXXXXX)
+moonx tests/single-demo.mbtx "$PWD" "$events/single" "$python_bin" "$chromium_bin" "$stamp"
+moonx tests/recompute-single-demo.mbtx "$events/single/1440x900-dpr1" "$python_bin" 1440 900 1 --mutations "$stamp"
+moonx tests/recompute-single-demo.mbtx "$events/single/1920x1080-dpr2" "$python_bin" 1920 1080 2 --mutations "$stamp"
+moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromium_bin" \
+  "$events/single/1440x900-dpr1/a.json" "$stamp"
+moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
+
+legacy=$(mktemp -d /var/tmp/gsl.XXXXXX)
+git archive f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f | tar -x -C "$legacy"
+moon -C "$legacy" build
+moonx tests/single-demo.mbtx "$legacy" "$events/legacy-single" "$python_bin" "$chromium_bin"
+moonx tests/science-upgrade.mbtx "$PWD" "$events/upgrade" "$python_bin" "$chromium_bin" \
+  "$events/legacy-single/1440x900-dpr1" "$stamp"
+moonx tests/recompute-single-demo.mbtx "$events/upgrade/finished" "$python_bin" 1440 900 1 --mutations
+
 CHROMIUM_PATH="$chromium_bin" "$python_bin" -B tests/clear_demo.py \
-  "$scratch/src/lab" "$scratch/switch" --combined \
-  --historical-single "$scratch/old-single" --historical-triplet "$scratch/old-triplet"
+  "$PWD" "$events/combined" --combined --historical-single "$events/legacy-single" --stamp "$stamp"
 "$python_bin" -B tests/recompute_clear_demo.py \
-  "$scratch/switch/1440x900-dpr1" "$scratch/switch/1920x1080-dpr2" \
-  --combined --revision c1694687b784927f93ce15d4f0751a7bf0060c40
+  "$events/combined/1440x900-dpr1" "$events/combined/1920x1080-dpr2" \
+  --combined --stamp "$stamp"
 ~~~
+
+旧三图输出可由归档 Lab `4968899` 与其固定 Science `db05214` 的源码组合生成；`clear_demo.py` 可用 `--historical-triplet` 追加旧三图只读导出检查。旧提交树保留当时的源码组合脚本。
 
 每档宽屏在一个临时持久浏览器配置内依次操作五个条件。会话 a 练习、开启并退出全屏中断，再逆序重新校准、沿用原题重试和主动停止；会话 b 分别覆盖窗口失焦、保存失败后键盘重试保存、应答超时、刷新保留 `FocusLost`、关闭并重启浏览器进程恢复 `PageRestart`，以及全无效应答后主动停止。练习前后的检查点应相同；失效、刷新和重启后重新校准沿用原题，新尝试号与校准 epoch 前进，计划和阶梯保持。停止后 `#trial-history` 焦点框须完整可见，键盘可切换历史并下载；返回各会话不写回、不重复计分。旧记录要求原始下载与浏览器原件逐字节一致。独立复算核对两槽十组下载的 JSON 计划、结果与全部 CSV 列，包含各尝试结果、计数、停止原因、阈值缺失原因、校准、来源、程序时序以及三图布局。两档分别保留 1440×900 DPR 1 和 1920×1080 DPR 2 的导航、恢复、进程重启、历史和下载证据。390×844 DPR 1 另查入口与缓冲不足提示。
 
-同一 JS 产物也可跑每个条件的完整回归。
-
-~~~sh
-moonx tests/single-demo.mbtx "$scratch/src/lab" "$scratch/single" "$python_bin" "$chromium_bin" --combined-source
-moonx tests/recompute-single-demo.mbtx "$scratch/single/1440x900-dpr1" "$python_bin" 1440 900 1 --mutations --combined-source
-moonx tests/recompute-single-demo.mbtx "$scratch/single/1920x1080-dpr2" "$python_bin" 1920 1080 2 --mutations --combined-source
-moonx tests/triplet-browser.mbtx "$scratch/src/lab" "$scratch/triplet" \
-  "$python_bin" "$chromium_bin" "$scratch/old-single/1440x900-dpr1/a.json" --combined-source
-moonx tests/recompute-triplet.mbtx "$scratch/triplet" "$python_bin" --combined-source
-~~~
+旧固定源码组合（`c1694687b784927f93ce15d4f0751a7bf0060c40`）不再属于当前验证路径；需要复现时使用对应旧提交中的源码组合脚本和 Science 仓库。
 
 清晰图像四题的完整流程与复算见[清晰图像记录和复算](clear-image.md#记录和复算)。本组试验使用合成观看条件，设备实宽、亮度和发光时序需单独测量。
 
@@ -106,7 +104,7 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
 
 ## 复跑与下载复算
 
-在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。
+在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。当前 0.2.0 依赖由 `scripts/science-stamp.mbtx check-registry` 在 CI 中核对实际下载 ZIP，并复跑单图、三图、旧记录升级与五模式浏览器脚本。
 
 在 WSL Linux 设置 `PYTHON` 为安装 Playwright 的 Linux Python 绝对路径，`CHROMIUM` 为 Chromium Headless Shell 的 Linux ELF 文件。CI 在 Linux 执行同一回归。每档新建浏览器配置，只有本档重启步骤复用配置。输出目录由脚本新建。合成样本只写入浏览器配置和证据目录。
 

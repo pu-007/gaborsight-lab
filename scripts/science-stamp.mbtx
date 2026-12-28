@@ -1,0 +1,180 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+let module_name = "pu-007/gaborsight-science"
+
+///|
+let release_version = "0.2.0"
+
+///|
+async fn command(program : String, args : Array[String]) -> String {
+  let report = @process.run(program, args, stdout=Collect, accepted_exit_code=code => {
+    code == 0
+  })
+  report.stdout_text()
+}
+
+///|
+fn valid_digest(value : String) -> Bool {
+  value.length() == 64 &&
+  value.iter().all(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))
+}
+
+///|
+async fn digest(archive : String) -> String {
+  let result = command("sha256sum", [archive])
+  guard result.length() >= 64 else { fail("Unrecognized SHA-256 output") }
+  let value = result[:64]
+  guard valid_digest(value.to_owned()) else { fail("Invalid ZIP SHA-256") }
+  value.to_owned()
+}
+
+///|
+async fn registry_digest(root : String) -> String {
+  guard @env.get_env_var("MOON_WORK") == Some("off") else {
+    fail("Registry mode requires MOON_WORK=off")
+  }
+  let coordinate = module_name + "@" + release_version
+  let report = @json.parse(
+    command("moon", ["-C", root, "view", coordinate, "--json"]),
+  )
+  guard report
+    is {
+      "status": "success",
+      "result": {
+        "module": String(name),
+        "version": String(version),
+        "yanked": false,
+        "metadata": { "checksum": String(checksum), .. },
+        ..
+      },
+      ..
+    } &&
+    name == module_name &&
+    version == release_version &&
+    valid_digest(checksum) else {
+    fail("Registry did not confirm the released Science version and checksum")
+  }
+  let home = match @env.get_env_var("MOON_HOME") {
+    Some(home) => home
+    None => @env.get_env_var("HOME").unwrap() + "/.moon"
+  }
+  let archive = home +
+    "/registry/cache/" +
+    module_name +
+    "/" +
+    release_version +
+    ".zip"
+  guard digest(archive) == checksum else {
+    fail("Cached ZIP differs from the published checksum")
+  }
+  check_extracted(archive, root + "/.mooncakes/" + module_name)
+  checksum
+}
+
+///|
+async fn check_extracted(archive : String, source : String) -> Unit {
+  guard @env.get_env_var("TMPDIR") is Some(tmp) else {
+    fail("Set TMPDIR to a private directory for the ZIP comparison")
+  }
+  let comparison = command("mktemp", ["-d", tmp + "/compare.XXXXXX"])
+    .trim()
+    .to_owned()
+  try {
+    ignore(command("unzip", ["-q", archive, "-d", comparison]))
+    ignore(command("diff", ["-qr", "--exclude=_build", source, comparison]))
+  } catch {
+    _ =>
+      fail(
+        "The resolved Science sources differ from the ZIP. Comparison retained at " +
+        comparison,
+      )
+  }
+  ignore(command("rm", ["-r", "--", comparison]))
+}
+
+///|
+fn main {
+  let args = @env.args()
+  guard args is [_, mode, root, output, .. rest] else {
+    fail(
+      "Usage: moonx scripts/science-stamp.mbtx MODE LAB_ROOT NEW_STAMP_JSON [CANDIDATE_ZIP]",
+    )
+  }
+  let (kind, archive) = match (mode, rest) {
+    ("write-registry" | "check-registry", []) => ("registry", None)
+    ("candidate", [zip]) => ("candidate_zip", Some(zip))
+    _ => fail("Expected candidate ZIP or a registry operation")
+  }
+  let tree = @json.parse(command("moon", ["-C", root, "tree", "--json"]))
+  guard tree is { "status": "success", "modules": Array(modules), .. } else {
+    fail("Cannot read resolved dependency graph")
+  }
+  let expected_kind = if archive is Some(_) { "local" } else { "registry" }
+  let matching = modules.filter(entry => {
+    entry
+    is {
+      "name": String(name),
+      "version": String(version),
+      "source": { "kind": String(source), .. },
+      ..
+    } &&
+    name == module_name &&
+    version == release_version &&
+    source == expected_kind
+  })
+  guard matching.length() == 1 else {
+    fail("Science resolves to an unexpected version or source kind")
+  }
+  let sha256 = match archive {
+    Some(zip) => {
+      // Verify that the workspace member is the supplied ZIP's content.
+      guard matching[0]
+        is {
+          "source": { "path": String(path), .. },
+          "workspace_member": true,
+          ..
+        } else {
+        fail("Candidate Science must be a workspace member")
+      }
+      check_extracted(zip, path)
+      digest(zip)
+    }
+    None => registry_digest(root)
+  }
+  let stamp : Json = {
+    "version": release_version,
+    "kind": kind,
+    "sha256": sha256,
+  }
+  let source = (
+      $|///|
+      $|/// Science package identity used by this build.
+      $|let compiled_science : ScienceBuild? = Some({
+      $|  revision: None,
+      $|  artifact: Some({
+      $|    version: "\{release_version}",
+      $|    kind: "\{kind}",
+      $|    sha256: "\{sha256}",
+      $|  }),
+      $|})
+    ) +
+    "\n"
+  let provider = root + "/cmd/web/science_stamp.mbt"
+  if mode == "check-registry" {
+    guard @fs.read_text(provider) == source else {
+      fail("Checked-in source stamp does not match the installed release")
+    }
+  } else {
+    @fs.write_text(provider, source)
+  }
+  @fs.write_text(output, stamp.stringify(indent=2) + "\n")
+  println(stamp.stringify())
+}

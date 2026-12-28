@@ -1,6 +1,6 @@
 name = "pu-007/gaborsight-lab"
 
-version = "0.1.0"
+version = "0.2.0"
 
 readme = "README.md"
 
@@ -14,7 +14,7 @@ description = "An experimental visual training application with protocol preview
 
 import {
   "moonbit-community/rabbita@0.18.0",
-  "pu-007/gaborsight-science@0.1.0",
+  "pu-007/gaborsight-science@0.2.0",
 }
 
 supported_targets = "js"

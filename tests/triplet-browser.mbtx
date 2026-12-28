@@ -171,7 +171,7 @@ let workflow =
   #|    original = raw(oldkey)
   #|    page.get_by_role('link', name='进入单图训练', exact=True).press('Enter')
   #|    expect(page.locator('#trial-session')).to_contain_text('单图训练')
-  #|    if page.get_by_role('link', name='查看旧会话', exact=True).count():
+  #|    if stamp or page.get_by_role('link', name='查看旧会话', exact=True).count():
   #|        page.get_by_role('link', name='查看旧会话').click()
   #|        expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
   #|        with page.expect_download() as export:

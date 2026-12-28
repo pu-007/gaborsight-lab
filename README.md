@@ -37,7 +37,7 @@ moon build
 python3 -m http.server 4178 --bind 127.0.0.1
 ~~~
 
-打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science 0.1.0 和 Rabbita 0.18.0。
+打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science 0.2.0 和 Rabbita 0.18.0；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 0.1.0 会话保留只读查看入口。
 
 浏览器回归在 WSL Linux 或 Linux CI 中进行。使用 Python 虚拟环境安装 `playwright==1.66.0` 和 Chromium，运行 `python tests/preview.py`。也可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试使用无头浏览器和隔离的临时配置。[复跑与视觉检查](docs/testing.md)
 
@@ -117,12 +117,12 @@ Lab 的 JS 测试覆盖预览、校准、试次状态和发布包的局部帧。
 | 模式 | 任务 | 当前范围 |
 |---|---|---|
 | 单图 | 选择出现 Gabor 条纹的时段 | 位置预览、练习、正式作答、恢复和导出 |
-| 三图 | 在两段都保留侧翼时，选择含中心目标的时段 | 预览布局；固定源码组合支持两套协议及无侧翼对照 |
-| 清晰图像 | 选择两个同几何 Gabor 中对比度较高的时段 | [固定参考的四题线性演示](docs/clear-image.md)，含校准、恢复和下载。 |
+| 三图 | 在两段都保留侧翼时，选择含中心目标的时段 | 普通构建解析 Science 0.2.0，支持两套协议及无侧翼对照 |
+| 清晰图像 | 选择两个同几何 Gabor 中对比度较高的时段 | 普通构建提供[固定参考的四题线性演示](docs/clear-image.md)，含校准、恢复和下载。 |
 | 移图 | 判断中心图案相对两侧参照物的偏移方向 | 计划按方向和偏移量统计 |
 | 拥挤 | 判断 E 视标阵列中是否有中心目标 | 计划改变间距，与无干扰条件比较。方向识别另设协议 |
 
-在[固定 Science 源码组合](docs/testing.md#同一构建的三模式验收)中，从同一首页选择单图、三图或清晰图像。接下来扩展训练模式和测量方法。长期报告需要保留设备、校准和协议的变化。[五种模式与训练数据](docs/training.md#计划中的五种训练模式) · [三图协议与 Science 接口交接](docs/three-target.md) · [文档目录](docs/README.md)
+在[注册表构建与五模式验收](docs/testing.md#注册表构建与五模式验收)中，从同一首页选择单图、三图或清晰图像。接下来扩展训练模式和测量方法。长期报告需要保留设备、校准和协议的变化。[五种模式与训练数据](docs/training.md#计划中的五种训练模式) · [三图协议与 Science 接口交接](docs/three-target.md) · [文档目录](docs/README.md)
 
 ## 用途与许可
 

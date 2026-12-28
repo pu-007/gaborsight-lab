@@ -35,7 +35,7 @@ fn training_links() -> @rabbita.Html {
         if clear_science() is Some(_) {
           "进入清晰图像演示"
         } else {
-          "清晰图像演示（需源码组合）"
+          "清晰图像演示（依赖未核验）"
         },
       ),
     ],

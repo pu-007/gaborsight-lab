@@ -35,12 +35,12 @@ let training_source_build : ScienceBuild = {
 
 ///|
 fn installed_science() -> ScienceBuild? {
-  Some(single_legacy_build)
+  compiled_science
 }
 
 ///|
 fn triplet_science() -> ScienceBuild? {
-  Some(triplet_legacy_build)
+  compiled_science
 }
 
 ///|

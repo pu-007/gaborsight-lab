@@ -1,6 +1,18 @@
 ///|
-/// The normal build uses the registry release. The isolated source build
-/// replaces this binding with the fixed Science ContrastPair adapter.
+/// The registry release supplies ContrastPair for the clear-image protocol.
 fn clear_science() -> ClearScience? {
-  None
+  compiled_science.map(build => {
+    (
+      build,
+      (reference, relative_increment) => {
+        let pair = @photometry.ContrastPair::new(
+          reference~,
+          relative_increment~,
+        ) catch {
+          _ => return None
+        }
+        Some((pair.low, pair.high))
+      },
+    )
+  })
 }

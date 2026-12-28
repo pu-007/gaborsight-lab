@@ -150,7 +150,7 @@ fn lab(
               if clear_ready {
                 "两段各呈现一个中心条纹视标。等两段结束后，用方向键或鼠标选择条纹对比度更高的一段。先练习一题，再做最多四次有效作答。固定参考 0.4，Δ 以 0.1 为线性步长。"
               } else {
-                "当前构建使用 Mooncakes Science 0.1.0。清晰图像演示需要包含 ContrastPair 的 Science 源码组合。"
+                "当前构建缺少经过核验的 Science 0.2.0 来源，清晰图像演示暂不可用。"
               },
             ),
             @html.a(href="./", escape=true, "返回协议预览"),

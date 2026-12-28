@@ -23,7 +23,7 @@
 2. 中心置于第二段。核对第一段仅有两翼、第二段有同样两翼和中心。交换中心时段再复跑。离轴局部窗口用全幅坐标核对量化和贴图，重叠处比较独立的线性参考。加入越界、欠采样和光度超界输入，各自应返回明确失败。
 3. 第一段后打断，重校准后重试，按 2 并额外重复提交一次。原题和随机状态保持，尝试号、校准批次前进，阶梯只推进一次。切换另一种三图协议时读取其独立历史，两个结果按各自单位导出。
 
-Mooncakes 上的 `pu-007/gaborsight-science@0.1.0` 和固定源码 `0b99240` 的局部帧接口均只接受一个 `Target`，由 `Window` 的中点定位。外部项目安装发布包，导入 `frame`、`geometry`、`photometry`，运行 `moon check --target js --deny-warn`。以下调用返回 `[4014] Expr Type Mismatch: has type Array[Target], wanted Target`。
+0.1.0 的历史接口缺口如下：Mooncakes 上的 `pu-007/gaborsight-science@0.1.0` 和固定源码 `0b99240` 的局部帧接口均只接受一个 `Target`，由 `Window` 的中点定位。外部项目安装发布包，导入 `frame`、`geometry`、`photometry`，运行 `moon check --target js --deny-warn`。以下调用返回 `[4014] Expr Type Mismatch: has type Array[Target], wanted Target`。
 
 ~~~moonbit
 fn main {
@@ -44,7 +44,7 @@ fn main {
 
 ## 从模式入口开始
 
-首页提供单图、两套三图协议与三图匹配对照。普通构建解析 Mooncakes Science 0.1.0，可运行原单图。打开三图协议会看到条件和依赖提示。固定源码组合启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
+首页提供单图、两套三图协议、三图匹配对照和清晰图像演示。普通构建解析 Mooncakes Science 0.2.0，核对来源戳后启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
 
 | 协议 | 初始值 | 步长及闭区间 | 会话 ID 前缀 |
 | --- | --- | --- | --- |
@@ -58,31 +58,26 @@ fn main {
 
 ## 保存和复算
 
-三图每个协议各有会话 a 与 b。旧源码组合的键为 `gabor-sight:<协议 ID>:v1:<a 或 b>`，保存协议版本 1，固定源码 SHA 和具体计划。当前三模式兼容入口把 :source: 与新固定 SHA 加到键尾，旧会话通过只读入口导出。原单图键、格式与频率保持兼容。旧单图不需要迁移，新增的三图字段可省略。数据均保存在本地。练习通过独立种子 23 生成，无持久化。会话 a 以种子 2147483646 开始（首题中心在第二段），b 用 1（首题中心在第一段）。
+三图每个协议各有会话 a 与 b。旧源码组合的键为 `gabor-sight:<协议 ID>:v1:<a 或 b>`，保留协议版本 1、固定源码 SHA 和原计划，并以只读入口查看。0.2.0 注册表构建在键尾追加 `:registry:<ZIP SHA-256>`，计划和尝试记录依赖版本、解析方式与摘要。原单图键、格式与频率保持兼容，旧单图不需要迁移；新增的三图字段可省略。数据均保存在本地。练习通过独立种子 23 生成，无持久化。会话 a 以种子 2147483646 开始（首题中心在第二段），b 用 1（首题中心在第一段）。
 
 失焦和主动退出会保存无效尝试。新页面发现开放检查点时将它恢复为 `PageRestart`。重试前重新校准，旧计划和抽样状态保持，尝试号前进。只有有效作答才提交下一计划。校验恢复记录时从会话种子逐题检查计划、布局和实际阶梯。JSON 和 CSV 的下载按协议及会话命名。CSV 的 `condition_json`、`layout_json`、`plan_json` 和 `timing_json` 是可解析的 JSON 列，与数值列共同保存布局和时序。时序为本页软件回调的毫秒值。
 
-JSON 的 `result.threshold` 为 `null`。零次有效作答原因为 `no_valid_attempts`，有有效作答原因为 `estimator_unavailable`。对比度与间距结果分别记录 `michelson_ratio` 和 `lambda`，间距同时保存角度。下列复算覆盖浏览器实际下载的两种文件，检查计数、原因、校准、坐标、计划、阶梯和空阈值。[复跑步骤](#固定源码组合与浏览器复跑)
+JSON 的 `result.threshold` 为 `null`。零次有效作答原因为 `no_valid_attempts`，有有效作答原因为 `estimator_unavailable`。对比度与间距结果分别记录 `michelson_ratio` 和 `lambda`，间距同时保存角度。下列复算覆盖浏览器实际下载的两种文件，检查计数、原因、校准、坐标、计划、阶梯和空阈值。[复跑步骤](#正式依赖与浏览器复跑)
 
-## 固定源码组合与浏览器复跑
+## 正式依赖与浏览器复跑
 
-在 Lab 根目录准备两个可读 Git 仓库。Lab 候选为需要复验的完整 SHA，单图旧格式基线为 `1a09fcaf66540d7d7bb4d7c23921eb2a83b00aa8`，Science 固定为 `db05214ff70e81e715b5ec2ae1057fed5aa64835`。下列各命令的输出目录必须未创建。使用 WSL Linux 的 Python（安装 Playwright）及配套的 Linux Chromium Headless Shell。三个变量分别指向 Science 仓库、Python 可执行文件和 Chromium 可执行文件。
+当前三图由 Mooncakes Science 0.2.0 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
 
 ~~~sh
-root=$(mktemp -d)
-lab_ref=$(git rev-parse HEAD)
-old_ref=1a09fcaf66540d7d7bb4d7c23921eb2a83b00aa8
-mkdir "$root/old"
-git archive --output "$root/old.tar" "$old_ref"
-tar -xf "$root/old.tar" -C "$root/old"
-moon -C "$root/old" build
-moonx tests/single-demo.mbtx "$root/old" "$root/legacy" "$python_bin" "$chromium_bin"
-moonx tests/build-triplet.mbtx . "$lab_ref" "$science_repo" "$root/combination"
-moonx tests/triplet-browser.mbtx "$root/combination/lab" "$root/browser" \
-  "$python_bin" "$chromium_bin" "$root/legacy/1440x900-dpr1/a.json"
-moonx tests/recompute-triplet.mbtx "$root/browser" "$python_bin"
+export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+stamp=$(mktemp /var/tmp/gs-stamp.XXXXXX.json)
+MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
+events=$(mktemp -d /var/tmp/gs-events.XXXXXX)
+moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromium_bin" \
+  "$events/legacy-single/1440x900-dpr1/a.json" "$stamp"
+moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
 ~~~
 
-构建脚本在私有目录创建两个 Git 归档和 `moon.work`，以本地 workspace member 解析 Science 源码，原发布清单仍保持 0.1.0。仅把[适配器](../tests/triplet/renderer.mbt.in)及其[渲染测试](../tests/triplet/renderer_wbtest.mbt.in)放入组合目录。Lab 调用公开的 `Spacing::degrees`、几何、`frame.PlacedTarget`、`frame.generate_local_layout` 及 `frame.LayoutError`。Science 正式发布含这些接口的版本后，需要更新依赖和来源锁，启用同一适配器并复跑注册表构建和浏览器测试。
+旧 0.1.0 单图记录可从 Lab `f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f` 的普通构建生成；`tests/science-upgrade.mbtx` 在当前构建重开旧单图并导出，验证只读与来源拒绝。更早的固定源码组合（Lab `4968899` × Science `db05214`）只在对应归档中复现。
 
-浏览器脚本在回环端口提供入口，禁用外部请求并为每档生成独立的合成档案。1440×900 DPR 1 通过页面重载触发 `pagehide`，走与窗口失焦共用的处理路径。1920×1080 DPR 2 关闭并重新启动进程，恢复未结算的检查点。两个档位都覆盖模式切换、键鼠、两个时段像素、重复应答、主动结束、全无效和两种下载。360×820 测试特意构造截边的视距，核对失败提示和无记录。证据目录含浏览器版本、控制台错误、PNG、原始灰度字节和下载。打开两档的 `03-contrast-first.png`、`03-contrast-second.png` 查看中心出现前后的画面，再查看复校准、焦点、协议切换和结果。原始 4K 画布局部矩形和像素见 `frames.json`。无头页切换未能产生独占窗口焦点的首败应单独保留。实体屏幕切换、发光时序、物理光度、读屏与跨标签并发仍待验证。
+浏览器脚本使用回环地址和独立合成档案。1440×900 DPR 1 重载触发 pagehide，走与窗口失焦共用的处理；1920×1080 DPR 2 重启后恢复开放检查点。360×820 复验截边。输出保存版本、PNG、原始灰度字节、实际局部矩形及下载，可直接查看两个时段、协议切换、焦点和结果。实体失焦、物理光度、发光时间、读屏和跨标签并发另需测量或操作验证。

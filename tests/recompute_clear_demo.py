@@ -14,6 +14,25 @@ ALGORITHM = 'minstd-rand-2ifc-v1'
 CALIBRATION = ('card_mm', 'card_buffer_px', 'distance_mm', 'width_css_px',
                'height_css_px', 'width_buffer_px', 'height_buffer_px')
 NUMBER = {'First': '1', 'Second': '2', None: ''}
+STAMP = None
+
+
+def source_for(revision, cursor, next_cursor):
+    source = dict(algorithm_version=ALGORITHM,
+                  random_states=[str(cursor), str(next_cursor)])
+    if STAMP:
+        source['science_package'] = dict(STAMP)
+    else:
+        source['science_revision'] = revision
+    return source
+
+
+def csv_source(revision):
+    if STAMP:
+        return dict(science_revision='', science_version=STAMP['version'],
+                    science_source_kind=STAMP['kind'],
+                    science_package_sha256=STAMP['sha256'])
+    return dict(science_revision=revision)
 
 
 def near(value, expected):
@@ -86,8 +105,7 @@ def replay(slot, record, rows, width, height, dpr, revision):
         high, low = .4 * (1 + increment), .4 / (1 + increment)
         first, second = (high, low) if target == 'First' else (low, high)
         assert 0 < low < .4 < high <= 1
-        source = dict(science_revision=revision, algorithm_version=ALGORITHM,
-                      random_states=[str(cursor), str(next_cursor)])
+        source = source_for(revision, cursor, next_cursor)
         plan = attempt['plan_snapshot']
         assert (attempt['id'], attempt['plan_id'], attempt['target'], attempt['calibration_epoch']) == (index, plan_id, target, epoch)
         assert (plan['id'], plan['target'], plan['source'], attempt['source']) == (plan_id, target, source, source)
@@ -109,7 +127,7 @@ def replay(slot, record, rows, width, height, dpr, revision):
         assert all(row[key] == expected for key, expected in {
             'session': slot, 'plan': str(plan_id), 'attempt': str(index), 'status': status.lower(),
             'invalid_reason': value if selected is None else '', 'target': NUMBER[target], 'selected': NUMBER[selected],
-            'science_revision': revision, 'algorithm_version': ALGORITHM, 'draw_before': str(cursor),
+            **csv_source(revision), 'algorithm_version': ALGORITHM, 'draw_before': str(cursor),
             'draw_after': str(next_cursor), 'cursor_before': str(cursor), 'streak_before': str(streak),
             'stop_reason': stop, 'threshold_reason': threshold_reason, 'calibration_epoch': str(epoch),
             'frequency_cpd': str(frequency), 'protocol': PROTOCOL, 'reference_source': 'fixed_demo_reference',
@@ -190,8 +208,7 @@ def replay_switch(directory, revision):
             state['spacing_lambda'] = 3
         after = dict(state, cursor=str(next_cursor), streak=1)
         assert trial['staircase'] == after
-        source = dict(science_revision=revision, algorithm_version=ALGORITHM,
-                      random_states=[str(cursor), str(next_cursor)])
+        source = source_for(revision, cursor, next_cursor)
         expected_plan = dict(id=1, target=target, source=source, contrast=increment,
                              stimulus_ms=500, gap_ms=200, response_ms=1500,
                              max_frame_ms=80, max_lateness_ms=80)
@@ -239,7 +256,7 @@ def replay_switch(directory, revision):
             assert attempt['calibration'] == cal
             expected = dict(session='a', plan='1', attempt=str(index), status=outcome[0].lower(),
                             invalid_reason='' if valid else outcome[1], target=NUMBER[target], selected=NUMBER[choice],
-                            science_revision=revision, algorithm_version=ALGORITHM, draw_before=str(cursor),
+                            **csv_source(revision), algorithm_version=ALGORITHM, draw_before=str(cursor),
                             draw_after=str(next_cursor), cursor_before=str(cursor), streak_before='0',
                             cursor_after=str(next_cursor) if valid else '', streak_after='1' if valid else '',
                             response_ms=attempt['responded_at'] - attempt['response_started_at'] if valid else '',
@@ -335,8 +352,7 @@ def replay_switch_b(directory, revision):
     def make_plan(mode, spec, plan_id, cursor, contrast, spacing_lambda):
         next_cursor = 48271 * cursor % 2147483647
         target = 'First' if next_cursor <= 1073741823 else 'Second'
-        source = dict(science_revision=revision, algorithm_version=ALGORITHM,
-                      random_states=[str(cursor), str(next_cursor)])
+        source = source_for(revision, cursor, next_cursor)
         plan = dict(id=plan_id, target=target, source=source, contrast=contrast,
                     stimulus_ms=500, gap_ms=200, response_ms=1500,
                     max_frame_ms=80, max_lateness_ms=80)
@@ -442,7 +458,7 @@ def replay_switch_b(directory, revision):
             expected = dict(
                 session='b', plan='1', attempt=str(index), status=outcome[0].lower(),
                 invalid_reason='' if valid else outcome[1], target=NUMBER[target],
-                selected=NUMBER[selected], science_revision=revision,
+                selected=NUMBER[selected], **csv_source(revision),
                 algorithm_version=ALGORITHM, draw_before=str(spec['cursor']),
                 draw_after=str(next_cursor), cursor_before=str(spec['cursor']), streak_before='0',
                 cursor_after=str(next_cursor) if valid else '',
@@ -540,7 +556,7 @@ def replay_switch_b(directory, revision):
     assert 'staircase_after' not in attempt and 'step' not in attempt and 'layout' not in attempt
     expected = dict(
         session='b', plan='1', attempt='1', status='invalid', invalid_reason='ResponseTimeout',
-        target='2', selected='', science_revision=revision, algorithm_version=ALGORITHM,
+        target='2', selected='', **csv_source(revision), algorithm_version=ALGORITHM,
         draw_before='30000', draw_after=str(clear_next), cursor_before='30000', streak_before='0',
         cursor_after='', streak_after='', response_ms='', stop_reason='user_stopped',
         threshold_reason=clear_threshold, calibration_epoch='1', frequency_cpd='4',
@@ -562,12 +578,18 @@ def replay_switch_b(directory, revision):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, nargs='+')
-    parser.add_argument('--revision', required=True)
+    parser.add_argument('--revision')
     parser.add_argument('--combined', action='store_true')
+    parser.add_argument('--stamp', type=Path)
     options = parser.parse_args()
+    if options.stamp:
+        STAMP = json.loads(options.stamp.read_text())
+    elif not options.revision:
+        parser.error('--revision is required without --stamp')
+    revision = options.revision or ''
     for directory in options.directory:
         if options.combined:
-            replay_switch(directory, options.revision)
-            replay_switch_b(directory, options.revision)
+            replay_switch(directory, revision)
+            replay_switch_b(directory, revision)
         else:
-            run(directory, options.revision)
+            run(directory, revision)

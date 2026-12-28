@@ -18,6 +18,24 @@ KEY_PREFIX = 'gabor-sight:clear:linear-demo:v1:'
 SINGLE_KEY = 'gabor-sight:single:training:v1:a'
 COMBINED_REVISION = 'c1694687b784927f93ce15d4f0751a7bf0060c40'
 COMBINED_SUFFIX = ':source:' + COMBINED_REVISION
+STAMP = None
+
+
+def combined_suffix():
+    return f':{STAMP["kind"]}:{STAMP["sha256"]}' if STAMP else COMBINED_SUFFIX
+
+
+def clear_key(slot='a'):
+    suffix = f':{STAMP["kind"]}:{STAMP["sha256"]}' if STAMP else ''
+    return KEY_PREFIX + slot + suffix
+
+
+def assert_source(attempt):
+    source = attempt['source']
+    if STAMP:
+        assert source.get('science_revision') is None and source.get('science_package') == STAMP
+    else:
+        assert source['science_revision'] == COMBINED_REVISION
 PROTOCOLS = {
     'single': 'single_target_2ifc',
     'contrast': 'triplet_center_contrast_2ifc',
@@ -33,7 +51,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def checkpoint(page, slot='a'):
-    raw = page.evaluate('key => localStorage.getItem(key)', KEY_PREFIX + slot)
+    raw = page.evaluate('key => localStorage.getItem(key)', clear_key(slot))
     return json.loads(raw)['trial'] if raw else None
 
 
@@ -231,7 +249,7 @@ def visited_clear(page, dest, dpr):
 
     page.keyboard.press('Enter')
     phase(page, 'first')
-    open_checkpoint = page.evaluate('key => localStorage.getItem(key)', KEY_PREFIX + 'a')
+    open_checkpoint = page.evaluate('key => localStorage.getItem(key)', clear_key('a'))
     # Moving focus to a real same-document iframe triggers Chromium's blur.
     with page.expect_event('console', predicate=lambda msg: msg.text == 'clear-blur:true'):
         page.evaluate('''() => {
@@ -305,7 +323,7 @@ def visited_clear(page, dest, dpr):
     assert set(frames['b']['gap']['slice']) == {188}
     # Recover the exact open boundary captured above. This represents an exit
     # before the page's blur handler saved a terminal state.
-    page.evaluate('([key, value]) => localStorage.setItem(key, value)', [KEY_PREFIX + 'a', open_checkpoint])
+    page.evaluate('([key, value]) => localStorage.setItem(key, value)', [clear_key('a'), open_checkpoint])
     activate(page, '#trial-session + .tools a[href*="session=a"]')
     expect(page.locator('#session-history')).to_contain_text('页面关闭或刷新')
     calibrate(page, dpr, 575)
@@ -321,11 +339,12 @@ def visited_clear(page, dest, dpr):
 
 
 def combined_key(mode, slot='a'):
+    suffix = combined_suffix()
     if mode == 'single':
-        return 'gabor-sight:single:training:v1:' + slot + COMBINED_SUFFIX
+        return 'gabor-sight:single:training:v1:' + slot + suffix
     if mode == 'clear':
-        return KEY_PREFIX + slot
-    return f'gabor-sight:{PROTOCOLS[mode]}:v1:{slot}{COMBINED_SUFFIX}'
+        return clear_key(slot)
+    return f'gabor-sight:{PROTOCOLS[mode]}:v1:{slot}{suffix}'
 
 
 def combined_flow(session, dest, dpr, historical_single, historical_triplet):
@@ -472,7 +491,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         assert active['calibration']['distance_mm'] == distance
         assert active['plan_snapshot'] == opening['plan']
         assert active['staircase_before'] == opening['staircase']
-        assert active['source']['science_revision'] == COMBINED_REVISION
+        assert_source(active)
         return trial
 
     def stop_and_export(mode, slot, valid, invalid, threshold_text, reasons, file_stem):
@@ -530,7 +549,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         assert interrupted[mode]['plan_snapshot'] == open_attempt['plan_snapshot']
         assert interrupted[mode]['staircase_before'] == open_attempt['staircase_before']
         assert interrupted[mode]['calibration'] == open_attempt['calibration']
-        assert interrupted[mode]['source']['science_revision'] == COMBINED_REVISION
+        assert_source(interrupted[mode])
         assert 'staircase_after' not in interrupted[mode]
         assert json.loads(after[key])['trial']['plan'] == opening['plan']
         assert json.loads(after[key])['trial']['staircase'] == opening['staircase']
@@ -837,7 +856,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
     return {}
 
 
-def run(handle, origin, destination, *, registry, combined, historical_single,
+def run(handle, origin, destination, *, combined, historical_single,
         historical_triplet, profiles_root=None):
     for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2), (390, 844, 1)]:
         viewport = dict(width=width, height=height)
@@ -910,24 +929,7 @@ def run(handle, origin, destination, *, registry, combined, historical_single,
             page.goto(origin + '/')
             expect(page.locator('.field')).to_have_count(2)
             assert page.evaluate('localStorage.length') == 0
-            if registry:
-                page.get_by_role('link', name='清晰图像演示（需源码组合）').click()
-                expect(page.locator('main')).to_contain_text('Mooncakes Science 0.1.0')
-                expect(page.locator('#enter')).to_have_count(0)
-                assert page.evaluate('localStorage.length') == 0
-                frames = {}
-                shot(page, case, 'registry-unavailable')
-                if historical_single and width >= 512:
-                    old = json.loads((historical_single / case.name / 'a.json').read_text())['checkpoint']
-                    old_text = json.dumps(old)
-                    assert 'clear_stimulus' not in old_text
-                    page.evaluate('([key, value]) => localStorage.setItem(key, value)', [SINGLE_KEY, old_text])
-                    page.goto(origin + '/?mode=single&session=a')
-                    expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
-                    assert page.evaluate('key => localStorage.getItem(key)', SINGLE_KEY) == old_text
-                    assert checkpoint(page) is None
-                    shot(page, case, 'historical-single')
-            elif width < 512:
+            if width < 512:
                 page.get_by_role('link', name='进入清晰图像演示').click()
                 expect(page.locator('#trial-session')).to_contain_text('清晰图像演示')
                 assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
@@ -978,11 +980,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
     parser.add_argument('destination', type=Path)
-    parser.add_argument('--registry', action='store_true')
     parser.add_argument('--combined', action='store_true')
     parser.add_argument('--historical-single', type=Path)
     parser.add_argument('--historical-triplet', type=Path)
+    parser.add_argument('--stamp', type=Path)
     args = parser.parse_args()
+    global STAMP
+    if args.stamp:
+        STAMP = json.loads(args.stamp.read_text())
     args.destination.mkdir()
     server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=args.root))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -992,14 +997,14 @@ def main():
             with headless_playwright() as playwright, \
                     tempfile.TemporaryDirectory(prefix='lab-combined-profiles-') as profiles:
                 run(playwright, origin, args.destination,
-                    registry=args.registry, combined=args.combined,
+                    combined=args.combined,
                     historical_single=args.historical_single,
                     historical_triplet=args.historical_triplet,
                     profiles_root=Path(profiles))
         else:
             with headless_browser() as browser:
                 run(browser, origin, args.destination,
-                    registry=args.registry, combined=args.combined,
+                    combined=args.combined,
                     historical_single=args.historical_single,
                     historical_triplet=args.historical_triplet)
     finally:
