@@ -92,3 +92,39 @@ test "clear demo applies the linear bounds and resets the third correct streak" 
     assert_eq(next.unwrap().contrast, expected)
   }
 }
+
+///|
+test "combined checkpoint replay keeps five conditions distinct and rejects clear tampering" {
+  guard clear_training(SessionA) is Some(clear) else { return }
+  let build = clear.storage.build
+  let others = [
+    single_storage(SessionA, build),
+    triplet_storage(CenterContrast, SessionA, build~),
+    triplet_storage(FlankerSpacing, SessionA, build~),
+    triplet_storage(UnflankedControl, SessionA, build~),
+  ]
+  let active = history_open(clear)
+  let raw = history_record(clear.storage, active)
+  assert_true(
+    restore_trial(clear.storage, raw).unwrap().attempts[0].outcome ==
+    Invalid(PageRestart),
+  )
+  for storage in others {
+    assert_true(storage.key() != clear.storage.key())
+    assert_true(restore_trial(storage, raw) is None)
+  }
+  let answered = trial_transition(
+    finish_intervals(active, 1),
+    Respond(1, First, false, false, 1320),
+    advance=clear.advance,
+  )
+  assert_true(
+    restore_trial(clear.storage, history_record(clear.storage, answered))
+    is Some(_),
+  )
+  let first = answered.attempts[0]
+  let forged = { ..answered, attempts: [{ ..first, step: Some(0.1), }], }
+  assert_true(
+    restore_trial(clear.storage, history_record(clear.storage, forged)) is None,
+  )
+}

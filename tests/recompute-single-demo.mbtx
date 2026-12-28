@@ -16,7 +16,8 @@ let replay =
   #|width, height, dpr = map(int, sys.argv[2:5])
   #|extra = sys.argv[5:]
   #|mutations = '--mutations' in extra
-  #|extra = [value for value in extra if value != '--mutations']
+  #|if '--combined-source' in extra: revision = 'c1694687b784927f93ce15d4f0751a7bf0060c40'
+  #|extra = [value for value in extra if value not in ('--mutations', '--combined-source')]
   #|assert len(extra) <= 1
   #|stamp = json.loads(Path(extra[0]).read_text()) if extra else None
   #|
@@ -135,7 +136,7 @@ fn main {
   let args = @env.args()
   guard args.length() >= 6 && args.length() <= 8 else {
     fail(
-      "Usage: moonx tests/recompute-single-demo.mbtx DOWNLOAD_DIRECTORY PYTHON WIDTH HEIGHT DPR [--mutations] [SCIENCE_STAMP_JSON]",
+      "Usage: moonx tests/recompute-single-demo.mbtx DOWNLOAD_DIRECTORY PYTHON WIDTH HEIGHT DPR [--mutations] [SCIENCE_STAMP_JSON|--combined-source]",
     )
   }
   ignore(

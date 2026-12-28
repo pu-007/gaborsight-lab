@@ -2,7 +2,58 @@
 
 [文档目录](README.md) · [默认预览](../README.md#本地运行) · [单图训练](#复跑与下载复算)
 
-三图的双视口浏览器、截边和下载复算入口见[固定源码组合与浏览器复跑](three-target.md#固定源码组合与浏览器复跑)。
+三模式使用同一试次宿主和同一首页。[三图条件与截边](three-target.md)与[清晰图像参数及归档对照](clear-image.md)有各自的刺激说明。
+
+## 同一构建的三模式验收
+
+普通构建从 Mooncakes 解析 Science 0.1.0。运行 `moon build` 后可从首页使用课堂预览和正式单图，三图与清晰图像的链接会说明各自需要的 Science 能力。以下源码组合使用同一入口启用单图、两套三图及无侧翼对照、清晰图像四题演示。需要能解析 `c1694687b784927f93ce15d4f0751a7bf0060c40` 的 Science Git 仓库。
+
+~~~sh
+science_repo=/absolute/path/to/gaborsight-science
+scratch=$(mktemp -d /var/tmp/gs3.XXXXXX)
+moonx tests/build-training-source.mbtx . HEAD "$science_repo" "$scratch/src"
+python -m http.server 4178 --bind 127.0.0.1 --directory "$scratch/src/lab"
+~~~
+
+打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。当前源码组合保留旧键，并按已知来源提供历史、原始检查点和 JSON/CSV 下载。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
+
+从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。先用旧构建真实作答，生成旧单图与三图会话，再在当前构建重开、下载和比对这些会话。
+
+~~~sh
+python_bin=/absolute/path/to/python
+chromium_bin=/absolute/path/to/linux/chrome-headless-shell
+old_lab=1a09fcaf66540d7d7bb4d7c23921eb2a83b00aa8
+old_triplet=4968899af178d02fdbc7e7f492fd44a1f7478359
+mkdir "$scratch/old"
+git archive --output "$scratch/old.tar" "$old_lab"
+tar -xf "$scratch/old.tar" -C "$scratch/old"
+moon -C "$scratch/old" build
+moonx tests/single-demo.mbtx "$scratch/old" "$scratch/old-single" "$python_bin" "$chromium_bin"
+moonx tests/build-triplet.mbtx . "$old_triplet" "$science_repo" "$scratch/old-source"
+moonx tests/triplet-browser.mbtx "$scratch/old-source/lab" "$scratch/old-triplet" \
+  "$python_bin" "$chromium_bin" "$scratch/old-single/1440x900-dpr1/a.json"
+CHROMIUM_PATH="$chromium_bin" "$python_bin" -B tests/clear_demo.py \
+  "$scratch/src/lab" "$scratch/switch" --combined \
+  --historical-single "$scratch/old-single" --historical-triplet "$scratch/old-triplet"
+"$python_bin" -B tests/recompute_clear_demo.py \
+  "$scratch/switch/1440x900-dpr1" "$scratch/switch/1920x1080-dpr2" \
+  --combined --revision c1694687b784927f93ce15d4f0751a7bf0060c40
+~~~
+
+每档宽屏在一个临时浏览器上下文内依次练习、开启并中断五个条件，然后从最后一个条件逆序返回各自的检查点。练习前后的所有检查点应相同，重试只能更新当前条件。旧记录要求原始下载与浏览器原件逐字节一致。独立复算核对当前五组下载的全部 CSV 列、JSON 计划、阶梯、校准、程序时序以及三图布局。两档分别保留 1440×900 DPR 1 和 1920×1080 DPR 2 的导航、恢复、历史和下载证据。390×844 DPR 1 另查入口与缓冲不足提示。
+
+同一 JS 产物也可跑每个条件的完整回归。
+
+~~~sh
+moonx tests/single-demo.mbtx "$scratch/src/lab" "$scratch/single" "$python_bin" "$chromium_bin" --combined-source
+moonx tests/recompute-single-demo.mbtx "$scratch/single/1440x900-dpr1" "$python_bin" 1440 900 1 --mutations --combined-source
+moonx tests/recompute-single-demo.mbtx "$scratch/single/1920x1080-dpr2" "$python_bin" 1920 1080 2 --mutations --combined-source
+moonx tests/triplet-browser.mbtx "$scratch/src/lab" "$scratch/triplet" \
+  "$python_bin" "$chromium_bin" "$scratch/old-single/1440x900-dpr1/a.json" --combined-source
+moonx tests/recompute-triplet.mbtx "$scratch/triplet" "$python_bin" --combined-source
+~~~
+
+清晰图像四题的完整流程与复算见[清晰图像记录和复算](clear-image.md#记录和复算)。本组试验使用合成观看条件，设备实宽、亮度和发光时序需单独测量。
 
 在仓库根运行 `moon build`、`moon test --deny-warn`、`python tests/preview.py`。Playwright 读取本地 `index.html`，无需启动 Web 服务。`_build/visual` 写入按视口标记的 JSON 和 PNG。CI 将其作为 `lab-browser-<SHA>` 附件保留 14 天。检查前确认本次命令成功并核对本次产物，不采用历史截图。
 

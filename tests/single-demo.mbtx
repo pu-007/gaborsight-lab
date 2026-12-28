@@ -13,7 +13,9 @@ let workflow =
   #|from playwright.sync_api import expect, sync_playwright
   #|
   #|root, output, binary = map(Path, sys.argv[1:4])
-  #|stamp = json.loads(Path(sys.argv[4]).read_text()) if len(sys.argv) > 4 else None
+  #|combined = len(sys.argv) > 4 and sys.argv[4] == '--combined-source'
+  #|stamp = json.loads(Path(sys.argv[4]).read_text()) if len(sys.argv) > 4 and not combined else None
+  #|combined_revision = 'c1694687b784927f93ce15d4f0751a7bf0060c40'
   #|assert sys.platform == 'linux'
   #|with binary.open('rb') as source:
   #|    assert source.read(4) == bytes.fromhex("7f454c46")
@@ -26,7 +28,7 @@ let workflow =
   #|origin = f'http://127.0.0.1:{server.server_port}'
   #|
   #|def checkpoint_raw(slot):
-  #|    suffix = f':{stamp["kind"]}:{stamp["sha256"]}' if stamp else ''
+  #|    suffix = f":source:{combined_revision}" if combined else f':{stamp["kind"]}:{stamp["sha256"]}' if stamp else ''
   #|    return page.evaluate('key => localStorage.getItem(key)', 'gabor-sight:single:training:v1:' + slot + suffix)
   #|
   #|def checkpoint(slot):
@@ -271,7 +273,7 @@ fn main {
   let args = @env.args()
   guard args.length() == 5 || args.length() == 6 else {
     fail(
-      "Usage: moonx tests/single-demo.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM [SCIENCE_STAMP_JSON]",
+      "Usage: moonx tests/single-demo.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM [SCIENCE_STAMP_JSON|--combined-source]",
     )
   }
   ignore(

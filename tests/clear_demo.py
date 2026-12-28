@@ -13,6 +13,15 @@ from playwright.sync_api import expect
 
 KEY_PREFIX = 'gabor-sight:clear:linear-demo:v1:'
 SINGLE_KEY = 'gabor-sight:single:training:v1:a'
+COMBINED_REVISION = 'c1694687b784927f93ce15d4f0751a7bf0060c40'
+COMBINED_SUFFIX = ':source:' + COMBINED_REVISION
+PROTOCOLS = {
+    'single': 'single_target_2ifc',
+    'contrast': 'triplet_center_contrast_2ifc',
+    'spacing': 'triplet_flanker_spacing_2ifc',
+    'control': 'triplet_unflanked_control_2ifc',
+    'clear': 'clear_image_2ifc_linear_demo_v1',
+}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -257,7 +266,148 @@ def visited_clear(page, dest, dpr):
     return frames
 
 
-def run(browser, origin, destination, *, registry, historical_single):
+def combined_key(mode):
+    if mode == 'single':
+        return SINGLE_KEY + COMBINED_SUFFIX
+    if mode == 'clear':
+        return KEY_PREFIX + 'a'
+    return f'gabor-sight:{PROTOCOLS[mode]}:v1:a{COMBINED_SUFFIX}'
+
+
+def combined_flow(page, dest, dpr, historical_single, historical_triplet):
+    def all_records():
+        return page.evaluate('() => Object.fromEntries(Object.entries(localStorage))')
+
+    def download_to(name, label):
+        button = page.get_by_role('button', name=label, exact=True)
+        tab_to(page, button)
+        with page.expect_download() as pending:
+            page.keyboard.press('Enter')
+        pending.value.save_as(dest / name)
+        return pending.value.suggested_filename
+
+    def navigate(mode):
+        query = f'mode={mode}' if mode in ('single', 'clear') else f'protocol={mode}'
+        activate(page, f'.training-entry a[href*="{query}&session=a"]')
+        expect(page.locator('#trial-session')).to_contain_text('会话 a')
+        assert not page.evaluate('!!document.fullscreenElement')
+
+    def select(how, mode):
+        if mode == 'clear':
+            choice(page, how)
+        else:
+            expect(page.locator('#trial-status')).to_contain_text('按 1 选择', timeout=3500)
+            page.keyboard.press(how)
+            page.keyboard.press('2' if how == '1' else '1')
+
+    if historical_single:
+        original = (historical_single / dest.name / 'a-open-checkpoint.json').read_text()
+        page.evaluate('([key, value]) => localStorage.setItem(key, value)', [SINGLE_KEY, original])
+        navigate('single')
+        tab_to(page, page.get_by_role('link', name='查看旧会话', exact=True))
+        page.keyboard.press('Enter')
+        expect(page.locator('#legacy-notice')).to_contain_text('续跑需使用原构建')
+        assert page.locator('#enter, #trial-start').count() == 0
+        download_to('old-single-checkpoint.json', '下载原始检查点')
+        assert (dest / 'old-single-checkpoint.json').read_text() == original
+        download_to('old-single.json', '导出 JSON')
+        download_to('old-single.csv', '导出 CSV')
+        archived = json.loads((dest / 'old-single.json').read_text())['checkpoint']['trial']
+        assert archived['attempts'][-1]['outcome'] == ['Invalid', 'PageRestart']
+        assert archived['attempts'][-1]['source']['science_revision'] == '1c5ae7764b2d479d2c2916fbb76e544935b936f0'
+        shot(page, dest, 'old-single-read-only')
+        tab_to(page, page.get_by_role('link', name='返回当前构建的会话', exact=True))
+        page.keyboard.press('Enter')
+        expect(page.locator('#trial-session')).to_contain_text('单图训练')
+
+    if historical_triplet:
+        for mode in ('contrast', 'spacing', 'control'):
+            path = historical_triplet / dest.name / f'{mode}-a.json'
+            old = json.loads(path.read_text())
+            original = json.dumps(old['checkpoint'], separators=(',', ':'))
+            key = f'gabor-sight:{PROTOCOLS[mode]}:v1:a'
+            page.evaluate('([key, value]) => localStorage.setItem(key, value)', [key, original])
+            navigate(mode)
+            tab_to(page, page.get_by_role('link', name='查看旧会话', exact=True))
+            page.keyboard.press('Enter')
+            expect(page.locator('#legacy-notice')).to_contain_text('续跑需使用原构建')
+            assert download_to(f'old-{mode}-checkpoint.json', '下载原始检查点').endswith('-checkpoint.json')
+            assert (dest / f'old-{mode}-checkpoint.json').read_text() == original
+            download_to(f'old-{mode}.json', '导出 JSON')
+            download_to(f'old-{mode}.csv', '导出 CSV')
+            exported = json.loads((dest / f'old-{mode}.json').read_text())
+            assert exported['result'] == old['result']
+            assert exported['checkpoint']['trial']['attempts'] == old['checkpoint']['trial']['attempts']
+            tab_to(page, page.get_by_role('link', name='返回当前构建的会话', exact=True))
+            page.keyboard.press('Enter')
+            expect(page.locator('#trial-session')).to_contain_text('6 cpd')
+
+    interrupted = {}
+    for mode in PROTOCOLS:
+        key = combined_key(mode)
+        before = all_records()
+        navigate(mode)
+        assert all_records() == before and key not in before
+        calibrate(page, dpr, 500)
+        activate(page, '#trial-practice')
+        select('ArrowLeft' if mode == 'clear' else '1', mode)
+        expect(page.locator('#trial-status')).to_contain_text('练习完成')
+        assert all_records() == before
+        expect(page.locator('#trial-start')).to_be_focused()
+        page.keyboard.press('Enter')
+        phase(page, 'first')
+        open_attempt = json.loads(all_records()[key])['trial']['active']
+        exit_calibration(page)
+        after = all_records()
+        assert {k: v for k, v in after.items() if k != key} == before
+        interrupted[mode] = json.loads(after[key])['trial']['attempts'][0]
+        assert interrupted[mode]['outcome'] == ['Invalid', 'FullscreenExit']
+        assert interrupted[mode]['plan_snapshot'] == open_attempt['plan_snapshot']
+        assert interrupted[mode]['source']['science_revision'] == COMBINED_REVISION
+        assert 'staircase_after' not in interrupted[mode]
+
+    for mode in reversed(PROTOCOLS):
+        key = combined_key(mode)
+        before = all_records()
+        navigate(mode)
+        expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 1 次')
+        assert all_records() == before
+        activate(page, '#enter')
+        expect(page.locator('#trial-start')).to_be_disabled()
+        confirm(page, dpr, 550)
+        expect(page.locator('#trial-start')).to_have_text('重试同一计划')
+        expect(page.locator('#trial-practice')).to_have_count(0)
+        shot(page, dest, f'{mode}-retry')
+        activate(page, '#trial-start')
+        target = interrupted[mode]['target']
+        select(('left' if target == 'First' else 'right') if mode == 'clear'
+               else ('1' if target == 'First' else '2'), mode)
+        expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
+        activate(page, '#trial-stop')
+        expect(page.locator('#trial-result')).to_contain_text('有效 1 次，无效 1 次')
+        activate(page, '#trial-history')
+        summary = page.locator('#session-history summary').first
+        tab_to(page, summary)
+        page.keyboard.press('Enter')
+        expect(page.locator('details[open]')).to_contain_text('视距 500 mm')
+        shot(page, dest, f'{mode}-history')
+        label = '' if mode == 'single' else 'clear-demo-' if mode == 'clear' else PROTOCOLS[mode] + '-'
+        for ext in ('json', 'csv'):
+            assert download_to(f'{mode}.{ext}', f'导出 {ext.upper()}') == f'gabor-sight-{label}session-a.{ext}'
+        after = all_records()
+        assert {k: v for k, v in after.items() if k != key} == {k: v for k, v in before.items() if k != key}
+        trial = json.loads(after[key])['trial']
+        assert trial['attempts'][0] == interrupted[mode]
+        assert trial['attempts'][1]['plan_snapshot'] == interrupted[mode]['plan_snapshot']
+        assert trial['attempts'][1]['staircase_before'] == interrupted[mode]['staircase_before']
+        assert trial['accepted_responses'] == 1
+    navigate('clear')
+    expect(page.locator('#session-result')).to_contain_text('有效 1 次，无效 1 次')
+    shot(page, dest, 'returned-clear')
+    return {}
+
+
+def run(browser, origin, destination, *, registry, combined, historical_single, historical_triplet):
     for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2), (390, 844, 1)]:
         viewport = dict(width=width, height=height)
         context = browser.new_context(viewport=viewport, screen=viewport,
@@ -304,6 +454,9 @@ def run(browser, origin, destination, *, registry, historical_single):
                 assert checkpoint(page) is None
                 shot(page, case, '01-window-too-small')
                 frames = {}
+            elif combined:
+                shot(page, case, 'entry-all-modes')
+                frames = combined_flow(page, case, dpr, historical_single, historical_triplet)
             else:
                 frames = visited_clear(page, case, dpr)
             assert not errors and not [msg for msg in console if msg[0] == 'error'], (errors, console)
@@ -324,7 +477,9 @@ def main():
     parser.add_argument('root', type=Path)
     parser.add_argument('destination', type=Path)
     parser.add_argument('--registry', action='store_true')
+    parser.add_argument('--combined', action='store_true')
     parser.add_argument('--historical-single', type=Path)
+    parser.add_argument('--historical-triplet', type=Path)
     args = parser.parse_args()
     args.destination.mkdir()
     server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=args.root))
@@ -332,7 +487,8 @@ def main():
     try:
         with headless_browser() as browser:
             run(browser, f'http://127.0.0.1:{server.server_port}', args.destination,
-                registry=args.registry, historical_single=args.historical_single)
+                registry=args.registry, combined=args.combined, historical_single=args.historical_single,
+                historical_triplet=args.historical_triplet)
     finally:
         server.shutdown()
         server.server_close()

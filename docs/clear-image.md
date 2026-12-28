@@ -6,17 +6,9 @@
 
 ## 运行与恢复
 
-Lab 从 Mooncakes 拉取的 Science `0.1.0` 可运行单图和课堂预览。清晰图像入口会提示当前构建的依赖情况。要启用演示，准备能解析固定提交 `c1694687b784927f93ce15d4f0751a7bf0060c40` 的 Science Git 仓库。从 Lab 根目录运行以下命令，脚本从固定提交提取两仓源码，只在全新目录中装入 `ContrastPair` 适配器。
+Lab 从 Mooncakes 拉取的 Science 0.1.0 可运行单图和课堂预览。清晰图像入口会提示当前构建的依赖情况。通过[三模式源码构建](testing.md#同一构建的三模式验收)启用同一首页的清晰图像、两套三图及匹配对照。
 
-~~~sh
-lab_repo="$PWD"
-science_repo=/absolute/path/to/gaborsight-science
-scratch=$(mktemp -d /tmp/clear-image.XXXXXXXX)
-moonx tests/build-clear-demo.mbtx "$lab_repo" HEAD "$science_repo" "$scratch/source"
-python -m http.server 4178 --bind 127.0.0.1 --directory "$scratch/source"
-~~~
-
-打开 <http://127.0.0.1:4178/lab/>，选择「进入清晰图像演示」。先进入全屏并确认当次卡宽与视距，然后完成一题练习。练习用独立种子，完成后焦点移到「开始正式清晰图像」。两个会话槽的载频为 2 和 4 cpd，固定视角包络 σᵤ 0.25°、σᵥ 0.5°、方向和相位 0°。两段各 500 ms，灰间隔 200 ms，应答窗 1500 ms。每段事先由 Science 生成 512×512 缓冲像素的居中窗口，灰底线性亮度 0.5，近邻量化。缓冲任一边小于 512 像素或刺激准备失败时，界面提示重试，检查点不会新增尝试。
+打开 <http://127.0.0.1:4178/>，选择「进入清晰图像演示」。先进入全屏并确认当次卡宽与视距，然后完成一题练习。练习用独立种子，完成后焦点移到「开始正式清晰图像」。两个会话槽的载频为 2 和 4 cpd，固定视角包络 σᵤ 0.25°、σᵥ 0.5°、方向和相位 0°。两段各 500 ms，灰间隔 200 ms，应答窗 1500 ms。每段事先由 Science 生成 512×512 缓冲像素的居中窗口，灰底线性亮度 0.5，近邻量化。缓冲任一边小于 512 像素或刺激准备失败时，界面提示重试，检查点不会新增尝试。
 
 失焦、退出全屏、超时或呈现无效时保存原因。刷新读到已经结算的失焦时保留 `FocusLost`。若只读到开放检查点，则恢复为 `PageRestart`。恢复后重新校准，以新尝试号重试同一题。只有有效作答提交游标和阶梯。四次有效作答完成四题，也可在尝试之间主动结束。有有效作答时阈值缺失原因为 `estimator_unavailable`，全无效会话为 `no_valid_attempts`。
 
@@ -37,13 +29,13 @@ Vue `4f2a801` 的 `single:clear` 路径默认 30 题。参考值默认 0.4，有
 
 每槽使用 `gabor-sight:clear:linear-demo:v1:` 前缀。JSON 与 CSV 的协议 ID 为 `clear_image_2ifc_linear_demo_v1`。每次尝试保存对应的计划、校准、呈现时间和正误或无效原因。JSON 计划的历史通用字段 `contrast` 在此协议指 Δ，`clear_stimulus` 给出参考值和按时段排列的实际名义对比度。CSV 用 `relative_increment` 和显式的两段列名。完整浮点值保留在导出中，历史界面的显示值舍入到六位小数。
 
-清晰演示使用独立的 Science 来源 SHA。单图仍用原来的检查点键和 `science_revision`，三图的侧翼、相对位置和间距协议由三图集成单独接入。[单图恢复记录](application.md#单图恢复记录) · [三图协议](three-target.md)
+清晰演示使用固定 Science 源码来源。单图和两套三图及匹配对照在同一构建中各有独立键，旧记录保留原来的检查点键和来源。[Science 来源与旧会话](application.md#science-来源与旧会话)
 
 ~~~sh
 export CHROMIUM_PATH=/absolute/path/to/linux/chrome-headless-shell
-python -B tests/clear_demo.py "$scratch/source" "$scratch/browser"
+python -B tests/clear_demo.py "$scratch/src/lab" "$scratch/clear"
 python -B tests/recompute_clear_demo.py \
-  "$scratch/browser/1440x900-dpr1" "$scratch/browser/1920x1080-dpr2" \
+  "$scratch/clear/1440x900-dpr1" "$scratch/clear/1920x1080-dpr2" \
   --revision c1694687b784927f93ce15d4f0751a7bf0060c40
 ~~~
 
