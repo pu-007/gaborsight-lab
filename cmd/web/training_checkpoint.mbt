@@ -4,31 +4,51 @@
 fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   let (initial, plan_at, advance) : (
     StaircaseState,
-    (Int32, StaircaseState) -> TrialPlan,
+    (Int32, StaircaseState) -> TrialPlan?,
     StaircaseAdvance,
-  ) = match storage.triplet {
-    Some(protocol) =>
+  ) = match storage.mode {
+    ClearImage => {
+      guard clear_science() is Some(science) else { return false }
+      (
+        clear_initial(storage.slot),
+        (id, state) => {
+          clear_plan(
+            science,
+            id,
+            try! @two_interval.State::new(state.cursor),
+            clear_reference,
+            state.contrast,
+          )
+        },
+        (plan, state, correct) => clear_advance(science, plan, state, correct),
+      )
+    }
+    Triplet(protocol) =>
       (
         triplet_initial(protocol, storage.slot),
-        (id, state) => triplet_plan(protocol, id, state, build=storage.build),
+        (id, state) => {
+          Some(triplet_plan(protocol, id, state, build=storage.build))
+        },
         triplet_advance,
       )
-    None =>
+    SingleTarget =>
       (
         single_initial(storage.slot),
         (id, state) => {
-          single_plan(
-            id,
-            try! @two_interval.State::new(state.cursor),
-            state.contrast,
-            build=storage.build,
+          Some(
+            single_plan(
+              id,
+              try! @two_interval.State::new(state.cursor),
+              state.contrast,
+              build=storage.build,
+            ),
           )
         },
         single_advance,
       )
   }
   let mut state = initial
-  let mut pending = Some(plan_at(1, state))
+  let mut pending = plan_at(1, state)
   for attempt in trial.attempts {
     guard pending is Some(plan) &&
       attempt.plan_snapshot == Some(plan) &&

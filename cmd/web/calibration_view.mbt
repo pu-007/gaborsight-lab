@@ -4,6 +4,8 @@ fn calibration_view(
   emit : @cmd.Emit[CalibrationMsg],
   extra? : @rabbita.Html,
   training_page~ : Bool = false,
+  clear_ready~ : Bool = false,
+  attrs~ : @html.Attrs = @html.Attrs::build(),
 ) -> @rabbita.Html {
   let limit = if c.display is Some(d) { d.available.max(1) } else { c.width }
   let invalid = c.distance != "" && distance_mm(c.distance) is None
@@ -25,7 +27,7 @@ fn calibration_view(
   } else {
     ""
   }
-  @html.main_(class="calibration", [
+  @html.main_(class="calibration", attrs~, [
     @html.canvas(
       id="surface",
       attrs=@html.Attrs::build().aria_hidden("true"),
@@ -157,7 +159,9 @@ fn calibration_view(
       ),
     ]),
     @html.footer(
-      if training_page {
+      if clear_ready {
+        "本次全屏校准后可进行清晰图像演示。换屏、调整缩放或移动座位后请重新校准。"
+      } else if training_page {
         "本次全屏校准后可开始训练。换屏、调整缩放或移动座位后请重新校准。"
       } else {
         "预览校准只在本次全屏有效。换屏、调整缩放或移动座位后请重新校准。"

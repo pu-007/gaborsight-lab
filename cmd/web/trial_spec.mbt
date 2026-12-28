@@ -59,6 +59,15 @@ priv struct TrialPlanSource {
 }
 
 ///|
+/// The fixed demonstration records both nominal contrasts in presentation order.
+#derive(Eq, ToJson, FromJson)
+priv struct ClearStimulus {
+  reference_contrast : Double
+  first_contrast : Double
+  second_contrast : Double
+}
+
+///|
 /// One plan is retained across attempts.
 #derive(Eq, ToJson, FromJson)
 priv struct TrialPlan {
@@ -67,6 +76,7 @@ priv struct TrialPlan {
   source : TrialPlanSource
   contrast : Double
   triplet : TripletCondition?
+  clear_stimulus : ClearStimulus?
   stimulus_ms : Double
   gap_ms : Double
   response_ms : Double

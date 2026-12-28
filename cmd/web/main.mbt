@@ -27,14 +27,24 @@ fn lab(
   training? : Training,
   triplet? : TripletProtocol,
   source_pending~ : Bool = false,
+  clear_requested~ : Bool = false,
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let training_page = training is Some(_)
+  let clear_ready = clear_requested && training_page
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
   let storage = training.map(fn(config) { config.storage })
   let has_legacy = match storage {
     Some(store) if store.key() != store.legacy_key() =>
       !read_trial_checkpoint(store.legacy_key()).is_empty()
+    _ => false
+  }
+  let has_legacy_single_source = match storage {
+    Some(store) if store.mode == SingleTarget &&
+      store.build == training_source_build =>
+      !read_trial_checkpoint(
+        single_storage(store.slot, triplet_legacy_build).key(),
+      ).is_empty()
     _ => false
   }
   let (trial, storage_blocked) = match training {
@@ -78,7 +88,19 @@ fn lab(
     let c = session.calibration
     if c.active {
       let extra = renderer.map(_ => trial_controls(session, dispatch))
-      return calibration_view(c, adjust, extra?, training_page~)
+      let attrs = if clear_ready {
+        clear_mouse_controls(session, dispatch)
+      } else {
+        @html.Attrs::build()
+      }
+      return calibration_view(
+        c,
+        adjust,
+        extra?,
+        training_page~,
+        clear_ready~,
+        attrs~,
+      )
     }
     @html.main_(
       [
@@ -92,7 +114,8 @@ fn lab(
                 escape=true,
                 "Science ↗",
               ),
-              ..if (triplet is Some(_) || source_pending) && !training_page {
+              ..if (triplet is Some(_) || source_pending || clear_requested) &&
+                !training_page {
                 []
               } else {
                 [
@@ -113,11 +136,26 @@ fn lab(
           c.notice,
         ),
         @html.h1(
-          triplet
-          .map(TripletProtocol::label)
-          .unwrap_or("哪一段出现了中心目标？"),
+          if clear_requested {
+            "哪一段的 Gabor 对比度更高？"
+          } else {
+            triplet
+            .map(TripletProtocol::label)
+            .unwrap_or("哪一段出现了中心目标？")
+          },
         ),
-        ..if training_page {
+        ..if clear_requested {
+          [
+            @html.p(
+              if clear_ready {
+                "两段各呈现一个中心条纹视标。等两段结束后，用方向键或鼠标选择条纹对比度更高的一段。先练习一题，再做最多四次有效作答。固定参考 0.4，Δ 以 0.1 为线性步长。"
+              } else {
+                "当前构建使用 Mooncakes Science 0.1.0。清晰图像演示需要包含 ContrastPair 的 Science 源码组合。"
+              },
+            ),
+            @html.a(href="./", escape=true, "返回协议预览"),
+          ]
+        } else if training_page {
           [
             @html.p(
               "首次作答先做一题练习。等两个时段结束，再按 1 或 2 选择出现目标的时段。每个会话最多四道正式题。",
@@ -167,13 +205,18 @@ fn lab(
             [
               @html.p(
                 id="trial-session",
-                if storage.triplet is Some(protocol) {
+                if storage.mode.triplet() is Some(protocol) {
                   protocol.label() +
                   " · 会话 " +
                   storage.slot.name() +
                   " · 6 cpd"
                 } else if storage.frequency_cpd is Some(cpd) {
-                  "单图训练 · 会话 " +
+                  (if clear_ready {
+                    "清晰图像演示"
+                  } else {
+                    "单图训练"
+                  }) +
+                  " · 会话 " +
                   storage.slot.name() +
                   " · \{cpd} cpd"
                 } else {
@@ -183,12 +226,12 @@ fn lab(
               @html.div(class="tools", [
                 // A new document must read the selected slot and recalibrate.
                 @html.a(
-                  href=session_href(storage.triplet, SessionA),
+                  href=storage.mode.href(SessionA),
                   escape=true,
                   "会话 a",
                 ),
                 @html.a(
-                  href=session_href(storage.triplet, SessionB),
+                  href=storage.mode.href(SessionB),
                   escape=true,
                   "会话 b",
                 ),
@@ -196,8 +239,7 @@ fn lab(
               ..if has_legacy {
                 [
                   @html.a(
-                    href=session_href(storage.triplet, storage.slot) +
-                      "&history=legacy",
+                    href=storage.mode.href(storage.slot) + "&history=legacy",
                     escape=true,
                     "查看旧会话",
                   ),
@@ -205,7 +247,20 @@ fn lab(
               } else {
                 []
               },
-              ..if session.storage_blocked {
+              ..if has_legacy_single_source {
+                [
+                  @html.a(
+                    href=storage.mode.href(storage.slot) +
+                      "&history=triplet-source",
+                    escape=true,
+                    "查看旧源码单图会话",
+                  ),
+                ]
+              } else {
+                []
+              },
+              ..if session.storage_blocked ||
+                (clear_ready && session.trial.attempts.is_empty()) {
                 []
               } else {
                 [
@@ -240,10 +295,17 @@ fn main {
         if legacy {
           return legacy_history(single_storage(slot, single_legacy_build))
         }
+        if query_value("history") == "triplet-source" {
+          return legacy_history(single_storage(slot, triplet_legacy_build))
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true)
         }
         Some(single_training(slot, build))
+      }
+      "clear" => {
+        let training = clear_training(slot)
+        return lab(training?, clear_requested=true)
       }
       "triplet" => {
         let protocol = match query_value("protocol") {

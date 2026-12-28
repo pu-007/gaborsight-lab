@@ -11,6 +11,7 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
     },
     contrast: 0.4,
     triplet: None,
+    clear_stimulus: None,
     stimulus_ms: 500,
     gap_ms: 200,
     response_ms: 1500,
@@ -318,6 +319,8 @@ fn trial_key(
   let selected = match key {
     "1" => First
     "2" => Second
+    "ArrowLeft" if state.plan.clear_stimulus is Some(_) => First
+    "ArrowRight" if state.plan.clear_stimulus is Some(_) => Second
     _ => return None
   }
   Some(Respond(attempt.id, selected, repeat, composing, at))

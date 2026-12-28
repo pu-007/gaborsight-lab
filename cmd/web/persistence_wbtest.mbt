@@ -4,7 +4,7 @@ let test_storage : TrialStorage = {
   build: { revision: Some("test-revision"), artifact: None, },
   algorithm: "fixed",
   frequency_cpd: None,
-  triplet: None,
+  mode: SingleTarget,
 }
 
 ///|

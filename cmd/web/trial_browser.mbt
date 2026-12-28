@@ -312,6 +312,34 @@ fn session_subscriptions(
 }
 
 ///|
+fn clear_mouse_controls(
+  session : LabSession,
+  emit : @cmd.Emit[SessionMsg],
+) -> @html.Attrs {
+  let practice = session.practice_active()
+  let running = if practice { session.practice.unwrap() } else { session.trial }
+  @html.Attrs::build()
+  .on_mousedown(event => {
+    let key = match event.get_button() {
+      0 => "ArrowLeft"
+      2 => "ArrowRight"
+      _ => return @cmd.none
+    }
+    match trial_key(running, key, false, false, trial_now()) {
+      Some(msg) => {
+        event.prevent_default()
+        emit(if practice { RunPractice(msg) } else { RunTrial(msg) })
+      }
+      None => @cmd.none
+    }
+  })
+  .on_contextmenu(event => {
+    event.prevent_default()
+    @cmd.none
+  })
+}
+
+///|
 fn calibration_interruption(
   calibration : Calibration,
   event : CalibrationMsg,
@@ -418,9 +446,11 @@ fn session_update(
       } else {
         ("csv", session_csv(storage.slot, trial), "text/csv;charset=utf-8")
       }
-      let label = storage.triplet
-        .map(protocol => protocol.id() + "-")
-        .unwrap_or("")
+      let label = match storage.mode {
+        Triplet(protocol) => protocol.id() + "-"
+        ClearImage => "clear-demo-"
+        SingleTarget => ""
+      }
       let filename = "gabor-sight-" +
         label +
         "session-" +
@@ -606,13 +636,18 @@ fn trial_controls(
   emit : @cmd.Emit[SessionMsg],
 ) -> @rabbita.Html {
   let formal = session.trial
+  let clear = formal.plan.clear_stimulus is Some(_)
   let protocol = formal.plan.triplet.map(condition => condition.protocol)
   let adjustment = protocol
     .map(TripletProtocol::adjustment_label)
-    .unwrap_or("对比度")
-  let task = match protocol {
-    Some(CenterContrast | FlankerSpacing) => "三图"
-    _ => "单图"
+    .unwrap_or(if clear { "相对增量 Δ" } else { "对比度" })
+  let task = if clear {
+    "清晰图像"
+  } else {
+    match protocol {
+      Some(CenterContrast | FlankerSpacing) => "三图"
+      _ => "单图"
+    }
   }
   let practice = session.can_practice()
   let state = if practice { session.practice.unwrap() } else { formal }
@@ -633,7 +668,12 @@ fn trial_controls(
     Rendering(First) | Showing(First) => "时段 01"
     Gap => "间隔"
     Rendering(Second) | Showing(Second) => "时段 02"
-    Answer => "按 1 选择时段 01，按 2 选择时段 02。"
+    Answer =>
+      if clear {
+        "哪段对比度更高？第一段按 ← 或鼠标左键，第二段按 → 或鼠标右键。"
+      } else {
+        "按 1 选择时段 01，按 2 选择时段 02。"
+      }
     Complete =>
       match state.attempts.last() {
         Some({ id, plan_id, outcome: Valid(selected), step, .. }) => {
@@ -655,7 +695,7 @@ fn trial_controls(
           match step {
             None => result
             Some(step) => {
-              let change = if protocol is Some(_) {
+              let change = if protocol is Some(_) || clear {
                 let attempt = state.attempts.last().unwrap()
                 let value = (state : StaircaseState) => {
                   state.spacing_lambda.unwrap_or(state.contrast)
@@ -723,6 +763,7 @@ fn trial_controls(
     [
       @html.div(
         id="trial-status",
+        class=if clear && state.stage == Answer { "clear-answer" } else { "" },
         attrs=@html.Attrs::build().role("status"),
         if session.pending_save is Some(_) {
           ""

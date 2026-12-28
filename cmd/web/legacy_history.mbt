@@ -1,9 +1,9 @@
 ///|
 fn legacy_history(storage : TrialStorage) -> @rabbita.Val[@rabbita.Html] {
-  let raw = read_trial_checkpoint(storage.legacy_key())
+  let raw = read_trial_checkpoint(storage.key())
   let trial = restore_trial(storage, raw)
   let prefix = "gabor-sight-legacy-" +
-    storage.triplet.map(protocol => protocol.id() + "-").unwrap_or("") +
+    storage.mode.triplet().map(protocol => protocol.id() + "-").unwrap_or("") +
     "session-" +
     storage.slot.name()
   let (state, emit) = @rabbita.create_state((), update=(
@@ -39,7 +39,7 @@ fn legacy_history(storage : TrialStorage) -> @rabbita.Val[@rabbita.Html] {
         @html.h1("旧会话 · 会话 " + storage.slot.name()),
         @html.p([
           @html.a(
-            href=session_href(storage.triplet, storage.slot),
+            href=storage.mode.href(storage.slot),
             escape=true,
             "返回当前构建的会话",
           ),

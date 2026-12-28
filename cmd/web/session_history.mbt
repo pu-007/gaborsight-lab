@@ -61,6 +61,7 @@ fn stop_control(emit : @cmd.Emit[SessionMsg]) -> @rabbita.Html {
 ///|
 fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   let frequency = trial.frequency_cpd.unwrap()
+  let clear = trial.plan.clear_stimulus is Some(_)
   let valid = trial.accepted_responses
   let invalid = trial.attempts.length() - valid
   let stop = match trial.stop_reason() {
@@ -75,17 +76,20 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   }
   let mode = trial.plan.triplet
     .map(condition => condition.protocol.label())
-    .unwrap_or("单图")
+    .unwrap_or(if clear { "清晰图像演示" } else { "单图" })
   @html.div(
     id=if focusable { "session-result" } else { "trial-result" },
     [
-      @html.h2(
-        if trial.plan.triplet is None {
-          "单图结果 · \{frequency} cpd"
-        } else {
-          "\{mode}结果 · \{frequency} cpd"
-        },
-      ),
+      @html.h2("\{mode}结果 · \{frequency} cpd"),
+      ..if clear {
+        [
+          @html.p(
+            "固定参考对比度 0.4，Δ 以 0.1 为线性步长。每个会话最多四次有效作答。",
+          ),
+        ]
+      } else {
+        []
+      },
       @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
       @html.p(stop),
       @html.p(threshold),
@@ -100,6 +104,7 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
 
 ///|
 fn session_json(slot : SessionSlot, trial : Trial) -> String {
+  let clear = trial.plan.clear_stimulus is Some(_)
   let protocol = trial.plan.triplet.map(condition => condition.protocol)
   let protocol_version = protocol.map(_ => triplet_protocol_version)
   let record : SavedTrial = { version: 1, slot, trial, protocol_version, }
@@ -126,11 +131,30 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
   if protocol is Some(protocol) {
     result["threshold_unit"] = @json.to_json(protocol.unit())
   }
+  if clear {
+    result["relative_increment_definition"] = @json.to_json(
+      clear_increment_definition,
+    )
+    result["reference_source"] = @json.to_json(clear_reference_source)
+    result["staircase_variable"] = @json.to_json("relative_increment")
+    result["linear_increment_step"] = @json.to_json(0.1)
+    result["max_valid_trials"] = @json.to_json(single_plan_count)
+    result["stimulus_geometry"] = {
+      "sigma_u_deg": 0.25,
+      "sigma_v_deg": 0.5,
+      "direction_deg": 0,
+      "phase_deg": 0,
+      "background_linear": 0.5,
+      "quantization": "Nearest",
+      "window_width_buffer_px": 512,
+      "window_height_buffer_px": 512,
+    }
+  }
   let value : Json = {
     "export_version": 1,
     "protocol": protocol
     .map(TripletProtocol::id)
-    .unwrap_or("single_target_2ifc"),
+    .unwrap_or(if clear { clear_protocol_id } else { "single_target_2ifc" }),
     "checkpoint": @json.to_json(record),
     "result": @json.to_json(result),
   }
@@ -183,6 +207,7 @@ fn append_calibration(
 
 ///|
 fn session_csv(slot : SessionSlot, trial : Trial) -> String {
+  let clear = trial.plan.clear_stimulus is Some(_)
   let header = [
     "session", "plan", "attempt", "status", "invalid_reason", "target", "selected",
     "science_revision", "algorithm_version", "draw_before", "draw_after", "cursor_before",
@@ -207,6 +232,16 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
       "center_to_flanker_deg", "flanker_span_deg", "spacing_before_lambda", "spacing_after_lambda",
       "first_has_center", "second_has_center", "condition_json", "layout_json", "plan_json",
       "timing_json",
+    ])
+  }
+  if clear {
+    header[13] = "relative_increment_before"
+    header[16] = "relative_increment_after"
+    header[17] = "requested_increment_step"
+    header[18] = "relative_increment"
+    header.append([
+      "protocol", "reference_source", "reference_contrast", "first_contrast", "second_contrast",
+      "relative_increment_definition", "linear_increment_step", "max_valid_trials",
     ])
   }
   let rows = [header.join(",")]
@@ -256,19 +291,31 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     if protocol is Some(protocol) {
       append_triplet_csv(cells, protocol, attempt)
     }
+    if attempt.plan_snapshot is Some({ clear_stimulus: Some(stimulus), .. }) {
+      cells.append([
+        clear_protocol_id,
+        clear_reference_source,
+        stimulus.reference_contrast.to_string(),
+        stimulus.first_contrast.to_string(),
+        stimulus.second_contrast.to_string(),
+        clear_increment_definition,
+        "0.1",
+        single_plan_count.to_string(),
+      ])
+    }
     rows.push(cells.map(csv_field).join(","))
   }
   rows.join("\r\n") + "\r\n"
 }
 
 ///|
-fn history_staircase(value : StaircaseState?) -> String {
+fn history_staircase(value : StaircaseState?, strength : String) -> String {
   match value {
     Some({ cursor, streak, contrast, spacing_lambda, }) => {
       let spacing = spacing_lambda
         .map(value => "，侧翼中心距 \{value}λ")
         .unwrap_or("")
-      "游标 \{cursor}，连中 \{streak}，对比度 \{contrast}" + spacing
+      "游标 \{cursor}，连中 \{streak}，\{strength} \{contrast}" + spacing
     }
     None => "缺少记录"
   }
@@ -299,8 +346,11 @@ fn session_history(
   let valid = trial.accepted_responses
   let invalid = trial.attempts.length() - valid
   let can_export = trial.active is None && trial.attempts.length() > 0
+  let clear = trial.plan.clear_stimulus is Some(_)
+  let strength = if clear { "相对增量 Δ" } else { "对比度" }
   let outcomes = trial.attempts.map(fn(attempt) {
-    let target = "目标时段 " + attempt.target.number()
+    let target = (if clear { "高对比度时段 " } else { "目标时段 " }) +
+      attempt.target.number()
     let details = match attempt.outcome {
       Valid(choice) => "有效 · 作答时段 " + choice.number()
       Invalid(reason) =>
@@ -333,16 +383,37 @@ fn session_history(
     let after = if attempt.outcome is Invalid(_) {
       "未提交"
     } else {
-      history_staircase(attempt.staircase_after)
+      history_staircase(attempt.staircase_after, strength)
     }
     @html.li([
-      @html.details([
-        @html.summary("题 \{plan} · 尝试 \{id} · \{target} · \{details}"),
-        @html.p(viewing),
-        @html.p("应答前 · " + history_staircase(attempt.staircase_before)),
-        @html.p("应答后 · " + after),
-        @html.p("计划算法 \{algorithm} · Science \{source}"),
-      ]),
+      @html.details(
+        [
+          @html.summary(
+            "题 \{plan} · 尝试 \{id} · \{target} · \{details}",
+          ),
+          @html.p(viewing),
+          ..if attempt.plan_snapshot
+            is Some({ clear_stimulus: Some(stimulus), .. }) {
+            let first = @double.round(stimulus.first_contrast * 1000000) /
+              1000000
+            let second = @double.round(stimulus.second_contrast * 1000000) /
+              1000000
+            [
+              @html.p(
+                "固定参考 \{stimulus.reference_contrast}。时段 01 对比度 \{first}，时段 02 对比度 \{second}。",
+              ),
+            ]
+          } else {
+            []
+          },
+          @html.p(
+            "应答前 · " +
+            history_staircase(attempt.staircase_before, strength),
+          ),
+          @html.p("应答后 · " + after),
+          @html.p("计划算法 \{algorithm} · Science \{source}"),
+        ],
+      ),
     ])
   })
   @html.div(

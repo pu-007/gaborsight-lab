@@ -20,7 +20,8 @@ fn TrialStorage::key(self : TrialStorage) -> String {
   let base = self.legacy_key()
   match self.build.artifact {
     Some(value) => base + ":" + value.kind + ":" + value.sha256
-    None if self.triplet is None && self.build == triplet_legacy_build =>
+    None if (self.mode == SingleTarget && self.build == triplet_legacy_build) ||
+      (self.mode != ClearImage && self.build == training_source_build) =>
       base + ":source:" + self.build.revision.unwrap()
     None => base
   }
@@ -28,7 +29,10 @@ fn TrialStorage::key(self : TrialStorage) -> String {
 
 ///|
 fn TrialStorage::legacy_key(self : TrialStorage) -> String {
-  if self.triplet is Some(protocol) {
+  if self.mode == ClearImage {
+    return "gabor-sight:clear:linear-demo:v1:" + self.slot.name()
+  }
+  if self.mode.triplet() is Some(protocol) {
     return "gabor-sight:" +
       protocol.id() +
       ":v" +
@@ -60,11 +64,20 @@ extern "js" fn write_trial_checkpoint(key : String, value : String) -> Bool =
 
 ///|
 fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
-  guard plan.triplet.map(condition => condition.protocol) == storage.triplet &&
+  guard plan.triplet.map(condition => condition.protocol) ==
+    storage.mode.triplet() &&
     plan.source.build() == storage.build &&
     plan.source.algorithm_version == storage.algorithm else {
     return false
   }
+  if storage.mode == ClearImage {
+    guard clear_science() is Some((build, _) as science) &&
+      build == storage.build else {
+      return false
+    }
+    return clear_checkpoint_plan(science, plan)
+  }
+  guard plan.clear_stimulus is None else { return false }
   if plan.triplet is Some(condition) {
     guard plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
@@ -209,10 +222,11 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       return false
     }
   }
-  let triplet = storage.triplet is Some(_)
+  let triplet = storage.mode.triplet() is Some(_)
   let replay = triplet ||
     storage.build == single_legacy_build ||
     storage.build == triplet_legacy_build ||
+    storage.build == training_source_build ||
     storage.build.artifact is Some(_)
   if replay && !training_checkpoint(storage, trial) {
     return false
@@ -295,7 +309,7 @@ fn decode_trial(storage : TrialStorage, raw : String) -> SavedTrial? {
   guard record.version == 1 &&
     record.slot == storage.slot &&
     record.protocol_version ==
-    storage.triplet.map(_ => triplet_protocol_version) &&
+    storage.mode.triplet().map(_ => triplet_protocol_version) &&
     valid_checkpoint(storage, record.trial) else {
     return None
   }
@@ -340,7 +354,7 @@ fn save_trial_before_adopting(
     version: 1,
     slot: storage.slot,
     trial: next,
-    protocol_version: storage.triplet.map(_ => triplet_protocol_version),
+    protocol_version: storage.mode.triplet().map(_ => triplet_protocol_version),
   }
   write(storage.key(), @json.Json::Json(record).stringify())
 }

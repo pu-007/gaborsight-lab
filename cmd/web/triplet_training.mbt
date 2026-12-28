@@ -168,7 +168,7 @@ fn triplet_storage(
     build,
     algorithm: @two_interval.algorithm_version,
     frequency_cpd: Some(6),
-    triplet: Some(protocol),
+    mode: Triplet(protocol),
   }
 }
 

@@ -93,3 +93,5 @@ input:focus-visible { outline: 3px solid #b5582d; outline-offset: 3px; }
   header { flex-wrap: wrap; row-gap: .75rem; padding: 1rem 0; margin-bottom: 1.5rem; }
   .tools { width: 100%; justify-content: space-between; }
 }
+
+.clear-answer { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 1.5rem; text-align: center; background: #bcbcbc; color: #142f34; font-size: clamp(1rem, 2.5vw, 1.5rem); }

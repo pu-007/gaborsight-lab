@@ -86,34 +86,53 @@ fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
     target = plan.target
     let width = display.pixels_x
     let height = display.pixels_y
-    guard width >= 512 && height >= 512 else { return false }
+    let left = (width - 512) / 2
+    let top = (height - 512) / 2
     try {
       let geometry = @geometry.Display::new(
         reference_mm=inputs.card_mm,
         reference_px=inputs.card_pixels,
         distance_mm=inputs.distance_mm,
       )
-      let left = (width - 512) / 2
-      let top = (height - 512) / 2
-      let frame = @frame.generate_local_stimulus(
-        display=geometry,
-        canvas_width_px=width,
-        canvas_height_px=height,
-        window={ left_px: left, top_px: top, width_px: 512, height_px: 512, },
-        target={
-          frequency_cpd,
-          sigma_u_deg: 0.25,
-          sigma_v_deg: 0.5,
-          direction_deg: 0,
-          phase_deg: 0,
-          contrast: plan.contrast,
-        },
-        background=@photometry.LinearLight::new(0.5),
-        mode=Nearest,
-      )
+      let background = @photometry.LinearLight::new(0.5)
+      let window : @frame.Window = {
+        left_px: left,
+        top_px: top,
+        width_px: 512,
+        height_px: 512,
+      }
+      let draw = (contrast : Double) => {
+        @frame.generate_local_stimulus(
+          display=geometry,
+          canvas_width_px=width,
+          canvas_height_px=height,
+          window~,
+          target={
+            frequency_cpd,
+            sigma_u_deg: 0.25,
+            sigma_v_deg: 0.5,
+            direction_deg: 0,
+            phase_deg: 0,
+            contrast,
+          },
+          background~,
+          mode=Nearest,
+        )
+      }
+      let (absent, frame) = match plan.clear_stimulus {
+        Some(stimulus) => {
+          let (high, low) = if target == First {
+            (stimulus.first_contrast, stimulus.second_contrast)
+          } else {
+            (stimulus.second_contrast, stimulus.first_contrast)
+          }
+          (draw(low).pixels.gray8, draw(high))
+        }
+        None => (b"", draw(plan.contrast))
+      }
       let background = @quantization.gray8(frame.background_srgb, mode=Nearest)
       single_prepare_pixels(
-        b"",
+        absent,
         frame.pixels.gray8,
         background.to_int(),
         width,
@@ -135,7 +154,16 @@ fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
     }
     single_paint_pixels(interval == Some(target), label)
   }
-  let prepare = (inputs, display, plan) => {
+  let prepare = (inputs : Inputs, display : Display, plan : TrialPlan) => {
+    guard display.pixels_x >= 512 && display.pixels_y >= 512 else {
+      return Err(
+        if plan.clear_stimulus is Some(_) {
+          "绘图缓冲宽高均需至少 512 像素，请放大视口后重新校准。"
+        } else {
+          "Science 渲染器不可用，未开始。"
+        },
+      )
+    }
     if prepare_frame(inputs, display, plan) {
       Ok(None)
     } else {
@@ -217,7 +245,7 @@ fn single_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
     build,
     algorithm: @two_interval.algorithm_version,
     frequency_cpd: Some(frequency_cpd),
-    triplet: None,
+    mode: SingleTarget,
   }
 }
 

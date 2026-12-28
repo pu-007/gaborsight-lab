@@ -7,12 +7,20 @@ priv enum SessionSlot {
 
 ///|
 #derive(Eq)
+priv enum TrainingMode {
+  SingleTarget
+  Triplet(TripletProtocol)
+  ClearImage
+}
+
+///|
+#derive(Eq)
 priv struct TrialStorage {
   slot : SessionSlot
   build : ScienceBuild
   algorithm : String
   frequency_cpd : Double?
-  triplet : TripletProtocol?
+  mode : TrainingMode
 }
 
 ///|

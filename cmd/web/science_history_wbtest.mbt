@@ -21,7 +21,7 @@ fn history_record(storage : TrialStorage, trial : Trial) -> String {
   let record : SavedTrial = {
     version: 1,
     slot: storage.slot,
-    protocol_version: storage.triplet.map(_ => 1),
+    protocol_version: storage.mode.triplet().map(_ => 1),
     trial,
   }
   @json.to_json(record).stringify()

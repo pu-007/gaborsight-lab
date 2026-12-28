@@ -28,6 +28,12 @@ let triplet_legacy_build : ScienceBuild = {
 }
 
 ///|
+let training_source_build : ScienceBuild = {
+  revision: Some("c1694687b784927f93ce15d4f0751a7bf0060c40"),
+  artifact: None,
+}
+
+///|
 fn installed_science() -> ScienceBuild? {
   Some(single_legacy_build)
 }

@@ -1,0 +1,79 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+let science_revision = "c1694687b784927f93ce15d4f0751a7bf0060c40"
+
+///|
+async fn run(program : String, args : Array[String]) -> Unit {
+  ignore(@process.run(program, args, accepted_exit_code=code => code == 0))
+}
+
+///|
+async fn unpack(repo : String, revision : String, dest : String) -> Unit {
+  let archive = dest + ".tar"
+  run("mkdir", [dest])
+  run("git", ["-C", repo, "archive", "--output", archive, revision])
+  run("tar", ["-xf", archive, "-C", dest])
+  run("rm", [archive])
+}
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 5 && args[4].has_prefix("/") else {
+    fail(
+      "Usage: moonx tests/build-training-source.mbtx LAB_GIT LAB_REF SCIENCE_GIT NEW_ABSOLUTE_OUTPUT",
+    )
+  }
+  let root = args[4]
+  let lab = root + "/lab"
+  run("mkdir", ["-m", "700", root])
+  unpack(args[1], args[2], lab)
+  unpack(args[3], science_revision, root + "/science")
+  @fs.write_text(root + "/moon.work", "members = [\"./lab\", \"./science\"]\n")
+  for
+    (template, output) in [
+      ("triplet/renderer.mbt.in", "triplet_renderer.mbt"),
+      ("triplet/renderer_wbtest.mbt.in", "triplet_renderer_wbtest.mbt"),
+      ("clear-demo/adapter.mbt.in", "clear_science.mbt"),
+    ] {
+    run("cp", [lab + "/tests/" + template, lab + "/cmd/web/" + output])
+  }
+  let source = lab + "/cmd/web/science_build.mbt"
+  let original = @fs.read_text(source)
+  guard original.contains(science_revision) &&
+    original.contains("Some(single_legacy_build)") &&
+    original.contains("Some(triplet_legacy_build)") else {
+    fail("The Lab source does not declare the expected Science build providers")
+  }
+  // The source adapter and all training modes report the same Git revision.
+  @fs.write_text(
+    source,
+    original
+    .replace(old="Some(single_legacy_build)", new="Some(training_source_build)")
+    .replace(
+      old="Some(triplet_legacy_build)",
+      new="Some(training_source_build)",
+    ),
+  )
+  // Keep index.html's ordinary entry relative to the Lab origin.
+  let build = "_build/js/debug/build"
+  run("moon", ["-C", lab, "tree"])
+  run("moon", ["-C", lab, "check", "cmd/web", "--target", "js", "--deny-warn"])
+  run("moon", ["-C", lab, "test", "cmd/web", "--deny-warn"])
+  run("moon", ["-C", lab, "build", "cmd/web", "--target", "js"])
+  run("mkdir", ["-p", lab + "/" + build + "/cmd/web"])
+  run("cp", [
+    root + "/" + build + "/pu-007/gaborsight-lab/cmd/web/web.js",
+    lab + "/" + build + "/cmd/web/web.js",
+  ])
+  println("Science source " + science_revision)
+  println("Serve Lab from " + lab)
+}

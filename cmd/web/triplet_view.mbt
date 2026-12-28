@@ -1,8 +1,17 @@
 ///|
-fn session_href(protocol : TripletProtocol?, slot : SessionSlot) -> String {
-  match protocol {
-    Some(protocol) => protocol.href(slot)
-    None => "?mode=single&session=" + slot.name()
+fn TrainingMode::triplet(self : TrainingMode) -> TripletProtocol? {
+  match self {
+    Triplet(protocol) => Some(protocol)
+    _ => None
+  }
+}
+
+///|
+fn TrainingMode::href(self : TrainingMode, slot : SessionSlot) -> String {
+  match self {
+    Triplet(protocol) => protocol.href(slot)
+    ClearImage => "?mode=clear&session=" + slot.name()
+    SingleTarget => "?mode=single&session=" + slot.name()
   }
 }
 
@@ -13,13 +22,22 @@ fn training_links() -> @rabbita.Html {
     attrs=@html.Attrs::build().aria_label("训练模式"),
     [
       @html.a(
-        href=session_href(None, SessionA),
+        href=TrainingMode::SingleTarget.href(SessionA),
         escape=true,
         "进入单图训练",
       ),
       ..[CenterContrast, FlankerSpacing, UnflankedControl].map(protocol => {
         @html.a(href=protocol.href(SessionA), escape=true, protocol.label())
       }),
+      @html.a(
+        href=TrainingMode::ClearImage.href(SessionA),
+        escape=true,
+        if clear_science() is Some(_) {
+          "进入清晰图像演示"
+        } else {
+          "清晰图像演示（需源码组合）"
+        },
+      ),
     ],
   )
 }
