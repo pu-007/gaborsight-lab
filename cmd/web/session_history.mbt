@@ -194,6 +194,12 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
   if trial.frequency_cpd is Some(_) {
     header.push("frequency_cpd")
   }
+  let packaged = trial.plan.source.science_package is Some(_)
+  if packaged {
+    header.append([
+      "science_version", "science_source_kind", "science_package_sha256",
+    ])
+  }
   let protocol = trial.plan.triplet.map(condition => condition.protocol)
   if protocol is Some(_) {
     header.append([
@@ -239,6 +245,13 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     ])
     if trial.frequency_cpd is Some(frequency) {
       cells.push(frequency.to_string())
+    }
+    if packaged {
+      match attempt.source.science_package {
+        Some(artifact) =>
+          cells.append([artifact.version, artifact.kind, artifact.sha256])
+        None => cells.append(["", "", ""])
+      }
     }
     if protocol is Some(protocol) {
       append_triplet_csv(cells, protocol, attempt)
@@ -306,7 +319,11 @@ fn session_history(
     }
     let plan = attempt.plan_id
     let id = attempt.id
-    let revision = attempt.source.science_revision.unwrap_or("未记录")
+    let source = match attempt.source.science_package {
+      Some(artifact) =>
+        artifact.version + " · " + artifact.kind + " · ZIP " + artifact.sha256
+      None => attempt.source.science_revision.unwrap_or("未记录")
+    }
     let algorithm = attempt.source.algorithm_version
     let viewing = match attempt.calibration {
       Some({ distance_mm, card_buffer_px, .. }) =>
@@ -324,7 +341,7 @@ fn session_history(
         @html.p(viewing),
         @html.p("应答前 · " + history_staircase(attempt.staircase_before)),
         @html.p("应答后 · " + after),
-        @html.p("计划算法 \{algorithm} · Science \{revision}"),
+        @html.p("计划算法 \{algorithm} · Science \{source}"),
       ]),
     ])
   })

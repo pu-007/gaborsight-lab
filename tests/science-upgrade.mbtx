@@ -1,0 +1,175 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let workflow =
+  #|import copy, csv, functools, json, sys, threading
+  #|from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+  #|from pathlib import Path
+  #|from playwright.sync_api import expect, sync_playwright
+  #|
+  #|root, output, binary, old = map(Path, sys.argv[1:5])
+  #|stamp = json.loads(Path(sys.argv[5]).read_text())
+  #|old_triplet = Path(sys.argv[6]) if len(sys.argv) > 6 else None
+  #|assert sys.platform == 'linux'
+  #|with binary.open('rb') as source:
+  #|    assert source.read(4) == bytes.fromhex('7f454c46')
+  #|output.mkdir(mode=0o700)
+  #|class Handler(SimpleHTTPRequestHandler):
+  #|    def log_message(self, *_): pass
+  #|server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=root))
+  #|threading.Thread(target=server.serve_forever, daemon=True).start()
+  #|origin = f'http://127.0.0.1:{server.server_port}/'
+  #|mode = '?mode=single&session='
+  #|prefix = 'gabor-sight:single:training:v1:'
+  #|suffix = f':{stamp["kind"]}:{stamp["sha256"]}'
+  #|revision = '1c5ae7764b2d479d2c2916fbb76e544935b936f0'
+  #|
+  #|def put(key,value):
+  #|    page.evaluate('([key,value]) => localStorage.setItem(key,value)', [key,value])
+  #|
+  #|def saved(key):
+  #|    return page.evaluate('key => localStorage.getItem(key)',key)
+  #|
+  #|def download(label,path):
+  #|    button = page.get_by_role('button',name=label,exact=True)
+  #|    with page.expect_download(timeout=6000) as result:
+  #|        button.click()
+  #|    result.value.save_as(path)
+  #|    return path.read_text()
+  #|
+  #|def open_read_only(key, raw, url, name, replay=None):
+  #|    put(key, raw)
+  #|    page.goto(origin+url)
+  #|    expect(page.get_by_role('link',name='查看旧会话')).to_be_visible()
+  #|    page.get_by_role('link',name='查看旧会话').press('Enter')
+  #|    expect(page.locator('#legacy-notice')).to_contain_text('续跑需使用原构建')
+  #|    assert page.locator('#enter, #trial-start, #trial-stop').count() == 0
+  #|    assert download('下载原始检查点',output/f'{name}-original.json') == raw
+  #|    file = (replay or output)/f'{name}.json'
+  #|    report = json.loads(download('导出 JSON',file))
+  #|    csv_file = file.with_suffix('.csv')
+  #|    download('导出 CSV',csv_file)
+  #|    with csv_file.open(newline='') as stream:
+  #|        rows = list(csv.DictReader(stream))
+  #|    assert saved(key) == raw and saved(key+suffix) is None
+  #|    return report, rows
+  #|
+  #|try:
+  #|    with sync_playwright() as pw:
+  #|        browser = pw.chromium.launch(headless=True,executable_path=binary)
+  #|        context = browser.new_context(viewport={'width':1440,'height':900},accept_downloads=True)
+  #|        context.route('**/*',lambda r: r.continue_() if r.request.url.startswith((origin,'blob:'+origin)) else r.abort())
+  #|        page = context.new_page()
+  #|        errors = []
+  #|        page.on('pageerror',lambda err: errors.append(str(err)))
+  #|        page.goto(origin)
+  #|        (output/'finished').mkdir()
+  #|        for slot in ('a','b'):
+  #|            original = json.loads((old/f'{slot}.json').read_text())
+  #|            raw = json.dumps(original['checkpoint'],separators=(',',':'))
+  #|            doc, rows = open_read_only(prefix+slot,raw,mode+slot,slot,output/'finished')
+  #|            assert doc['result'] == original['result']
+  #|            assert doc['checkpoint']['trial']['attempts'] == original['checkpoint']['trial']['attempts']
+  #|            assert all(row['science_revision']==revision for row in rows)
+  #|        raw = (old/'a-open-checkpoint.json').read_text()
+  #|        doc, rows = open_read_only(prefix+'a',raw,mode+'a','open')
+  #|        before = json.loads(raw)['trial']
+  #|        archived = doc['checkpoint']['trial']
+  #|        assert before['active']['id'] == 2 and before['active']['outcome'] == 'InProgress'
+  #|        assert archived['stage'] == 'Retry' and archived.get('active') is None
+  #|        assert archived['plan'] == before['plan'] and archived['staircase'] == before['staircase']
+  #|        assert archived['attempts'] == [*before['attempts'],dict(before['active'],outcome=['Invalid','PageRestart'])]
+  #|        assert doc['result']['valid_count'] == doc['result']['invalid_count'] == 1 and doc['result']['threshold'] is None
+  #|        assert rows[1]['status'] == 'invalid' and rows[1]['invalid_reason'] == 'PageRestart'
+  #|        assert rows[1]['cursor_before'] == '48271' and not rows[1]['cursor_after'] and not rows[1]['selected']
+  #|        assert all(r['science_revision']==revision for r in rows)
+  #|        accepted = json.loads(raw)
+  #|        for field in ('unknown','mixed','algorithm','slot','forged_step'):
+  #|            changed = copy.deepcopy(accepted)
+  #|            trial = changed['trial']
+  #|            if field == 'unknown': trial['plan']['source']['science_revision']='0'*40
+  #|            if field == 'mixed': trial['attempts'][0]['source']['science_package']=stamp
+  #|            if field == 'algorithm': trial['active']['source']['algorithm_version']='unknown'
+  #|            if field == 'slot': changed['slot']='SessionB'
+  #|            if field == 'forged_step': trial['attempts'][0]['step']=0.1
+  #|            bad = json.dumps(changed)
+  #|            put(prefix+'a',bad)
+  #|            page.reload()
+  #|            expect(page.locator('#legacy-notice')).to_contain_text('未找到通过校验')
+  #|            assert page.get_by_role('button',name='导出 JSON').count()==0 and saved(prefix+'a')==bad
+  #|        put(prefix+'a',raw)
+  #|        page.get_by_role('link',name='返回当前构建的会话').click()
+  #|        expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
+  #|        page.locator('#enter').press('Enter')
+  #|        expect(page.locator('#distance')).to_be_visible()
+  #|        page.locator('#distance').fill('500')
+  #|        page.locator('#confirm').click()
+  #|        page.locator('#trial-practice').click()
+  #|        expect(page.locator('#trial-status')).to_contain_text('按 1 选择',timeout=5000)
+  #|        page.keyboard.press('1')
+  #|        expect(page.locator('#trial-start')).to_be_focused()
+  #|        page.keyboard.press('Enter')
+  #|        expect(page.locator('#trial-status')).to_contain_text('按 1 选择',timeout=5000)
+  #|        page.keyboard.press('1')
+  #|        expect(page.locator('#trial-status')).to_contain_text('作答正确')
+  #|        assert saved(prefix+'a') == raw and saved(prefix+'b'+suffix) is None
+  #|        fresh = json.loads(saved(prefix+'a'+suffix))['trial']
+  #|        assert len(fresh['attempts'])==1 and fresh['attempts'][0]['id']==1
+  #|        assert fresh['plan']['source']['science_package']==stamp
+  #|        assert all('science_revision' not in p['source'] and p['source']['science_package']==stamp
+  #|                   for p in (fresh['plan'],fresh['next_plan'],fresh['attempts'][0],fresh['attempts'][0]['plan_snapshot']))
+  #|        page.keyboard.press('Escape')
+  #|        page.wait_for_function('!document.fullscreenElement')
+  #|        page.get_by_role('link',name='会话 b',exact=True).click()
+  #|        expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
+  #|        if old_triplet:
+  #|            for file, label, protocol in [('contrast-a','contrast','triplet_center_contrast_2ifc'),
+  #|                    ('spacing-a','spacing','triplet_flanker_spacing_2ifc'),('control-a','control','triplet_unflanked_control_2ifc')]:
+  #|                original = json.loads((old_triplet/f'{file}.json').read_text())
+  #|                triplet_key = f'gabor-sight:{protocol}:v1:a'
+  #|                url = f'?mode=triplet&protocol={label}&session=a'
+  #|                legacy = json.dumps(original['checkpoint'],separators=(',',':'))
+  #|                reopened, rows = open_read_only(triplet_key,legacy,url,file)
+  #|                assert reopened['result']==original['result']
+  #|                assert reopened['checkpoint']['trial']['attempts']==original['checkpoint']['trial']['attempts']
+  #|                assert all(r['science_revision']=='db05214ff70e81e715b5ec2ae1057fed5aa64835' for r in rows)
+  #|        assert not errors,errors
+  #|        context.close()
+  #|        browser.close()
+  #|        print('Original checkpoints, read-only exports, denied mutations and new source isolation verified')
+  #|finally:
+  #|    server.shutdown()
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 7 || args.length() == 8 else {
+    fail(
+      "Usage: moonx tests/science-upgrade.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM OLD_SINGLE_EVIDENCE SCIENCE_STAMP_JSON [OLD_TRIPLET_EVIDENCE]",
+    )
+  }
+  ignore(
+    @process.run(
+      args[3],
+      [
+        "-I",
+        "-c",
+        workflow,
+        args[1],
+        args[2],
+        args[4],
+        args[5],
+        args[6],
+        ..args[7:],
+      ],
+      inherit_env=false,
+      extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
+      accepted_exit_code=code => code == 0,
+    ),
+  )
+}

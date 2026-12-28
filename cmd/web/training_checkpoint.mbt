@@ -1,0 +1,50 @@
+///|
+/// Start at the slot's seed. Each valid attempt advances once. Invalid
+/// attempts retain the expected draw, stimulus and staircase.
+fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
+  let (initial, plan_at, advance) : (
+    StaircaseState,
+    (Int32, StaircaseState) -> TrialPlan,
+    StaircaseAdvance,
+  ) = match storage.triplet {
+    Some(protocol) =>
+      (
+        triplet_initial(protocol, storage.slot),
+        (id, state) => triplet_plan(protocol, id, state, build=storage.build),
+        triplet_advance,
+      )
+    None =>
+      (
+        single_initial(storage.slot),
+        (id, state) => {
+          single_plan(
+            id,
+            try! @two_interval.State::new(state.cursor),
+            state.contrast,
+            build=storage.build,
+          )
+        },
+        single_advance,
+      )
+  }
+  let mut state = initial
+  let mut pending = Some(plan_at(1, state))
+  for attempt in trial.attempts {
+    guard pending is Some(plan) &&
+      attempt.plan_snapshot == Some(plan) &&
+      attempt.staircase_before == Some(state) else {
+      return false
+    }
+    if attempt.outcome is Valid(selected) {
+      let (after, step, next) = advance(plan, state, selected == plan.target)
+      guard attempt.staircase_after == Some(after) && attempt.step == Some(step) else {
+        return false
+      }
+      state = after
+      pending = next
+    }
+  }
+  trial.staircase == Some(state) &&
+  (if trial.stage == Complete { trial.next_plan } else { Some(trial.plan) }) ==
+  pending
+}

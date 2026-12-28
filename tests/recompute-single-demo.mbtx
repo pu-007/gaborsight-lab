@@ -14,7 +14,11 @@ let replay =
   #|root = Path(sys.argv[1])
   #|revision = '1c5ae7764b2d479d2c2916fbb76e544935b936f0'
   #|width, height, dpr = map(int, sys.argv[2:5])
-  #|mutations = sys.argv[5:] == ['--mutations']
+  #|extra = sys.argv[5:]
+  #|mutations = '--mutations' in extra
+  #|extra = [value for value in extra if value != '--mutations']
+  #|assert len(extra) <= 1
+  #|stamp = json.loads(Path(extra[0]).read_text()) if extra else None
   #|
   #|def expected_calibrations(slot):
   #|    settings = [(401, 500, 1)] * 2 + [(428, 550, 2)] * 3 if slot == 'a' else [(401, 600, 1)]
@@ -72,7 +76,13 @@ let replay =
   #|        assert row['session'] == slot and Decimal(row['frequency_cpd']) == cpd
   #|        assert attempt['id'] == int(row['attempt']) == index
   #|        assert attempt['plan_id'] == int(row['plan']) == plan
-  #|        assert attempt['source']['science_revision'] == row['science_revision'] == revision
+  #|        if stamp:
+  #|            assert attempt['source'].get('science_revision') is None and row['science_revision'] == ''
+  #|            assert attempt['source']['science_package'] == stamp
+  #|            assert [row[k] for k in ('science_version','science_source_kind','science_package_sha256')] == [stamp[k] for k in ('version','kind','sha256')]
+  #|        else:
+  #|            assert attempt['source']['science_revision'] == row['science_revision'] == revision
+  #|            assert 'science_package' not in attempt['source'] and 'science_version' not in row
   #|        assert attempt['source']['algorithm_version'] == row['algorithm_version'] == 'minstd-rand-2ifc-v1'
   #|        assert attempt['source']['random_states'] == [row['draw_before'], row['draw_after']] == [str(cursor), str(drawn)]
   #|        assert attempt['contrast'] == Decimal(row['stimulus_contrast']) == contrast
@@ -123,9 +133,9 @@ let replay =
 ///|
 fn main {
   let args = @env.args()
-  guard args.length() == 6 || (args.length() == 7 && args[6] == "--mutations") else {
+  guard args.length() >= 6 && args.length() <= 8 else {
     fail(
-      "Usage: moonx tests/recompute-single-demo.mbtx DOWNLOAD_DIRECTORY PYTHON WIDTH HEIGHT DPR [--mutations]",
+      "Usage: moonx tests/recompute-single-demo.mbtx DOWNLOAD_DIRECTORY PYTHON WIDTH HEIGHT DPR [--mutations] [SCIENCE_STAMP_JSON]",
     )
   }
   ignore(

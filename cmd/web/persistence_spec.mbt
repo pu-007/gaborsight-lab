@@ -9,7 +9,7 @@ priv enum SessionSlot {
 #derive(Eq)
 priv struct TrialStorage {
   slot : SessionSlot
-  revision : String
+  build : ScienceBuild
   algorithm : String
   frequency_cpd : Double?
   triplet : TripletProtocol?
@@ -17,8 +17,11 @@ priv struct TrialStorage {
 
 ///|
 /// Load a versioned boundary for this slot and protocol. Reject unreadable or
-/// incompatible records before starting. An open attempt becomes one invalid
-/// attempt and retains the plan. Calibration always belongs to the new page.
+/// incompatible records before starting. The checkpoint's plans and attempts
+/// must match the configured Science build. An open attempt becomes one
+/// invalid attempt and retains the plan in the returned view. Calibration
+/// belongs to the new page. The caller can also use this view for a read-only
+/// history while preserving the bytes of its original checkpoint.
 declare fn restore_trial(storage : TrialStorage, raw : String) -> Trial?
 
 ///|

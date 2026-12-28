@@ -44,6 +44,16 @@ fn main {
     ] {
     run("cp", [lab + "/tests/triplet/" + template, lab + "/cmd/web/" + output])
   }
+  let source = lab + "/cmd/web/science_build.mbt"
+  let original = @fs.read_text(source)
+  // Even the single-target entry now executes Science from this Git archive.
+  @fs.write_text(
+    source,
+    original.replace(
+      old="Some(single_legacy_build)",
+      new="Some(triplet_legacy_build)",
+    ),
+  )
   // Keep index.html's ordinary entry relative to the Lab origin.
   let build = "_build/js/debug/build"
   run("moon", ["-C", lab, "tree"])

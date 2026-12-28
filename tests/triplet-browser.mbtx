@@ -15,6 +15,7 @@ let workflow =
   #|
   #|root, output, binary = map(Path, sys.argv[1:4])
   #|legacy = json.loads(Path(sys.argv[4]).read_text())['checkpoint']
+  #|stamp = json.loads(Path(sys.argv[5]).read_text()) if len(sys.argv) > 5 else None
   #|assert sys.platform == 'linux'
   #|with binary.open('rb') as source:
   #|    assert source.read(4) == bytes.fromhex('7f454c46')
@@ -31,7 +32,8 @@ let workflow =
   #|oldkey = 'gabor-sight:single:training:v1:a'
   #|
   #|def key(protocol, slot='a'):
-  #|    return f'gabor-sight:{protocols[protocol]}:v1:{slot}'
+  #|    suffix = f':{stamp["kind"]}:{stamp["sha256"]}' if stamp else ''
+  #|    return f'gabor-sight:{protocols[protocol]}:v1:{slot}{suffix}'
   #|
   #|def raw(key):
   #|    return page.evaluate('key => localStorage.getItem(key)', key)
@@ -166,7 +168,12 @@ let workflow =
   #|    page.evaluate('([key, data]) => localStorage.setItem(key, JSON.stringify(data))', [oldkey, legacy])
   #|    original = raw(oldkey)
   #|    page.get_by_role('link', name='进入单图训练', exact=True).press('Enter')
-  #|    expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
+  #|    if page.get_by_role('link', name='查看旧会话').count():
+  #|        page.get_by_role('link', name='查看旧会话').click()
+  #|        expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
+  #|        page.get_by_role('link', name='返回当前构建的会话').click()
+  #|    else:
+  #|        expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
   #|    expect(page.locator('#trial-storage-status')).to_have_count(0)
   #|    navigate('contrast')
   #|    assert trial('contrast') is None
@@ -307,15 +314,15 @@ let workflow =
 ///|
 fn main {
   let args = @env.args()
-  guard args.length() == 6 else {
+  guard args.length() == 6 || args.length() == 7 else {
     fail(
-      "Usage: moonx tests/triplet-browser.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM LEGACY_SINGLE_JSON",
+      "Usage: moonx tests/triplet-browser.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM LEGACY_SINGLE_JSON [SCIENCE_STAMP_JSON]",
     )
   }
   ignore(
     @process.run(
       args[3],
-      ["-I", "-c", workflow, args[1], args[2], args[4], args[5]],
+      ["-I", "-c", workflow, args[1], args[2], args[4], args[5], ..args[6:]],
       inherit_env=false,
       extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
       accepted_exit_code=code => code == 0,

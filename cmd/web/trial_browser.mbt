@@ -219,6 +219,7 @@ priv enum SessionMsg {
   RetrySave
   ExportJson
   ExportCsv
+  ExportOriginal
 }
 
 ///|
@@ -383,6 +384,7 @@ fn session_update(
         (next, effect)
       }
     }
+    ExportOriginal => (state, @cmd.none)
     RetrySave => {
       guard state.pending_save is Some(trial) && renderer is Some(renderer) else {
         return (state, @cmd.none)

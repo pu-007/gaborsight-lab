@@ -12,7 +12,8 @@ let workflow =
   #|from pathlib import Path
   #|from playwright.sync_api import expect, sync_playwright
   #|
-  #|root, output, binary = map(Path, sys.argv[1:])
+  #|root, output, binary = map(Path, sys.argv[1:4])
+  #|stamp = json.loads(Path(sys.argv[4]).read_text()) if len(sys.argv) > 4 else None
   #|assert sys.platform == 'linux'
   #|with binary.open('rb') as source:
   #|    assert source.read(4) == bytes.fromhex("7f454c46")
@@ -24,8 +25,12 @@ let workflow =
   #|threading.Thread(target=server.serve_forever, daemon=True).start()
   #|origin = f'http://127.0.0.1:{server.server_port}'
   #|
+  #|def checkpoint_raw(slot):
+  #|    suffix = f':{stamp["kind"]}:{stamp["sha256"]}' if stamp else ''
+  #|    return page.evaluate('key => localStorage.getItem(key)', 'gabor-sight:single:training:v1:' + slot + suffix)
+  #|
   #|def checkpoint(slot):
-  #|    raw = page.evaluate('key => localStorage.getItem(key)', 'gabor-sight:single:training:v1:' + slot)
+  #|    raw = checkpoint_raw(slot)
   #|    return json.loads(raw)['trial'] if raw else None
   #|
   #|def shot(label):
@@ -105,7 +110,7 @@ let workflow =
   #|    assert not page.evaluate('!!document.fullscreenElement')
   #|
   #|try:
-  #|    with sync_playwright() as pw, tempfile.TemporaryDirectory(prefix='gs102-', dir='/tmp') as temp:
+  #|    with sync_playwright() as pw, tempfile.TemporaryDirectory(prefix='profiles-', dir=output) as temp:
   #|        def launch(width, height):
   #|            viewport = dict(width=width, height=height)
   #|            context = pw.chromium.launch_persistent_context(profile, executable_path=binary, headless=True,
@@ -162,6 +167,7 @@ let workflow =
   #|            page.keyboard.press('Enter')
   #|            wait_phase('first')
   #|            open_attempt = checkpoint('a')
+  #|            (case/'a-open-checkpoint.json').write_text(checkpoint_raw('a'))
   #|            if dpr == 1:
   #|                # A real pagehide reaches the focus-loss adapter on navigation.
   #|                page.reload()
@@ -263,15 +269,15 @@ let workflow =
 ///|
 fn main {
   let args = @env.args()
-  guard args.length() == 5 else {
+  guard args.length() == 5 || args.length() == 6 else {
     fail(
-      "Usage: moonx tests/single-demo.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM",
+      "Usage: moonx tests/single-demo.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM [SCIENCE_STAMP_JSON]",
     )
   }
   ignore(
     @process.run(
       args[3],
-      ["-I", "-c", workflow, args[1], args[2], args[4]],
+      ["-I", "-c", workflow, args[1], args[2], args[4], ..args[5:]],
       inherit_env=false,
       extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
       accepted_exit_code=code => code == 0,

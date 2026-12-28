@@ -26,11 +26,17 @@ priv struct Training {
 fn lab(
   training? : Training,
   triplet? : TripletProtocol,
+  source_pending~ : Bool = false,
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let training_page = training is Some(_)
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
   let storage = training.map(fn(config) { config.storage })
+  let has_legacy = match storage {
+    Some(store) if store.key() != store.legacy_key() =>
+      !read_trial_checkpoint(store.legacy_key()).is_empty()
+    _ => false
+  }
   let (trial, storage_blocked) = match training {
     Some(config) => {
       let raw = read_trial_checkpoint(config.storage.key())
@@ -86,7 +92,7 @@ fn lab(
                 escape=true,
                 "Science ↗",
               ),
-              ..if triplet is Some(_) && !training_page {
+              ..if (triplet is Some(_) || source_pending) && !training_page {
                 []
               } else {
                 [
@@ -118,6 +124,12 @@ fn lab(
             ),
             ..triplet.map(triplet_instructions).unwrap_or([]),
             @html.a(href="./", escape=true, "返回协议预览"),
+          ]
+        } else if source_pending {
+          [
+            @html.p(
+              "当前构建缺少经过核验的 Science 来源，训练入口暂不可用。",
+            ),
           ]
         } else if triplet is Some(protocol) {
           [
@@ -181,6 +193,18 @@ fn lab(
                   "会话 b",
                 ),
               ]),
+              ..if has_legacy {
+                [
+                  @html.a(
+                    href=session_href(storage.triplet, storage.slot) +
+                      "&history=legacy",
+                    escape=true,
+                    "查看旧会话",
+                  ),
+                ]
+              } else {
+                []
+              },
               ..if session.storage_blocked {
                 []
               } else {
@@ -210,18 +234,37 @@ extern "js" fn query_value(name : String) -> String =
 fn main {
   @rabbita.new(() => {
     let slot = if query_value("session") == "b" { SessionB } else { SessionA }
+    let legacy = query_value("history") == "legacy"
     let training = match query_value("mode") {
-      "single" => Some(single_training(query_value("session")))
+      "single" => {
+        if legacy {
+          return legacy_history(single_storage(slot, single_legacy_build))
+        }
+        guard installed_science() is Some(build) else {
+          return lab(source_pending=true)
+        }
+        Some(single_training(slot, build))
+      }
       "triplet" => {
         let protocol = match query_value("protocol") {
           "spacing" => FlankerSpacing
           "control" => UnflankedControl
-          _ => CenterContrast
+          "contrast" | "" => CenterContrast
+          _ => return lab()
         }
-        let training = triplet_renderer().map(renderer => {
-          triplet_training(protocol, slot, renderer)
+        if legacy {
+          return legacy_history(triplet_storage(protocol, slot))
+        }
+        let training = triplet_renderer().bind(renderer => {
+          triplet_science().map(build => {
+            triplet_training(protocol, slot, renderer, build)
+          })
         })
-        return lab(training?, triplet=protocol)
+        return lab(
+          training?,
+          triplet=protocol,
+          source_pending=triplet_science() is None,
+        )
       }
       _ => None
     }

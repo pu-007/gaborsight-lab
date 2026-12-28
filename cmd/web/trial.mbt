@@ -5,6 +5,7 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
     target,
     source: {
       science_revision: None,
+      science_package: None,
       algorithm_version: "fixed",
       random_states: None,
     },

@@ -1,7 +1,4 @@
 ///|
-let triplet_science_revision = "db05214ff70e81e715b5ec2ae1057fed5aa64835"
-
-///|
 let triplet_protocol_version = 1
 
 ///|
@@ -99,6 +96,7 @@ fn triplet_plan(
   protocol : TripletProtocol,
   id : Int32,
   state : StaircaseState,
+  build~ : ScienceBuild = triplet_legacy_build,
 ) -> TrialPlan {
   let draw = (try! @two_interval.State::new(state.cursor)).plan()
   let (first, _) = draw.target_flags()
@@ -109,7 +107,8 @@ fn triplet_plan(
     contrast: state.contrast,
     triplet: Some(triplet_condition(protocol, state.spacing_lambda)),
     source: {
-      science_revision: Some(triplet_science_revision),
+      science_revision: build.revision,
+      science_package: build.artifact,
       algorithm_version: @two_interval.algorithm_version,
       random_states: Some((draw.state_before.value, draw.state_after.value)),
     },
@@ -141,7 +140,7 @@ fn triplet_advance(
   }
   let after : StaircaseState = { cursor, streak, contrast, spacing_lambda, }
   let next = if plan.id < 4 {
-    Some(triplet_plan(protocol, plan.id + 1, after))
+    Some(triplet_plan(protocol, plan.id + 1, after, build=plan.source.build()))
   } else {
     None
   }
@@ -162,10 +161,11 @@ fn triplet_initial(
 fn triplet_storage(
   protocol : TripletProtocol,
   slot : SessionSlot,
+  build~ : ScienceBuild = triplet_legacy_build,
 ) -> TrialStorage {
   {
     slot,
-    revision: triplet_science_revision,
+    build,
     algorithm: @two_interval.algorithm_version,
     frequency_cpd: Some(6),
     triplet: Some(protocol),
@@ -177,16 +177,17 @@ fn triplet_training(
   protocol : TripletProtocol,
   slot : SessionSlot,
   renderer : TrialRenderer,
+  build : ScienceBuild,
 ) -> Training {
   let initial = triplet_initial(protocol, slot)
-  let practice = triplet_plan(protocol, 1, { ..initial, cursor: 23L, })
+  let practice = triplet_plan(protocol, 1, { ..initial, cursor: 23L, }, build~)
   let fresh = trial_state(
-    triplet_plan(protocol, 1, initial),
+    triplet_plan(protocol, 1, initial, build~),
     staircase=initial,
     frequency_cpd=6,
   )
   {
-    storage: triplet_storage(protocol, slot),
+    storage: triplet_storage(protocol, slot, build~),
     fresh,
     practice,
     renderer,

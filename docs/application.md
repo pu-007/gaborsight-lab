@@ -81,3 +81,9 @@ JSON 的 `export_version` 是下载格式版本。`checkpoint` 内保留计划�
 CSV 每个尝试一行，按会话槽与尝试号标识，`plan` 可因重试重复出现。演示行包含 `frequency_cpd`。`status` 为 `valid` 或 `invalid`，无效行给出 `invalid_reason`。`target` 和 `selected` 用 1 或 2 表示时段。`draw_before`、`draw_after` 是计划的抽样前后状态。`cursor_before`、`cursor_after` 是已提交的阶梯边界，游标以十进制记录。对比度和请求步长表示无量纲比例，连中按次计。卡宽用 mm 与缓冲像素记录，视距用 mm，显示尺寸用 CSS 像素与缓冲像素。JSON 的事件时间以本页 `performance.now()` 的毫秒计，CSV 的 `response_ms` 是同一应答窗内的用时。未发生的事件、未记载的校准和无效尝试未提交的后阶梯在 JSON 尝试对象中可省略，CSV 为空字段。CSV 对逗号、双引号或换行进行双引号转义。
 
 JSON 和 CSV 均记录每次尝试的 `calibration_epoch`。重新确认开启新批次。重启时从最后一次已保存的尝试接续批次，并再次校准。训练从 `?mode=single&session=a` 和 `?mode=single&session=b` 恢复。[浏览器回归](testing.md#复跑与下载复算)覆盖刷新、进程重启、两槽和下载。
+
+### Science 来源与旧会话
+
+单图原有 v1 键仅识别 Science 0.1.0 首发源码 1c5ae7764b2d479d2c2916fbb76e544935b936f0。三图 v1 键按对比度、间距、无侧翼对照分别识别固定源码 db05214ff70e81e715b5ec2ae1057fed5aa64835。更早源码演示的其他键仍由原组合处理。读入时按同一会话的种子、计划、应答、校准和阶梯复算，并检查计划及每次尝试的来源。不同协议、槽位、来源、未知算法或重放不符的记录会被拒绝。
+
+更新构建使用独立存储键，保留旧键的原始值。界面通过「查看旧会话」打开通过校验的旧记录，并提供原始检查点和整理后的 JSON/CSV。旧构建留下开放尝试时，只读导出标为 PageRestart，原件仍保留开放状态。要续跑可回到相同来源的原构建。新包的导出记录实际依赖版本、解析方式及 ZIP 摘要，与发布 Git 提交证据分别记录。

@@ -1,7 +1,4 @@
 ///|
-let science_revision = "1c5ae7764b2d479d2c2916fbb76e544935b936f0"
-
-///|
 let single_plan_count = 4
 
 ///|
@@ -9,6 +6,7 @@ fn single_plan(
   id : Int32,
   cursor : @two_interval.State,
   contrast : Double,
+  build~ : ScienceBuild,
 ) -> TrialPlan {
   let plan = cursor.plan()
   let target = if plan.target_interval == @two_interval.First {
@@ -17,7 +15,8 @@ fn single_plan(
     Second
   }
   let source : TrialPlanSource = {
-    science_revision: Some(science_revision),
+    science_revision: build.revision,
+    science_package: build.artifact,
     algorithm_version: @two_interval.algorithm_version,
     random_states: Some((plan.state_before.value, plan.state_after.value)),
   }
@@ -67,7 +66,12 @@ fn single_advance(
   }
   let next = if plan.id < single_plan_count {
     Some(
-      single_plan(plan.id + 1, try! @two_interval.State::new(cursor), contrast),
+      single_plan(
+        plan.id + 1,
+        try! @two_interval.State::new(cursor),
+        contrast,
+        build=plan.source.build(),
+      ),
     )
   } else {
     None
@@ -206,33 +210,47 @@ extern "js" fn single_clear_pixels() =
   #| }
 
 ///|
-fn single_training(slot_name : String) -> Training {
-  let (slot, frequency_cpd, seed) = if slot_name == "b" {
-    (SessionB, 4.0, 30000L)
-  } else {
-    (SessionA, 2.0, 1L)
+fn single_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
+  let frequency_cpd = if slot == SessionB { 4.0 } else { 2.0 }
+  {
+    slot,
+    build,
+    algorithm: @two_interval.algorithm_version,
+    frequency_cpd: Some(frequency_cpd),
+    triplet: None,
   }
+}
+
+///|
+fn single_initial(slot : SessionSlot) -> StaircaseState {
+  {
+    cursor: if slot == SessionB {
+      30000L
+    } else {
+      1L
+    },
+    streak: 0,
+    contrast: 0.4,
+    spacing_lambda: None,
+  }
+}
+
+///|
+fn single_training(slot : SessionSlot, build : ScienceBuild) -> Training {
+  let storage = single_storage(slot, build)
+  let frequency_cpd = storage.frequency_cpd.unwrap()
+  let initial = single_initial(slot)
+  let seed = initial.cursor
   let start = try! @two_interval.State::new(seed)
   let practice_seed = try! @two_interval.State::new(23L)
-  let practice = single_plan(1, practice_seed, 0.6)
+  let practice = single_plan(1, practice_seed, 0.6, build~)
   let fresh = trial_state(
-    single_plan(1, start, 0.4),
-    staircase={
-      cursor: start.value,
-      streak: 0,
-      contrast: 0.4,
-      spacing_lambda: None,
-    },
+    single_plan(1, start, 0.4, build~),
+    staircase=initial,
     frequency_cpd~,
   )
   {
-    storage: {
-      slot,
-      revision: science_revision,
-      algorithm: @two_interval.algorithm_version,
-      frequency_cpd: Some(frequency_cpd),
-      triplet: None,
-    },
+    storage,
     fresh,
     practice,
     renderer: single_renderer(frequency_cpd),

@@ -17,6 +17,17 @@ fn SessionSlot::name(self : SessionSlot) -> String {
 
 ///|
 fn TrialStorage::key(self : TrialStorage) -> String {
+  let base = self.legacy_key()
+  match self.build.artifact {
+    Some(value) => base + ":" + value.kind + ":" + value.sha256
+    None if self.triplet is None && self.build == triplet_legacy_build =>
+      base + ":source:" + self.build.revision.unwrap()
+    None => base
+  }
+}
+
+///|
+fn TrialStorage::legacy_key(self : TrialStorage) -> String {
   if self.triplet is Some(protocol) {
     return "gabor-sight:" +
       protocol.id() +
@@ -49,7 +60,9 @@ extern "js" fn write_trial_checkpoint(key : String, value : String) -> Bool =
 
 ///|
 fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
-  guard plan.triplet.map(condition => condition.protocol) == storage.triplet else {
+  guard plan.triplet.map(condition => condition.protocol) == storage.triplet &&
+    plan.source.build() == storage.build &&
+    plan.source.algorithm_version == storage.algorithm else {
     return false
   }
   if plan.triplet is Some(condition) {
@@ -71,17 +84,15 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
       None
     }
     return plan ==
-      triplet_plan(condition.protocol, plan.id, {
-        cursor,
-        streak: 0,
-        contrast: plan.contrast,
-        spacing_lambda,
-      }) &&
+      triplet_plan(
+        condition.protocol,
+        plan.id,
+        { cursor, streak: 0, contrast: plan.contrast, spacing_lambda, },
+        build=storage.build,
+      ) &&
       plan.id > 0
   }
   plan.id > 0 &&
-  plan.source.science_revision == Some(storage.revision) &&
-  plan.source.algorithm_version == storage.algorithm &&
   plan.contrast >= 0 &&
   plan.contrast <= 1 &&
   plan.stimulus_ms.is_finite() &&
@@ -199,8 +210,11 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
     }
   }
   let triplet = storage.triplet is Some(_)
-  if storage.triplet is Some(protocol) &&
-    !triplet_checkpoint(protocol, storage.slot, trial) {
+  let replay = triplet ||
+    storage.build == single_legacy_build ||
+    storage.build == triplet_legacy_build ||
+    storage.build.artifact is Some(_)
+  if replay && !training_checkpoint(storage, trial) {
     return false
   }
   let mut accepted = 0
@@ -209,7 +223,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   for index, attempt in trial.attempts {
     guard attempt.id == index + 1 &&
       attempt.plan_id > last_committed &&
-      attempt.source.science_revision == Some(storage.revision) &&
+      attempt.source.build() == storage.build &&
       attempt.source.algorithm_version == storage.algorithm &&
       (
         storage.frequency_cpd is None ||
@@ -218,7 +232,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       (match attempt.plan_snapshot {
         Some(plan) =>
           checkpoint_plan(storage, plan) && checkpoint_attempt(plan, attempt)
-        None => storage.triplet is None
+        None => !replay
       }) else {
       return false
     }
@@ -273,7 +287,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
 }
 
 ///|
-fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
+fn decode_trial(storage : TrialStorage, raw : String) -> SavedTrial? {
   guard !raw.is_empty() && raw != "null" else { return None }
   let record : SavedTrial = @json.from_json(@json.parse(raw)) catch {
     _ => return None
@@ -285,6 +299,12 @@ fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
     valid_checkpoint(storage, record.trial) else {
     return None
   }
+  Some(record)
+}
+
+///|
+fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
+  guard decode_trial(storage, raw) is Some(record) else { return None }
   let trial = record.trial
   let required_calibration_epoch = if storage.frequency_cpd is Some(_) {
     trial.last_calibration_epoch() + 1

@@ -187,6 +187,7 @@ test "retry requires a newer calibration epoch and keeps the same plan" {
 test "a source plan survives interruption and one valid answer records its replay state" {
   let source : TrialPlanSource = {
     science_revision: Some("1c4b9106546ef4316cc9ca7ea2a6aea0a3683f6d"),
+    science_package: None,
     algorithm_version: "minstd-rand-2ifc-v1",
     random_states: Some((1L, 48271L)),
   }

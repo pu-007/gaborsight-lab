@@ -53,6 +53,7 @@ priv enum AttemptOutcome {
 #derive(Eq, ToJson, FromJson)
 priv struct TrialPlanSource {
   science_revision : String?
+  science_package : SciencePackage?
   algorithm_version : String
   random_states : (Int64, Int64)?
 }

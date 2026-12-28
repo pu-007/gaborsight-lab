@@ -11,6 +11,7 @@ let replay =
   #|from pathlib import Path
   #|
   #|root = Path(sys.argv[1])
+  #|stamp = json.loads(Path(sys.argv[2]).read_text()) if len(sys.argv) > 2 else None
   #|rev = 'db05214ff70e81e715b5ec2ae1057fed5aa64835'
   #|cases = {
   #|  'contrast-a': ('CenterContrast','triplet_center_contrast_2ifc',2147483646,[1,1,2,3,4],4,'plan_exhausted'),
@@ -98,8 +99,12 @@ let replay =
   #|        next_cursor = cursor*48271%2147483647
   #|        target = 'First' if next_cursor <= 1073741823 else 'Second'
   #|        number = lambda choice: '1' if choice == 'First' else '2'
-  #|        assert plan['source'] == attempt['source'] == dict(science_revision=rev, algorithm_version='minstd-rand-2ifc-v1', random_states=[str(cursor),str(next_cursor)])
-  #|        assert [row['draw_before'],row['draw_after']] == [str(cursor),str(next_cursor)] and row['science_revision'] == rev
+  #|        source = dict(algorithm_version='minstd-rand-2ifc-v1', random_states=[str(cursor),str(next_cursor)])
+  #|        source.update(science_package=stamp) if stamp else source.update(science_revision=rev)
+  #|        assert plan['source'] == attempt['source'] == source
+  #|        assert [row['draw_before'],row['draw_after']] == [str(cursor),str(next_cursor)] and row['science_revision'] == ('' if stamp else rev)
+  #|        if stamp:
+  #|            assert [row[k] for k in ('science_version','science_source_kind','science_package_sha256')] == [stamp[k] for k in ('version','kind','sha256')]
   #|        assert plan['target'] == attempt['target'] == target and row['target'] == number(target)
   #|        assert (row['first_has_center'],row['second_has_center']) == ('true','false') if target=='First' else (row['first_has_center'],row['second_has_center']) == ('false','true')
   #|        assert plan['contrast'] == attempt['contrast'] == float(row['stimulus_contrast']) == contrast
@@ -149,11 +154,13 @@ let replay =
 ///|
 fn main {
   let args = @env.args()
-  guard args.length() == 3 else {
-    fail("Usage: moonx tests/recompute-triplet.mbtx BROWSER_OUTPUT PYTHON")
+  guard args.length() == 3 || args.length() == 4 else {
+    fail(
+      "Usage: moonx tests/recompute-triplet.mbtx BROWSER_OUTPUT PYTHON [SCIENCE_STAMP_JSON]",
+    )
   }
   ignore(
-    @process.run(args[2], ["-I", "-c", replay, args[1]], accepted_exit_code=code => {
+    @process.run(args[2], ["-I", "-c", replay, args[1], ..args[3:]], accepted_exit_code=code => {
       code == 0
     }),
   )
