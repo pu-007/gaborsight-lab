@@ -7,41 +7,96 @@ import {
 
 ///|
 let replay =
-  #|import csv, json, sys
+  #|import copy, csv, json, math, sys
   #|from decimal import Decimal
   #|from pathlib import Path
   #|
   #|root = Path(sys.argv[1])
-  #|revision = 'a7e2eb67f425977c47166d312fecab11138bbc31'
+  #|revision = '1c5ae7764b2d479d2c2916fbb76e544935b936f0'
+  #|width, height, dpr = map(int, sys.argv[2:5])
+  #|mutations = sys.argv[5:] == ['--mutations']
+  #|
+  #|def expected_calibrations(slot):
+  #|    settings = [(401, 500, 1)] * 2 + [(428, 550, 2)] * 3 if slot == 'a' else [(401, 600, 1)]
+  #|    return [dict(card_mm=Decimal('85.6'), card_buffer_px=card*dpr, distance_mm=distance,
+  #|        width_css_px=width, height_css_px=height, width_buffer_px=width*dpr,
+  #|        height_buffer_px=height*dpr, calibration_epoch=epoch) for card, distance, epoch in settings]
+  #|
+  #|def check_calibrations(attempts, rows, expected):
+  #|    assert len(attempts) == len(rows) == len(expected)
+  #|    for attempt, row, reference in zip(attempts, rows, expected, strict=True):
+  #|        assert type(attempt['calibration_epoch']) is int
+  #|        values = dict(attempt['calibration'], calibration_epoch=attempt['calibration_epoch'])
+  #|        assert all(type(value) in (int, Decimal) for value in values.values()), values
+  #|        assert values == reference, (attempt['id'], values, reference)
+  #|        assert {field: Decimal(row[field]) for field in reference} == reference, (attempt['id'], row, reference)
+  #|
+  #|def check_mutations(attempts, rows, expected):
+  #|    count = 0
+  #|    for index, reference in enumerate(expected):
+  #|        for key, value in reference.items():
+  #|            for json_change, csv_change in [(True, False), (False, True), (True, True)]:
+  #|                changed_attempts, changed_rows = copy.deepcopy((attempts, rows))
+  #|                if json_change:
+  #|                    target = changed_attempts[index]
+  #|                    if key != 'calibration_epoch': target = target['calibration']
+  #|                    target[key] = value + (50 if key == 'distance_mm' else 1)
+  #|                if csv_change:
+  #|                    changed_rows[index][key] = str(value + (50 if key == 'distance_mm' else 1))
+  #|                try:
+  #|                    check_calibrations(changed_attempts, changed_rows, expected)
+  #|                except AssertionError:
+  #|                    count += 1
+  #|                else:
+  #|                    raise AssertionError(('accepted mutation', index+1, key, json_change, csv_change))
+  #|    print(f'Rejected {count} calibration mutations')
+  #|
   #|for slot, cpd, seed in [('a', 2, 1), ('b', 4, 30000)]:
   #|    document = json.loads((root/f'{slot}.json').read_text(), parse_float=Decimal)
   #|    with (root/f'{slot}.csv').open(newline='') as stream:
   #|        rows = list(csv.DictReader(stream))
-  #|    assert document['checkpoint']['slot'] == ('SessionA' if slot == 'a' else 'SessionB')
+  #|    assert document['export_version'] == 1 and document['protocol'] == 'single_target_2ifc'
+  #|    assert document['checkpoint']['version'] == 1 and document['checkpoint']['slot'] == 'Session' + slot.upper()
   #|    trial = document['checkpoint']['trial']
-  #|    assert len(trial['attempts']) == len(rows)
+  #|    assert not trial.get('active') and trial['frequency_cpd'] == cpd
+  #|    expected = expected_calibrations(slot)
+  #|    check_calibrations(trial['attempts'], rows, expected)
+  #|    if mutations: check_mutations(trial['attempts'], rows, expected)
+  #|    expected_choices = ['First', None, 'First', 'Second', 'First'] if slot == 'a' else [None]
   #|    cursor, contrast, streak, plan, invalid = seed, Decimal('0.4'), 0, 1, 0
   #|    for index, (attempt, row) in enumerate(zip(trial['attempts'], rows), 1):
   #|        # Independent integer reference for the fixed Science plan and documented demo schedule.
   #|        drawn = cursor * 48271 % 2147483647
   #|        target = 1 if drawn <= 1073741823 else 2
-  #|        assert row['session'] == slot and int(row['frequency_cpd']) == cpd
+  #|        assert None not in row and all(value is not None for value in row.values())
+  #|        assert row['session'] == slot and Decimal(row['frequency_cpd']) == cpd
   #|        assert attempt['id'] == int(row['attempt']) == index
   #|        assert attempt['plan_id'] == int(row['plan']) == plan
   #|        assert attempt['source']['science_revision'] == row['science_revision'] == revision
+  #|        assert attempt['source']['algorithm_version'] == row['algorithm_version'] == 'minstd-rand-2ifc-v1'
   #|        assert attempt['source']['random_states'] == [row['draw_before'], row['draw_after']] == [str(cursor), str(drawn)]
   #|        assert attempt['contrast'] == Decimal(row['stimulus_contrast']) == contrast
   #|        assert int(row['target']) == target and attempt['target'] == ('First' if target == 1 else 'Second')
   #|        assert attempt['staircase_before'] == dict(cursor=str(cursor), streak=streak, contrast=contrast)
+  #|        assert (row['cursor_before'], int(row['streak_before']), Decimal(row['contrast_before'])) == (str(cursor), streak, contrast)
+  #|        snapshot = attempt['plan_snapshot']
+  #|        assert all(snapshot[k] == attempt[k] for k in ('source', 'target', 'contrast')) and snapshot['id'] == plan
+  #|        assert [snapshot[k] for k in ('stimulus_ms', 'gap_ms', 'response_ms', 'max_frame_ms', 'max_lateness_ms')] == [500, 200, 1500, 80, 80]
   #|        status, detail = attempt['outcome']
   #|        if status == 'Invalid':
   #|            invalid += 1
+  #|            expected_reason = ('FocusLost' if dpr == 1 else 'PageRestart') if slot == 'a' else 'FullscreenExit'
+  #|            assert expected_choices[index-1] is None and detail == expected_reason
   #|            assert row['status'] == 'invalid' and row['invalid_reason'] == detail
-  #|            assert not row['selected'] and not row['cursor_after'] and not attempt.get('staircase_after')
+  #|            assert all(not row[k] for k in ('selected','cursor_after','streak_after','contrast_after','requested_step','response_ms'))
+  #|            assert all(k not in attempt for k in ('selected','staircase_after','step','responded_at'))
   #|            continue
   #|        choice = 1 if detail == 'First' else 2
-  #|        assert status == 'Valid' and row['status'] == 'valid' and int(row['selected']) == choice
+  #|        assert status == 'Valid' and row['status'] == 'valid' and not row['invalid_reason'] and int(row['selected']) == choice
+  #|        assert detail == expected_choices[index-1]
   #|        assert attempt['selected'] == detail
+  #|        elapsed = attempt['responded_at'] - attempt['response_started_at']
+  #|        assert 0 <= elapsed < snapshot['response_ms'] and math.isclose(float(row['response_ms']), elapsed, abs_tol=1e-8)
   #|        if choice != target:
   #|            streak, step = 0, Decimal('0.1')
   #|        elif streak == 2:
@@ -52,7 +107,7 @@ let replay =
   #|        cursor, plan = drawn, plan + 1
   #|        assert attempt['step'] == Decimal(row['requested_step']) == step
   #|        assert attempt['staircase_after'] == dict(cursor=str(cursor), streak=streak, contrast=contrast)
-  #|        assert row['cursor_after'] == str(cursor) and Decimal(row['contrast_after']) == contrast
+  #|        assert (row['cursor_after'], int(row['streak_after']), Decimal(row['contrast_after'])) == (str(cursor), streak, contrast)
   #|    valid = plan - 1
   #|    stop = 'plan_exhausted' if valid == 4 else 'user_stopped' if trial.get('stopped') else None
   #|    reason = 'estimator_unavailable' if valid else 'no_valid_attempts'
@@ -68,13 +123,13 @@ let replay =
 ///|
 fn main {
   let args = @env.args()
-  guard args.length() == 3 else {
+  guard args.length() == 6 || (args.length() == 7 && args[6] == "--mutations") else {
     fail(
-      "Usage: moonx tests/recompute-single-demo.mbtx DOWNLOAD_DIRECTORY PYTHON",
+      "Usage: moonx tests/recompute-single-demo.mbtx DOWNLOAD_DIRECTORY PYTHON WIDTH HEIGHT DPR [--mutations]",
     )
   }
   ignore(
-    @process.run(args[2], ["-I", "-c", replay, args[1]], accepted_exit_code=code => {
+    @process.run(args[2], ["-I", "-c", replay, args[1], ..args[3:]], accepted_exit_code=code => {
       code == 0
     }),
   )

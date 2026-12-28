@@ -3,7 +3,7 @@ fn calibration_view(
   c : Calibration,
   emit : @cmd.Emit[CalibrationMsg],
   extra? : @rabbita.Html,
-  demo~ : Bool = false,
+  training_page~ : Bool = false,
 ) -> @rabbita.Html {
   let limit = if c.display is Some(d) { d.available.max(1) } else { c.width }
   let invalid = c.distance != "" && distance_mm(c.distance) is None
@@ -117,7 +117,7 @@ fn calibration_view(
             attrs=@html.Attrs::build().aria_disabled(
               (!c.can_confirm()).to_string(),
             ),
-            on_click=@cmd.custom_cmd(scheduler => {
+            on_click=@cmd.custom_cmd(kind=AfterRender, scheduler => {
               sample_display(scheduler, emit, confirm=true)
             }),
             "确认校准输入",
@@ -143,10 +143,10 @@ fn calibration_view(
       ),
     ]),
     @html.footer(
-      if demo {
-        "本次全屏校准后可进行单图演示。换屏、调整缩放或移动座位后请重新校准。"
+      if training_page {
+        "本次全屏校准后可进行单图训练。换屏、调整缩放或移动座位后请重新校准。"
       } else {
-        "仅准备本次全屏的校准输入，正式训练尚未开放。换屏、调整缩放或移动座位后请重新校准。"
+        "预览校准只在本次全屏有效。换屏、调整缩放或移动座位后请重新校准。"
       },
     ),
   ])

@@ -163,7 +163,20 @@ test "CSV quotes commas quotes and either line ending" {
 test "stopping an all-invalid frequency cell is durable and preserves its pending plan" {
   let storage = { ..test_storage, frequency_cpd: Some(4.0), }
   let ready = { ..test_storage_start(), frequency_cpd: Some(4.0), }
-  let open = trial_transition(ready, Begin(Some(1), true, 100))
+  let first = trial_transition(ready, Begin(Some(1), true, 100))
+  let calibration : AttemptCalibration = {
+    card_mm: 85.6,
+    card_buffer_px: 428,
+    distance_mm: 500,
+    width_css_px: 1440,
+    height_css_px: 900,
+    width_buffer_px: 1440,
+    height_buffer_px: 900,
+  }
+  let open = {
+    ..first,
+    active: Some({ ..first.active.unwrap(), calibration: Some(calibration), }),
+  }
   assert_true(open.stop() == open)
   let interrupted = trial_transition(open, Interrupt(FocusLost, 200))
   let stopped = interrupted.stop()
@@ -191,4 +204,17 @@ test "stopping an all-invalid frequency cell is durable and preserves its pendin
     restore_trial(storage, raw).unwrap().stop_reason() == "user_stopped",
   )
   assert_true(restore_trial(test_storage, raw) is None)
+  let valid_restore = restore_trial(storage, raw).unwrap()
+  assert_eq(valid_restore.required_calibration_epoch, 2)
+  let invalid_record : SavedTrial = {
+    version: 1,
+    slot: SessionA,
+    trial: {
+      ..stopped,
+      attempts: [{ ..stopped.attempts[0], calibration_epoch: 0, }],
+    },
+  }
+  assert_true(
+    restore_trial(storage, @json.to_json(invalid_record).stringify()) is None,
+  )
 }

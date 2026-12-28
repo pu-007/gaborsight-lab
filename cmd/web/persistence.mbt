@@ -17,7 +17,7 @@ fn SessionSlot::name(self : SessionSlot) -> String {
 ///|
 fn TrialStorage::key(self : TrialStorage) -> String {
   let prefix = if self.frequency_cpd is Some(_) {
-    "gabor-sight:single:demo:v1:"
+    "gabor-sight:single:training:v1:"
   } else {
     "gabor-sight:single:v1:"
   }
@@ -90,6 +90,36 @@ fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
 }
 
 ///|
+fn checkpoint_calibration(
+  attempt : TrialAttempt,
+  previous : TrialAttempt?,
+) -> Bool {
+  guard attempt.calibration is Some(calibration) else { return false }
+  guard calibration.card_mm == 85.6 &&
+    calibration.card_buffer_px > 0 &&
+    calibration.card_buffer_px <= calibration.width_buffer_px.to_double() &&
+    calibration.distance_mm.is_finite() &&
+    calibration.distance_mm > 0 &&
+    calibration.width_css_px.is_finite() &&
+    calibration.width_css_px > 0 &&
+    calibration.height_css_px.is_finite() &&
+    calibration.height_css_px > 0 &&
+    calibration.width_buffer_px >= 512 &&
+    calibration.height_buffer_px >= 512 &&
+    attempt.calibration_epoch > 0 &&
+    attempt.calibration_epoch < 2147483647 else {
+    return false
+  }
+  guard previous is Some(last) else { return true }
+  attempt.calibration_epoch > last.calibration_epoch ||
+  (
+    attempt.calibration_epoch == last.calibration_epoch &&
+    attempt.calibration == last.calibration &&
+    last.outcome is Valid(_)
+  )
+}
+
+///|
 fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   guard trial.frequency_cpd == storage.frequency_cpd &&
     checkpoint_plan(storage, trial.plan) else {
@@ -103,11 +133,16 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   }
   let mut accepted = 0
   let mut last_committed = 0
+  let mut previous = None
   for index, attempt in trial.attempts {
     guard attempt.id == index + 1 &&
       attempt.plan_id > last_committed &&
       attempt.source.science_revision == Some(storage.revision) &&
       attempt.source.algorithm_version == storage.algorithm &&
+      (
+        storage.frequency_cpd is None ||
+        checkpoint_calibration(attempt, previous)
+      ) &&
       (match attempt.plan_snapshot {
         Some(plan) =>
           checkpoint_plan(storage, plan) && checkpoint_attempt(plan, attempt)
@@ -124,6 +159,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
         ()
       _ => return false
     }
+    previous = Some(attempt)
   }
   guard trial.accepted_responses == accepted else { return false }
   let terminal = trial.attempts.last()
@@ -135,6 +171,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       open.selected is None &&
       open.staircase_after is None &&
       open.staircase_before == trial.staircase &&
+      (storage.frequency_cpd is None || checkpoint_calibration(open, previous)) &&
       checkpoint_attempt(trial.plan, open) &&
       checkpoint_staircase(trial.plan, trial.staircase, committed=false)
     (Retry, None, None) =>
@@ -171,7 +208,13 @@ fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
     valid_checkpoint(storage, record.trial) else {
     return None
   }
-  let trial = { ..record.trial, required_calibration_epoch: 1, }
+  let trial = record.trial
+  let required_calibration_epoch = if storage.frequency_cpd is Some(_) {
+    trial.last_calibration_epoch() + 1
+  } else {
+    1
+  }
+  let trial = { ..trial, required_calibration_epoch, }
   guard trial.active is Some(open) else { return Some(trial) }
   let attempts = trial.attempts.copy()
   attempts.push({ ..open, outcome: Invalid(PageRestart), })

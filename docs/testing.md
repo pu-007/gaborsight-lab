@@ -1,8 +1,8 @@
 # 交互与视觉验收
 
-[文档目录](README.md) · [默认预览](../README.md#本地运行) · [隔离单图](#重建隔离单图演示)
+[文档目录](README.md) · [默认预览](../README.md#本地运行) · [单图训练](#复跑与下载复算)
 
-在仓库根运行 `moon build`、`moon test --deny-warn`、`python tests/preview.py`。Playwright 读取本地 `index.html`，无需启动 Web 服务。`_build/visual` 写入按视口标记的 JSON 和 PNG。CI 将其作为 `preview-<SHA>` 附件保留 14 天。检查前确认本次命令成功并核对本次产物，不采用历史截图。
+在仓库根运行 `moon build`、`moon test --deny-warn`、`python tests/preview.py`。Playwright 读取本地 `index.html`，无需启动 Web 服务。`_build/visual` 写入按视口标记的 JSON 和 PNG。CI 将其作为 `lab-browser-<SHA>` 附件保留 14 天。检查前确认本次命令成功并核对本次产物，不采用历史截图。
 
 本地仅在 WSL 内使用 Linux Playwright Chromium，CI 同样使用 Linux。默认预览和校准测试共用[无头启动器](../tests/browser.py)，显式设置 `headless=True`，每种视口新建并关闭独立的临时上下文。启动前只从测试进程移除显示、会话和调试变量。默认使用 Playwright 安装的 Chromium。也可将 `CHROMIUM` 指向 Linux Chromium ELF 文件，按下面的命令运行。
 
@@ -23,6 +23,8 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
 
 ## 重建隔离单图演示
 
+本节保留首次单图源码演示的运行方式。以下重建命令在固定 Lab 提交中执行。当前入口使用[正式接包的回归](#复跑与下载复算)。
+
 从公开仓库固定 [Lab c02fb9a](https://github.com/pu-007/gaborsight-lab/tree/c02fb9a292b865c7e898b58174b88975799c51f0) 与 [Science a7e2eb6](https://github.com/pu-007/gaborsight-science/tree/a7e2eb67f425977c47166d312fecab11138bbc31)。构建使用 `moon 0.1.20261207`、`moonc v1.0.0-rc2`、Node.js、Git 与 tar。`moonx` 脚本从两个 Git 归档创建隔离工作区，检查并构建 JS 入口。Science 源码清单为 0.1.0。Rabbita 等依赖仍经 Mooncakes 解析。
 
 先从[本地运行步骤](../README.md#本地运行)克隆 Lab，在 Lab 根目录运行：
@@ -35,8 +37,10 @@ science_repo="$demo_dir/science-git"
 git clone https://github.com/pu-007/gaborsight-science.git "$science_repo"
 git -C "$science_repo" cat-file -e "$science_sha^{commit}"
 git cat-file -e "$lab_sha^{commit}"
+lab_repo="$PWD"
+git archive "$lab_sha" | tar -x -C "$demo_dir"
 build_dir="$demo_dir/build"
-moonx tests/build-single-demo.mbtx "$PWD" "$lab_sha" "$science_repo" "$build_dir"
+moonx "$demo_dir/tests/build-single-demo.mbtx" "$lab_repo" "$lab_sha" "$science_repo" "$build_dir"
 ~~~
 
 `build_dir` 必须是尚未创建的绝对路径。成功时 `moon tree` 显示两个工作区成员。默认 Lab 仓仍可单独构建，演示的清单和入口改动都在输出目录。手工操作时运行以下命令，在终端保持服务；按 `Ctrl+C` 停止。
@@ -45,30 +49,34 @@ moonx tests/build-single-demo.mbtx "$PWD" "$lab_sha" "$science_repo" "$build_dir
 python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
 ~~~
 
-打开 <http://127.0.0.1:4178/lab/?session=a> 并[走完键盘流程](training.md#隔离单图键盘操作)。如默认预览已占用 4178，先停掉它或为演示选择另一个本地端口。恢复时回到同一浏览器配置和同一演示地址。
+打开 <http://127.0.0.1:4178/lab/?session=a>，进入全屏校准，接着开始练习及正式作答。恢复时回到同一浏览器配置和同一演示地址。[固定版本的键盘流程](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/docs/training.md#隔离单图键盘操作)
 
-### 复跑与下载复算
+## 复跑与下载复算
 
-在 WSL Linux 中，将 `PYTHON` 设为已安装 Playwright 的 Linux Python 绝对路径。`CHROMIUM` 设为 Linux Chromium 或 Chromium Headless Shell 的 ELF 文件绝对路径。自动化会自行开启和关闭回环服务。它用 `headless=True`、独立临时配置和合成输入；只有同一轮的重启检查复用该轮临时配置。
+在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。
+
+在 WSL Linux 设置 `PYTHON` 为安装 Playwright 的 Linux Python 绝对路径，`CHROMIUM` 为 Chromium Headless Shell 的 Linux ELF 文件。CI 在 Linux 执行同一回归。每档新建浏览器配置，只有本档重启步骤复用配置。输出目录由脚本新建。合成样本只写入浏览器配置和证据目录。
 
 ~~~sh
-evidence_dir="$demo_dir/evidence"
-moonx tests/single-demo.mbtx "$build_dir" "$evidence_dir" "$PYTHON" "$CHROMIUM"
-moonx tests/recompute-single-demo.mbtx "$evidence_dir" "$PYTHON"
+lab_test=$(mktemp -d /tmp/lab-training.XXXXXXXX)
+evidence="$lab_test/evidence"
+moonx tests/single-demo.mbtx "$PWD" "$evidence" "$PYTHON" "$CHROMIUM"
+moonx tests/recompute-single-demo.mbtx "$evidence/1440x900-dpr1" "$PYTHON" 1440 900 1 --mutations
+moonx tests/recompute-single-demo.mbtx "$evidence/1920x1080-dpr2" "$PYTHON" 1920 1080 2 --mutations
 ~~~
 
-在 1440×900 与 820×700、DPR 1、Playwright 1.66.1 和 Chromium Headless Shell 160.0.8195.19 下验证了键盘流程、练习隔离、正式反馈、重复应答、重试、浏览器重启、两槽切换与真实下载。`02-practice.png` 显示练习反馈和正式入口焦点，`03-formal-first.png` 显示目标时段的画布，`05-retry.png` 显示重校准后的重试提示，`06-completed.png` 和 `08-narrow-all-invalid.png` 分别显示两档结果。`07-history.png` 展开尝试并标出导出焦点。`console.json` 保存本轮收集的错误。该 SHA 的 [push CI](https://github.com/pu-007/gaborsight-lab/actions/runs/51246424329) 覆盖默认预览，隔离演示由上述本地命令验证。
+| 会话 | 空间频率 | 有效 / 无效 | 停止原因 | 阈值缺失原因 |
+| --- | --- | --- | --- | --- |
+| a | 2 cpd | 4 / 1 | `plan_exhausted` | `estimator_unavailable` |
+| b | 4 cpd | 0 / 1 | `user_stopped` | `no_valid_attempts` |
 
-复算程序直接读取实际下载的 `a.json`、`a.csv`、`b.json` 和 `b.csv`。它重放抽题游标并用十进制独立复算阶梯，逐次比较有效性、时段、对比度、停止原因和分频统计。
+软件回归在 1440×900 DPR 1 和 1920×1080 DPR 2 下分别走完首页、预览校准、独立练习、四题、重启、重新校准、历史和真实下载。默认预览用 428 CSS px 检查快速调宽后第一次确认，训练初次用 401 CSS px，重试用 428 CSS px、550 mm。DPR 1 通过实际刷新触发 `pagehide`，写入 `FocusLost`。DPR 2 关闭进程时留住开放尝试，重启将它结算为 `PageRestart`。两档均检查校准前按钮禁用、原题和阶梯保持及新的尝试号。会话 b 退出全屏后按「结束本会话」。
 
-| 会话 | 空间频率 | 有效 | 无效 | 停止原因 | 阈值缺失原因 |
-|---|---:|---:|---:|---|---|
-| a | 2 cpd | 4 | 1 | 四题用尽（`plan_exhausted`） | 缺公开估计接口（`estimator_unavailable`） |
-| b | 4 cpd | 0 | 1 | 用户结束（`user_stopped`） | 没有有效作答（`no_valid_attempts`） |
+每档对真实下载逐条复算。固定合成输入给出每次尝试的 7 个校准字段与 epoch，对 JSON 和 CSV 分别比对；两份同时改成相同值也会被拒绝。每档 6 次尝试 × 8 个字段 × 3 种改法，共 144 个反例。合法重校准保留首次两次尝试的 500 mm 及原卡宽，后续三次使用 550 mm 和新卡宽。脚本还复算抽题、阶梯、有效数、停止理由、阈值缺失与响应窗。这是固定合成回归，任意真实会话的校准真值需要独立记录。
 
-会话 a 在时段一刷新，浏览器产生的 `pagehide` 经与 `window.blur` 共用的适配路径保存 `FocusLost`。重启后重新校准，两次尝试号不同，计划和未提交的阶梯状态相同。会话 b 在时段一退出全屏，再主动结束该会话。固定 Science 公开了 `Streak::respond`，尚无阈值估计或科学停止接口。四题是演示安排，末态对比度只是阶梯状态。
+检查每档的 `a-focus-csv.png`，展开五条尝试后 CSV 的橙色焦点框须完整。用 `03-formal-first.png` 查看中央条纹、用 `05-retry.png` 查看重新校准和重试提示。DPR 2 下 `frames.json` 记录 3840×2160 缓冲与位于 (1664, 824) 的 512×512 局部帧，首题中心读回 218，空段、间隔和两处外缘读回 188。另有 MoonBit 测试覆盖 2×2 的四点、背景、局部面积上限及欠采样。
 
-时段和 Canvas 样点属于软件证据。首题中心样点为目标 217、灰色间隔与空白 188。无头 Chromium 未验证物理切屏失焦、面板发光时刻、真实卡宽或坐姿、实际存储介质故障、读屏和临床有效性。应用状态契约有单测覆盖，形式证明未通过工具链检查。
+窄屏预览由 `python tests/preview.py` 覆盖。训练渲染要求缓冲双轴至少 512 像素，360×820 DPR 1 下练习提示未开始并且未写入记录。浏览器记录软件时间和画布字节。未验实体观看条件、发光时间、光度、屏幕阅读器或跨标签竞争。按 MoonBit 证明技能评估，递增编号、校准批次和一次提交属于纯规则，可用契约建模。Lab JS 包当前无非空证明目标，以上结论来自状态测试和浏览器回归。
 
 ## 字体采集与本地来源
 

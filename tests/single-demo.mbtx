@@ -7,17 +7,17 @@ import {
 
 ///|
 let workflow =
-  #|import functools, json, platform, sys, tempfile, threading
+  #|import functools, json, sys, tempfile, threading
   #|from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
   #|from pathlib import Path
   #|from playwright.sync_api import expect, sync_playwright
   #|
   #|root, output, binary = map(Path, sys.argv[1:])
-  #|assert 'microsoft' in platform.release().lower()
+  #|assert sys.platform == 'linux'
   #|with binary.open('rb') as source:
   #|    assert source.read(4) == bytes.fromhex("7f454c46")
   #|output.mkdir()
-  #|errors = []
+  #|errors, consoles = [], []
   #|class Handler(SimpleHTTPRequestHandler):
   #|    def log_message(self, *_): pass
   #|server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=root))
@@ -25,11 +25,11 @@ let workflow =
   #|origin = f'http://127.0.0.1:{server.server_port}'
   #|
   #|def checkpoint(slot):
-  #|    raw = page.evaluate('key => localStorage.getItem(key)', 'gabor-sight:single:demo:v1:' + slot)
+  #|    raw = page.evaluate('key => localStorage.getItem(key)', 'gabor-sight:single:training:v1:' + slot)
   #|    return json.loads(raw)['trial'] if raw else None
   #|
   #|def shot(label):
-  #|    page.screenshot(path=output / f'{label}.png', scale='device', timeout=3000)
+  #|    page.screenshot(path=case / f'{label}.png', scale='device', timeout=4000)
   #|
   #|def tab_to(target, limit=25):
   #|    for _ in range(limit):
@@ -42,25 +42,30 @@ let workflow =
   #|    tab_to(target)
   #|    page.keyboard.press('Enter')
   #|
-  #|def confirm():
+  #|def confirm(distance='500', card=401):
   #|    expect(page.locator('#card-width')).to_be_focused()
   #|    page.wait_for_function('document.hasFocus() && !!document.fullscreenElement')
-  #|    page.keyboard.press('ArrowRight')
+  #|    for _ in range(card - 400):
+  #|        page.keyboard.press('ArrowRight')
   #|    page.keyboard.press('Tab')
   #|    expect(page.locator('#distance')).to_be_focused()
-  #|    page.keyboard.type('500')
+  #|    page.keyboard.type(distance)
   #|    page.keyboard.press('Tab')
   #|    expect(page.locator('#confirm')).to_be_focused()
-  #|    expect(page.locator('#confirm')).to_have_attribute('aria-disabled', 'false')
   #|    page.keyboard.press('Enter')
-  #|    expect(page.locator('#result')).to_contain_text('输入已确认')
+  #|    expect(page.locator('#result')).to_contain_text(f'{card*dpr} 缓冲像素，视距 {distance} mm')
+  #|    assert page.locator('#card').evaluate('(card) => card.getBoundingClientRect().width') == card
   #|
-  #|def calibrate():
+  #|def calibrate(distance='500', card=401):
   #|    activate(page.locator('#enter'))
-  #|    confirm()
+  #|    confirm(distance, card)
   #|
   #|def wait_phase(phase):
-  #|    page.wait_for_function("phase => document.querySelector('#surface')?.dataset.trialPhase === phase", arg=phase, timeout=2500)
+  #|    try:
+  #|        page.wait_for_function("phase => document.querySelector('#surface')?.dataset.trialPhase === phase", arg=phase, timeout=2500)
+  #|    except Exception as error:
+  #|        shot('phase-failed')
+  #|        raise AssertionError((phase, page.locator('#trial-status').inner_text(), checkpoint('a'))) from error
   #|
   #|def answer(choice):
   #|    expect(page.locator('#trial-status')).to_contain_text('按 1 选择', timeout=3500)
@@ -85,12 +90,14 @@ let workflow =
   #|    for extension in ('JSON', 'CSV'):
   #|        button = page.get_by_role('button', name=f'导出 {extension}')
   #|        tab_to(button)
+  #|        shot(f'{slot}-focus-{extension.lower()}')
+  #|        assert button.evaluate("b => { const r = b.getBoundingClientRect(); return b.matches(':focus-visible') && r.top >= 6 && r.bottom + 6 <= innerHeight; }")
   #|        with page.expect_download() as pending:
   #|            page.keyboard.press('Enter')
   #|        artifact = pending.value
   #|        ext = extension.lower()
   #|        assert artifact.suggested_filename == f'gabor-sight-session-{slot}.{ext}'
-  #|        artifact.save_as(output / f'{slot}.{ext}')
+  #|        artifact.save_as(case / f'{slot}.{ext}')
   #|
   #|def switch(slot):
   #|    activate(page.get_by_role('link', name=f'会话 {slot}'))
@@ -99,111 +106,166 @@ let workflow =
   #|
   #|try:
   #|    with sync_playwright() as pw, tempfile.TemporaryDirectory(prefix='gs102-', dir='/tmp') as temp:
-  #|        profile = Path(temp) / 'profile'
   #|        def launch(width, height):
   #|            viewport = dict(width=width, height=height)
   #|            context = pw.chromium.launch_persistent_context(profile, executable_path=binary, headless=True,
-  #|                viewport=viewport, screen=viewport, accept_downloads=True, service_workers='block')
+  #|                viewport=viewport, screen=viewport, device_scale_factor=dpr, accept_downloads=True, service_workers='block')
   #|            context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(origin + '/') else route.abort())
   #|            page = context.pages[0]
   #|            page.on('pageerror', lambda err: errors.append(str(err)))
   #|            page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+  #|            page.on('console', lambda msg: consoles.append([msg.type, msg.text]))
+  #|            consoles.append(['browser', context.new_cdp_session(page).send('Browser.getVersion')['product']])
   #|            return context, page
   #|
-  #|        context, page = launch(1440, 900)
-  #|        page.goto(origin + '/lab/?session=a')
-  #|        calibrate()
-  #|        practice('a', capture=True)
-  #|        page.keyboard.press('Enter')
-  #|        wait_phase('first')
-  #|        observed = checkpoint('a')
-  #|        assert observed['staircase'] == dict(cursor='1', streak=0, contrast=0.4), observed
-  #|        colors = []
-  #|        for phase in ('first', 'gap', 'second'):
-  #|            wait_phase(phase)
-  #|            colors.append(page.locator('#surface').evaluate('(c) => c.getContext("2d").getImageData(c.width/2, c.height/2, 1, 1).data[0]'))
-  #|            if phase == 'first': shot('03-formal-first')
-  #|        assert colors[1] == 188 and sorted(colors[::2]) == [188, 217], colors
-  #|        answer('1')
-  #|        expect(page.locator('#trial-status')).to_contain_text('作答正确')
-  #|        expect(page.locator('#trial-start')).to_be_focused()
-  #|        saved = checkpoint('a')
-  #|        assert saved['accepted_responses'] == 1 and len(saved['attempts']) == 1
-  #|        shot('04-formal-feedback')
-  #|
-  #|        page.keyboard.press('Enter')
-  #|        wait_phase('first')
-  #|        open_attempt = checkpoint('a')
-  #|        # Navigation emits a real pagehide; the browser adapter settles it as focus loss.
-  #|        page.reload()
-  #|        invalid = checkpoint('a')
-  #|        assert invalid['attempts'][-1]['outcome'] == ['Invalid', 'FocusLost'], invalid
-  #|        assert invalid['plan'] == open_attempt['plan'] and invalid['staircase'] == saved['staircase']
-  #|        if page.evaluate('!!document.fullscreenElement'):
+  #|        def exercise(width, height):
+  #|            global page
+  #|            context, page = launch(width, height)
+  #|            page.goto(origin + '/')
+  #|            expect(page.locator('.field')).to_have_count(2)
+  #|            calibrate(card=428)
+  #|            expect(page.locator('#trial-practice')).to_have_count(0)
+  #|            assert checkpoint('a') is None and checkpoint('b') is None
+  #|            shot('00-preview-calibration')
   #|            page.keyboard.press('Escape')
-  #|        expect(page.locator('#enter')).to_be_visible()
-  #|        context.close()
+  #|            activate(page.get_by_role('link', name='进入单图训练'))
+  #|            expect(page.locator('#trial-session')).to_contain_text('会话 a')
+  #|            page.keyboard.press('1')
+  #|            assert checkpoint('a') is None
+  #|            calibrate()
+  #|            practice('a', capture=True)
+  #|            page.keyboard.press('Enter')
+  #|            wait_phase('first')
+  #|            observed = checkpoint('a')
+  #|            assert observed['staircase'] == dict(cursor='1', streak=0, contrast=0.4), observed
+  #|            frames = []
+  #|            for phase in ('first', 'gap', 'second'):
+  #|                wait_phase(phase)
+  #|                frames.append(page.locator('#surface').evaluate('''c => {
+  #|                    const f = c.singleFrame, ctx = c.getContext('2d');
+  #|                    const gray = (x,y) => ctx.getImageData(x,y,1,1).data[0];
+  #|                    return {canvas:[c.width,c.height], window:[f.left,f.top,f.image.width,f.image.height],
+  #|                        center:gray(c.width/2,c.height/2), outside:[gray(0,0),gray(c.width-1,c.height-1)]};
+  #|                }'''))
+  #|                if phase == 'first': shot('03-formal-first')
+  #|            (case/'frames.json').write_text(json.dumps(frames, indent=2))
+  #|            assert frames == [dict(canvas=[width*dpr,height*dpr],
+  #|                window=[(width*dpr-512)//2,(height*dpr-512)//2,512,512], center=gray, outside=[188,188])
+  #|                for gray in (217 if dpr==1 else 218,188,188)], frames
+  #|            answer('1')
+  #|            expect(page.locator('#trial-status')).to_contain_text('作答正确')
+  #|            expect(page.locator('#trial-start')).to_be_focused()
+  #|            saved = checkpoint('a')
+  #|            assert saved['accepted_responses'] == 1 and len(saved['attempts']) == 1
+  #|            shot('04-formal-feedback')
   #|
-  #|        context, page = launch(1440, 900)
-  #|        page.goto(origin + '/lab/?session=a')
-  #|        assert checkpoint('a') == invalid
-  #|        calibrate()
-  #|        expect(page.locator('#trial-start')).to_have_text('重试同一计划')
-  #|        shot('05-retry')
-  #|        for attempt, choice in ((3, '1'), (4, '2'), (5, '1')):
+  #|            page.keyboard.press('Enter')
+  #|            wait_phase('first')
+  #|            open_attempt = checkpoint('a')
+  #|            if dpr == 1:
+  #|                # A real pagehide reaches the focus-loss adapter on navigation.
+  #|                page.reload()
+  #|                interrupted = checkpoint('a')
+  #|                assert interrupted['attempts'][-1]['outcome'] == ['Invalid', 'FocusLost'], interrupted
+  #|            else:
+  #|                interrupted = open_attempt
+  #|            context.close()
+  #|
+  #|            context, page = launch(width, height)
+  #|            page.goto(origin + '/?mode=single&session=a')
+  #|            assert checkpoint('a') == interrupted
+  #|            activate(page.locator('#enter'))
+  #|            expect(page.locator('#trial-start')).to_be_disabled()
+  #|            confirm('550', 428)
+  #|            expect(page.locator('#trial-start')).to_have_text('重试同一计划')
+  #|            shot('05-retry')
+  #|            for attempt, choice in ((3, '1'), (4, '2'), (5, '1')):
+  #|                activate(page.locator('#trial-start'))
+  #|                wait_phase('first')
+  #|                if attempt == 3:
+  #|                    retried = checkpoint('a')
+  #|                    assert retried['active']['id'] == attempt and retried['plan'] == open_attempt['plan']
+  #|                    assert retried['staircase'] == open_attempt['staircase'] == saved['staircase']
+  #|                    invalid = retried['attempts'][-1]
+  #|                    assert invalid['outcome'] == ['Invalid', 'FocusLost' if dpr == 1 else 'PageRestart'], invalid
+  #|                    assert invalid['calibration'] == open_attempt['active']['calibration']
+  #|                    assert retried['active']['calibration']['distance_mm'] == 550
+  #|                answer(choice)
+  #|                expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
+  #|            expect(page.locator('#trial-history')).to_be_focused()
+  #|            shot('06-completed')
+  #|            page.keyboard.press('Enter')
+  #|            expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
+  #|            for summary in page.locator('summary').all():
+  #|                activate(summary)
+  #|            expect(page.locator('details[open]')).to_have_count(5)
+  #|            download('a')
+  #|            shot('07-history')
+  #|            a = checkpoint('a')
+  #|            switch('b')
+  #|            assert checkpoint('b') is None and checkpoint('a') == a
+  #|            calibrate('600')
+  #|            practice('b')
   #|            activate(page.locator('#trial-start'))
   #|            wait_phase('first')
-  #|            if attempt == 3:
-  #|                retried = checkpoint('a')
-  #|                assert retried['active']['id'] == attempt and retried['plan'] == invalid['plan']
-  #|            answer(choice)
-  #|            expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
-  #|        expect(page.locator('#trial-history')).to_be_focused()
-  #|        shot('06-completed')
+  #|            page.keyboard.press('Escape')
+  #|            expect(page.locator('#enter')).to_be_visible()
+  #|            activate(page.locator('#trial-stop'))
+  #|            expect(page.locator('#session-result')).to_be_focused()
+  #|            expect(page.locator('#session-result')).to_contain_text('阈值缺失：没有有效作答')
+  #|            download('b')
+  #|            shot('08-all-invalid')
+  #|            b = checkpoint('b')
+  #|            switch('a')
+  #|            assert checkpoint('a') == a
+  #|            switch('b')
+  #|            assert checkpoint('b') == b
+  #|            expect(page.locator('#session-result')).to_contain_text('用户结束')
+  #|            context.close()
+  #|        for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2)]:
+  #|            case = output / f'{width}x{height}-dpr{dpr}'
+  #|            case.mkdir()
+  #|            profile = Path(temp) / f'profile-{dpr}'
+  #|            try:
+  #|                exercise(width, height)
+  #|            finally:
+  #|                (case/'console.json').write_text(json.dumps(consoles))
+  #|            assert not errors, errors
+  #|            consoles.clear()
+  #|        case = output / '360x820-dpr1'
+  #|        case.mkdir()
+  #|        profile = Path(temp) / 'profile-narrow'
+  #|        dpr = 1
+  #|        context, page = launch(360, 820)
+  #|        page.goto(origin + '/')
+  #|        activate(page.get_by_role('link', name='进入单图训练'))
+  #|        activate(page.locator('#enter'))
+  #|        expect(page.locator('#card-width')).to_be_focused()
+  #|        page.keyboard.press('Home')
+  #|        page.keyboard.press('Tab')
+  #|        page.keyboard.type('500')
+  #|        page.keyboard.press('Tab')
+  #|        expect(page.locator('#confirm')).to_be_focused()
   #|        page.keyboard.press('Enter')
-  #|        expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
-  #|        tab_to(page.locator('summary').first)
-  #|        page.keyboard.press('Enter')
-  #|        expect(page.locator('details').first).to_have_attribute('open', '')
-  #|        download('a')
-  #|        shot('07-history')
-  #|        a = checkpoint('a')
-  #|        switch('b')
-  #|        assert checkpoint('b') is None and checkpoint('a') == a
+  #|        expect(page.locator('#result')).to_contain_text('输入已确认')
+  #|        activate(page.locator('#trial-practice'))
+  #|        expect(page.locator('#trial-status')).to_contain_text('渲染器不可用，未开始')
+  #|        assert checkpoint('a') is None
+  #|        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  #|        shot('unsupported-buffer')
   #|        context.close()
-  #|
-  #|        context, page = launch(820, 700)
-  #|        page.goto(origin + '/lab/?session=b')
-  #|        calibrate()
-  #|        practice('b')
-  #|        activate(page.locator('#trial-start'))
-  #|        wait_phase('first')
-  #|        page.keyboard.press('Escape')
-  #|        expect(page.locator('#enter')).to_be_visible()
-  #|        activate(page.locator('#trial-stop'))
-  #|        expect(page.locator('#session-result')).to_be_focused()
-  #|        expect(page.locator('#session-result')).to_contain_text('阈值缺失：没有有效作答')
-  #|        download('b')
-  #|        shot('08-narrow-all-invalid')
-  #|        b = checkpoint('b')
-  #|        switch('a')
-  #|        assert checkpoint('a') == a
-  #|        switch('b')
-  #|        assert checkpoint('b') == b
-  #|        expect(page.locator('#session-result')).to_contain_text('用户结束')
-  #|        context.close()
-  #|    assert not errors, errors
+  #|        (case/'console.json').write_text(json.dumps(consoles))
+  #|        assert not errors, errors
   #|    print('Keyboard, focus-loss retry, two browser restarts, two slots, real downloads and pixel checks passed')
   #|finally:
   #|    server.shutdown()
-  #|    (output/'console.json').write_text(json.dumps(errors))
 
 ///|
 fn main {
   let args = @env.args()
   guard args.length() == 5 else {
     fail(
-      "Usage: moonx tests/single-demo.mbtx BUILD_ROOT NEW_OUTPUT PYTHON CHROMIUM",
+      "Usage: moonx tests/single-demo.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM",
     )
   }
   ignore(

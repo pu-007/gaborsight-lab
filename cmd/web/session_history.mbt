@@ -173,7 +173,7 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     "streak_before", "contrast_before", "cursor_after", "streak_after", "contrast_after",
     "requested_step", "stimulus_contrast", "card_mm", "card_buffer_px", "distance_mm",
     "width_css_px", "height_css_px", "width_buffer_px", "height_buffer_px", "response_ms",
-    "stop_reason", "threshold_reason",
+    "stop_reason", "threshold_reason", "calibration_epoch",
   ]
   if trial.frequency_cpd is Some(_) {
     header.push("frequency_cpd")
@@ -206,7 +206,12 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     cells.push(attempt.step.map(fn(value) { value.to_string() }).unwrap_or(""))
     cells.push(attempt.contrast.to_string())
     append_calibration(cells, attempt.calibration)
-    cells.append([response, trial.stop_reason(), trial.threshold_reason()])
+    cells.append([
+      response,
+      trial.stop_reason(),
+      trial.threshold_reason(),
+      attempt.calibration_epoch.to_string(),
+    ])
     if trial.frequency_cpd is Some(frequency) {
       cells.push(frequency.to_string())
     }
@@ -301,7 +306,7 @@ fn session_history(
       },
       @html.h2("会话历史"),
       @html.p(
-        "本浏览器保存本会话的合成尝试及当时的校准条件。退出全屏会清空本次校准表单。",
+        "尝试及当时的校准条件保存在本浏览器。退出全屏会清空本次校准表单。",
       ),
       ..if trial.frequency_cpd is None {
         [
@@ -319,7 +324,7 @@ fn session_history(
         []
       },
       @html.ol(outcomes),
-      @html.div(class="tools", [
+      @html.div(class="tools history-downloads", [
         @html.button(
           disabled=!can_export,
           on_click=emit(ExportJson),

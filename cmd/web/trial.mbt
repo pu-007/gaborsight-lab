@@ -50,6 +50,14 @@ fn Trial::pending_plan(self : Trial) -> TrialPlan? {
 }
 
 ///|
+fn Trial::last_calibration_epoch(self : Trial) -> Int32 {
+  match (self.active, self.attempts.last()) {
+    (Some(attempt), _) | (None, Some(attempt)) => attempt.calibration_epoch
+    (None, None) => 0
+  }
+}
+
+///|
 fn Trial::can_stop(self : Trial) -> Bool {
   self.frequency_cpd is Some(_) &&
   self.attempts.length() > 0 &&

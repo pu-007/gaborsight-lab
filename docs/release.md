@@ -25,6 +25,6 @@ moon test scripts/release.mbtx --target wasm --deny-warn
 
 `moonx scripts/release.mbtx verify 0.1.0` 用空缓存执行 `moon add pu-007/gaborsight-lab@0.1.0`，核对临时模块的版本固定项与下载归档 SHA-256 `2b563b44f5d19da242e32a7ec3fde4c87b947cccbfe1c83940e84f72b0736914`。从实际安装的源码另建目录，执行 `moon build --target js`，生成 `cmd/web/web.js`（1,297,008 字节）。
 
-Lab 的 `cmd/web` 是 JS 可执行包。安装回查验证的是源码交付和独立构建。下游模块不能把该可执行包作为库导入。Lab 主线使用 Rabbita，尚未接入 Mooncakes 发布版 Science。隔离单图演示仍按[固定 Science 源码的复现流程](testing.md#重建隔离单图演示)构建。
+Lab 的 `cmd/web` 是 JS 可执行包。安装回查验证源码交付及独立构建。Lab 首发包 0.1.0 支持预览和校准。Lab 主线直接依赖 Mooncakes Science 0.1.0，见[运行步骤](../README.md#本地运行)。
 
 Mooncakes 分发源码、文档和回归脚本。部署 Web 预览时另行组装静态入口、样式、所需 JS 构建产物和第三方许可。

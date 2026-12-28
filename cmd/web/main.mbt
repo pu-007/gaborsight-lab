@@ -14,44 +14,42 @@ fn interval(state : Preview, first~ : Bool) -> @rabbita.Html {
 }
 
 ///|
-fn preview(
-  renderer? : TrialRenderer,
-  plan~ : TrialPlan = synthetic_plan(target=Second),
-  staircase? : (Int64, Int32, Double, StaircaseAdvance),
-  saved? : (SessionSlot, String, String, () -> Trial),
-  practice? : TrialPlan,
-  frequency_cpd? : Double,
-) -> @rabbita.Val[@rabbita.Html] {
+priv struct Training {
+  storage : TrialStorage
+  fresh : Trial
+  practice : TrialPlan
+  renderer : TrialRenderer
+  advance : StaircaseAdvance
+}
+
+///|
+fn lab(training? : Training) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
-  let demo = frequency_cpd is Some(_)
+  let training_page = training is Some(_)
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
-  let initial = staircase.map(fn(config) {
-    { cursor: config.0, streak: config.1, contrast: config.2, }
-  })
-  let storage : TrialStorage? = saved.map(fn(config) {
-    { slot: config.0, revision: config.1, algorithm: config.2, frequency_cpd, }
-  })
-  let (trial, storage_blocked) = match (storage, saved) {
-    (Some(storage), Some((_, _, _, fresh))) => {
-      let raw = read_trial_checkpoint(storage.key())
+  let storage = training.map(fn(config) { config.storage })
+  let (trial, storage_blocked) = match training {
+    Some(config) => {
+      let raw = read_trial_checkpoint(config.storage.key())
       if raw.is_empty() {
-        (fresh(), false)
+        (config.fresh, false)
       } else {
-        match restore_trial(storage, raw) {
+        match restore_trial(config.storage, raw) {
           Some(trial) => (trial, false)
-          None => (trial_state(plan), true)
+          None => (config.fresh, true)
         }
       }
     }
-    _ => (trial_state(plan, staircase?=initial), false)
+    None => (trial_state(synthetic_plan(target=Second)), false)
   }
-  let advance = staircase.map(fn(config) { config.3 })
+  let advance = training.map(fn(config) { config.advance })
+  let renderer = training.map(fn(config) { config.renderer })
   let (screen, dispatch) = @rabbita.create_state(
     {
       calibration: calibration(),
-      epoch: 0,
+      epoch: trial.last_calibration_epoch(),
       trial,
-      practice: practice.map(fn(plan) { trial_state(plan) }),
+      practice: training.map(fn(config) { trial_state(config.practice) }),
       storage,
       storage_blocked,
       storage_notice: if storage_blocked {
@@ -71,7 +69,7 @@ fn preview(
     let c = session.calibration
     if c.active {
       let extra = renderer.map(_ => trial_controls(session, dispatch))
-      return calibration_view(c, adjust, extra?, demo~)
+      return calibration_view(c, adjust, extra?, training_page~)
     }
     @html.main_(
       [
@@ -96,17 +94,13 @@ fn preview(
           attrs=@html.Attrs::build().role("status"),
           c.notice,
         ),
-        ..if demo {
-          []
-        } else {
-          [@html.small("协议预览  /  2IFC")]
-        },
         @html.h1("哪一段出现了中心目标？"),
-        ..if demo {
+        ..if training_page {
           [
             @html.p(
-              "全屏校准后，先做一题练习。等两个时段播放完毕，按 1 或 2 选择出现目标的时段。正式会话的四题供合成演示。",
+              "首次作答先做一题练习。等两个时段结束，再按 1 或 2 选择出现目标的时段。每个会话最多四道正式题。",
             ),
+            @html.a(href="./", escape=true, "返回协议预览"),
           ]
         } else {
           [
@@ -127,6 +121,13 @@ fn preview(
             ]),
             @html.section([interval(s, first=true), interval(s, first=false)]),
             @html.button(on_click=emit(Swap), "交换时段顺序"),
+            @html.p(class="training-entry", [
+              @html.a(
+                href="?mode=single&session=a",
+                escape=true,
+                "进入单图训练",
+              ),
+            ]),
           ]
         },
         ..storage_feedback(session, dispatch),
@@ -136,7 +137,7 @@ fn preview(
               @html.p(
                 id="trial-session",
                 if storage.frequency_cpd is Some(cpd) {
-                  "单图演示 · 会话 " +
+                  "单图训练 · 会话 " +
                   storage.slot.name() +
                   " · \{cpd} cpd"
                 } else {
@@ -145,16 +146,8 @@ fn preview(
               ),
               @html.div(class="tools", [
                 // A new document must read the selected slot and recalibrate.
-                @html.a(
-                  href=if demo { "?session=a" } else { "?session=a#staircase" },
-                  escape=true,
-                  "会话 a",
-                ),
-                @html.a(
-                  href=if demo { "?session=b" } else { "?session=b#staircase" },
-                  escape=true,
-                  "会话 b",
-                ),
+                @html.a(href="?mode=single&session=a", escape=true, "会话 a"),
+                @html.a(href="?mode=single&session=b", escape=true, "会话 b"),
               ]),
               ..if session.storage_blocked {
                 []
@@ -178,6 +171,16 @@ fn preview(
 }
 
 ///|
+extern "js" fn query_value(name : String) -> String =
+  #| name => new URLSearchParams(location.search).get(name) ?? ''
+
+///|
 fn main {
-  @rabbita.new(() => preview()).mount("app")
+  @rabbita.new(() => {
+    let training = match query_value("mode") {
+      "single" => Some(single_training(query_value("session")))
+      _ => None
+    }
+    lab(training?)
+  }).mount("app")
 }

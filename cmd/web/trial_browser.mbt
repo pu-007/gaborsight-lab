@@ -327,6 +327,7 @@ fn session_update(
       )
       let epoch = if msg is Confirm(_, _) &&
         !state.practice_active() &&
+        state.calibration.confirmed is None &&
         next_calibration.confirmed is Some(_) &&
         state.trial.active is None {
         state.epoch + 1
