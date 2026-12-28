@@ -3,6 +3,7 @@
 priv struct SavedTrial {
   version : Int32
   slot : SessionSlot
+  protocol_version : Int32?
   trial : Trial
 }
 
@@ -16,6 +17,14 @@ fn SessionSlot::name(self : SessionSlot) -> String {
 
 ///|
 fn TrialStorage::key(self : TrialStorage) -> String {
+  if self.triplet is Some(protocol) {
+    return "gabor-sight:" +
+      protocol.id() +
+      ":v" +
+      triplet_protocol_version.to_string() +
+      ":" +
+      self.slot.name()
+  }
   let prefix = if self.frequency_cpd is Some(_) {
     "gabor-sight:single:training:v1:"
   } else {
@@ -40,6 +49,36 @@ extern "js" fn write_trial_checkpoint(key : String, value : String) -> Bool =
 
 ///|
 fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
+  guard plan.triplet.map(condition => condition.protocol) == storage.triplet else {
+    return false
+  }
+  if plan.triplet is Some(condition) {
+    guard plan.source.random_states is Some((cursor, _)) &&
+      cursor > 0 &&
+      cursor < 2147483647 &&
+      plan.id <= 4 else {
+      return false
+    }
+    let spacing_lambda : Double? = if condition.protocol == FlankerSpacing {
+      guard condition.spacing is Some({ value, .. }) &&
+        valid_spacing(value) &&
+        plan.contrast == 0.4 else {
+        return false
+      }
+      Some(value)
+    } else {
+      guard plan.contrast >= 0.1 && plan.contrast <= 0.6 else { return false }
+      None
+    }
+    return plan ==
+      triplet_plan(condition.protocol, plan.id, {
+        cursor,
+        streak: 0,
+        contrast: plan.contrast,
+        spacing_lambda,
+      }) &&
+      plan.id > 0
+  }
   plan.id > 0 &&
   plan.source.science_revision == Some(storage.revision) &&
   plan.source.algorithm_version == storage.algorithm &&
@@ -74,7 +113,19 @@ fn checkpoint_staircase(
       state.streak <= 2 &&
       state.contrast >= 0 &&
       state.contrast <= 1 &&
-      (committed || state.contrast == plan.contrast)
+      (committed || state.contrast == plan.contrast) &&
+      (match (plan.triplet, state.spacing_lambda) {
+        (
+          Some({ protocol: FlankerSpacing, spacing: Some(spacing), .. }),
+          Some(value),
+        ) =>
+          valid_spacing(value) &&
+          state.contrast == 0.4 &&
+          (committed || value == spacing.value)
+        (Some({ protocol: FlankerSpacing, .. }), _) => false
+        (_, None) => true
+        _ => false
+      })
     (None, None) => true
     _ => false
   }
@@ -86,15 +137,31 @@ fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
   attempt.target == plan.target &&
   attempt.source == plan.source &&
   attempt.contrast == plan.contrast &&
-  (attempt.plan_snapshot is None || attempt.plan_snapshot == Some(plan))
+  (if plan.triplet is Some(condition) {
+    attempt.plan_snapshot == Some(plan) &&
+    checkpoint_staircase(plan, attempt.staircase_before, committed=false) &&
+    (match attempt.calibration {
+      Some(cal) =>
+        try attempt.layout == Some(triplet_layout(cal, condition)) catch {
+          _ => false
+        }
+      None => false
+    }) &&
+    (attempt.outcome is Valid(_) || attempt.step is None)
+  } else {
+    attempt.layout is None &&
+    (attempt.plan_snapshot is None || attempt.plan_snapshot == Some(plan))
+  })
 }
 
 ///|
 fn checkpoint_calibration(
   attempt : TrialAttempt,
   previous : TrialAttempt?,
+  triplet~ : Bool,
 ) -> Bool {
   guard attempt.calibration is Some(calibration) else { return false }
+  let minimum = if triplet { 1 } else { 512 }
   guard calibration.card_mm == 85.6 &&
     calibration.card_buffer_px > 0 &&
     calibration.card_buffer_px <= calibration.width_buffer_px.to_double() &&
@@ -104,8 +171,8 @@ fn checkpoint_calibration(
     calibration.width_css_px > 0 &&
     calibration.height_css_px.is_finite() &&
     calibration.height_css_px > 0 &&
-    calibration.width_buffer_px >= 512 &&
-    calibration.height_buffer_px >= 512 &&
+    calibration.width_buffer_px >= minimum &&
+    calibration.height_buffer_px >= minimum &&
     attempt.calibration_epoch > 0 &&
     attempt.calibration_epoch < 2147483647 else {
     return false
@@ -131,6 +198,11 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       return false
     }
   }
+  let triplet = storage.triplet is Some(_)
+  if storage.triplet is Some(protocol) &&
+    !triplet_checkpoint(protocol, storage.slot, trial) {
+    return false
+  }
   let mut accepted = 0
   let mut last_committed = 0
   let mut previous = None
@@ -141,12 +213,12 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       attempt.source.algorithm_version == storage.algorithm &&
       (
         storage.frequency_cpd is None ||
-        checkpoint_calibration(attempt, previous)
+        checkpoint_calibration(attempt, previous, triplet~)
       ) &&
       (match attempt.plan_snapshot {
         Some(plan) =>
           checkpoint_plan(storage, plan) && checkpoint_attempt(plan, attempt)
-        None => true
+        None => storage.triplet is None
       }) else {
       return false
     }
@@ -171,7 +243,10 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       open.selected is None &&
       open.staircase_after is None &&
       open.staircase_before == trial.staircase &&
-      (storage.frequency_cpd is None || checkpoint_calibration(open, previous)) &&
+      (
+        storage.frequency_cpd is None ||
+        checkpoint_calibration(open, previous, triplet~)
+      ) &&
       checkpoint_attempt(trial.plan, open) &&
       checkpoint_staircase(trial.plan, trial.staircase, committed=false)
     (Retry, None, None) =>
@@ -205,6 +280,8 @@ fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
   }
   guard record.version == 1 &&
     record.slot == storage.slot &&
+    record.protocol_version ==
+    storage.triplet.map(_ => triplet_protocol_version) &&
     valid_checkpoint(storage, record.trial) else {
     return None
   }
@@ -239,6 +316,11 @@ fn save_trial_before_adopting(
     previous.stopped != next.stopped else {
     return true
   }
-  let record : SavedTrial = { version: 1, slot: storage.slot, trial: next, }
+  let record : SavedTrial = {
+    version: 1,
+    slot: storage.slot,
+    trial: next,
+    protocol_version: storage.triplet.map(_ => triplet_protocol_version),
+  }
   write(storage.key(), @json.Json::Json(record).stringify())
 }

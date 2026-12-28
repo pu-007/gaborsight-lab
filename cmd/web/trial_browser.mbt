@@ -2,11 +2,27 @@
 /// Prepare both intervals, paint an interval or the blank gap, clear the overlay,
 /// and receive each terminal attempt once. Frame preparation precedes timing.
 type TrialRenderer = (
-  (Inputs, Display, TrialPlan) -> Bool,
+  (Inputs, Display, TrialPlan) -> Result[TripletLayout?, String],
   (Interval?) -> Bool,
   () -> Unit,
   (TrialAttempt) -> Unit,
 )
+
+///|
+fn attempt_calibration(
+  inputs : Inputs,
+  display : Display,
+) -> AttemptCalibration {
+  {
+    card_mm: inputs.card_mm,
+    card_buffer_px: inputs.card_pixels,
+    distance_mm: inputs.distance_mm,
+    width_css_px: display.width,
+    height_css_px: display.height,
+    width_buffer_px: display.pixels_x,
+    height_buffer_px: display.pixels_y,
+  }
+}
 
 ///|
 extern "js" fn trial_now() -> Double = "() => performance.now()"
@@ -400,7 +416,15 @@ fn session_update(
       } else {
         ("csv", session_csv(storage.slot, trial), "text/csv;charset=utf-8")
       }
-      let filename = "gabor-sight-session-" + storage.slot.name() + "." + format
+      let label = storage.triplet
+        .map(protocol => protocol.id() + "-")
+        .unwrap_or("")
+      let filename = "gabor-sight-" +
+        label +
+        "session-" +
+        storage.slot.name() +
+        "." +
+        format
       (state, @cmd.custom_cmd(_ => download_history(filename, mime, content)))
     }
     BeginTrial | BeginPractice => {
@@ -435,10 +459,21 @@ fn session_update(
         return (state, @cmd.none)
       }
       let (prepare, _, _, _) = renderer
-      let prepared = prepare(inputs, display, plan)
+      let layout = match prepare(inputs, display, plan) {
+        Ok(layout) => layout
+        Err(notice) => {
+          let failed = { ..running, notice, }
+          let state = if practice {
+            { ..state, practice: Some(failed), }
+          } else {
+            { ..state, trial: failed, }
+          }
+          return (state, trial_clear(renderer))
+        }
+      }
       let next = trial_transition(
         running,
-        Begin(Some(state.epoch), prepared, trial_now()),
+        Begin(Some(state.epoch), true, trial_now()),
       )
       if practice {
         return (
@@ -452,18 +487,10 @@ fn session_update(
         )
       }
       let next = if next.active is Some(attempt) {
-        let calibration : AttemptCalibration = {
-          card_mm: inputs.card_mm,
-          card_buffer_px: inputs.card_pixels,
-          distance_mm: inputs.distance_mm,
-          width_css_px: display.width,
-          height_css_px: display.height,
-          width_buffer_px: display.pixels_x,
-          height_buffer_px: display.pixels_y,
-        }
+        let calibration = attempt_calibration(inputs, display)
         {
           ..next,
-          active: Some({ ..attempt, calibration: Some(calibration), }),
+          active: Some({ ..attempt, calibration: Some(calibration), layout, }),
         }
       } else {
         next
@@ -577,6 +604,14 @@ fn trial_controls(
   emit : @cmd.Emit[SessionMsg],
 ) -> @rabbita.Html {
   let formal = session.trial
+  let protocol = formal.plan.triplet.map(condition => condition.protocol)
+  let adjustment = protocol
+    .map(TripletProtocol::adjustment_label)
+    .unwrap_or("对比度")
+  let task = match protocol {
+    Some(CenterContrast | FlankerSpacing) => "三图"
+    _ => "单图"
+  }
   let practice = session.can_practice()
   let state = if practice { session.practice.unwrap() } else { formal }
   let confirmed = session.calibration.confirmed is Some(_)
@@ -618,17 +653,27 @@ fn trial_controls(
           match step {
             None => result
             Some(step) => {
-              let change = if step == 0 {
+              let change = if protocol is Some(_) {
+                let attempt = state.attempts.last().unwrap()
+                let value = (state : StaircaseState) => {
+                  state.spacing_lambda.unwrap_or(state.contrast)
+                }
+                value(attempt.staircase_after.unwrap()) -
+                value(attempt.staircase_before.unwrap())
+              } else {
+                step
+              }
+              let change = if change == 0 {
                 "保持"
-              } else if step > 0 {
+              } else if change > 0 {
                 "提高"
               } else {
                 "降低"
               }
               if state.next_plan is None {
-                "\{result} 第 \{plan_id} 题，对比度\{change}。序列已完成。"
+                "\{result} 第 \{plan_id} 题，\{adjustment}\{change}。序列已完成。"
               } else {
-                "\{result} 第 \{plan_id} 题，下题对比度\{change}。"
+                "\{result} 第 \{plan_id} 题，下题\{adjustment}\{change}。"
               }
             }
           }
@@ -648,7 +693,7 @@ fn trial_controls(
         if state.stage == Retry {
           "重试练习"
         } else {
-          "开始单图练习"
+          "开始\{task}练习"
         },
       ),
     ]
@@ -664,7 +709,7 @@ fn trial_controls(
         match formal.stage {
           Retry => "重试同一计划"
           Complete => "下一题"
-          _ if formal.frequency_cpd is Some(_) => "开始正式单图"
+          _ if formal.frequency_cpd is Some(_) => "开始正式\{task}"
           _ => "开始单图预演"
         },
       ),

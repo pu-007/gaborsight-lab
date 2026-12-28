@@ -65,6 +65,7 @@ priv struct TrialPlan {
   target : Interval
   source : TrialPlanSource
   contrast : Double
+  triplet : TripletCondition?
   stimulus_ms : Double
   gap_ms : Double
   response_ms : Double
@@ -79,6 +80,7 @@ priv struct StaircaseState {
   cursor : Int64
   streak : Int32
   contrast : Double
+  spacing_lambda : Double?
 }
 
 ///|
@@ -116,6 +118,7 @@ priv struct TrialAttempt {
   source : TrialPlanSource
   plan_snapshot : TrialPlan?
   calibration : AttemptCalibration?
+  layout : TripletLayout?
   staircase_before : StaircaseState?
   staircase_after : StaircaseState?
   step : Double?

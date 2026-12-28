@@ -218,8 +218,18 @@ test "a source plan survives interruption and one valid answer records its repla
 ///|
 test "a sequence commits the accepted attempt and prepares the next plan in one transition" {
   let first_plan = synthetic_plan(target=First)
-  let initial : StaircaseState = { cursor: 1L, streak: 2, contrast: 0.4, }
-  let resulting : StaircaseState = { cursor: 48271L, streak: 0, contrast: 0.3, }
+  let initial : StaircaseState = {
+    cursor: 1L,
+    streak: 2,
+    contrast: 0.4,
+    spacing_lambda: None,
+  }
+  let resulting : StaircaseState = {
+    cursor: 48271L,
+    streak: 0,
+    contrast: 0.3,
+    spacing_lambda: None,
+  }
   let next_plan = { ..first_plan, id: 13, target: Second, contrast: 0.3, }
   let mut calls = 0
   let advance : StaircaseAdvance = (plan, before, correct) => {
@@ -270,7 +280,11 @@ test "a sequence commits the accepted attempt and prepares the next plan in one 
         panic()
       }
       calls += 1
-      ({ cursor: 182605794L, streak: 0, contrast: 0.4, }, 0.1, None)
+      (
+        { cursor: 182605794L, streak: 0, contrast: 0.4, spacing_lambda: None, },
+        0.1,
+        None,
+      )
     },
   )
   assert_eq(wrong.attempts.length(), 3)
@@ -295,12 +309,26 @@ test "a sequence commits the accepted attempt and prepares the next plan in one 
 
 ///|
 test "rejected lifecycle events leave the staged staircase untouched" {
-  let initial : StaircaseState = { cursor: 1L, streak: 2, contrast: 0.4, }
+  let initial : StaircaseState = {
+    cursor: 1L,
+    streak: 2,
+    contrast: 0.4,
+    spacing_lambda: None,
+  }
   let plan = synthetic_plan(target=First)
   let mut calls = 0
   let advance : StaircaseAdvance = (_, before, _) => {
     calls += 1
-    ({ cursor: before.cursor + 48270L, streak: 0, contrast: 0.3, }, -0.1, None)
+    (
+      {
+        cursor: before.cursor + 48270L,
+        streak: 0,
+        contrast: 0.3,
+        spacing_lambda: None,
+      },
+      -0.1,
+      None,
+    )
   }
   let ready = trial_state(plan, staircase=initial)
   let uncalibrated = trial_transition(ready, Begin(None, true, 100), advance~)

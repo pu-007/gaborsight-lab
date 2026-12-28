@@ -23,7 +23,10 @@ priv struct Training {
 }
 
 ///|
-fn lab(training? : Training) -> @rabbita.Val[@rabbita.Html] {
+fn lab(
+  training? : Training,
+  triplet? : TripletProtocol,
+) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let training_page = training is Some(_)
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
@@ -75,30 +78,52 @@ fn lab(training? : Training) -> @rabbita.Val[@rabbita.Html] {
       [
         @html.header([
           @html.strong("GaborSight Lab"),
-          @html.div(class="tools", [
-            @html.a(
-              href="https://github.com/pu-007/gaborsight-science",
-              escape=true,
-              "Science ↗",
-            ),
-            @html.button(
-              id="enter",
-              class="primary",
-              on_click=adjust(Request(true)),
-              "全屏校准",
-            ),
-          ]),
+          @html.div(
+            class="tools",
+            [
+              @html.a(
+                href="https://github.com/pu-007/gaborsight-science",
+                escape=true,
+                "Science ↗",
+              ),
+              ..if triplet is Some(_) && !training_page {
+                []
+              } else {
+                [
+                  @html.button(
+                    id="enter",
+                    class="primary",
+                    on_click=adjust(Request(true)),
+                    "全屏校准",
+                  ),
+                ]
+              },
+            ],
+          ),
         ]),
         @html.div(
           class="notice",
           attrs=@html.Attrs::build().role("status"),
           c.notice,
         ),
-        @html.h1("哪一段出现了中心目标？"),
+        @html.h1(
+          triplet
+          .map(TripletProtocol::label)
+          .unwrap_or("哪一段出现了中心目标？"),
+        ),
         ..if training_page {
           [
             @html.p(
               "首次作答先做一题练习。等两个时段结束，再按 1 或 2 选择出现目标的时段。每个会话最多四道正式题。",
+            ),
+            ..triplet.map(triplet_instructions).unwrap_or([]),
+            @html.a(href="./", escape=true, "返回协议预览"),
+          ]
+        } else if triplet is Some(protocol) {
+          [
+            ..triplet_instructions(protocol),
+            @html.p(
+              "三图渲染需要支持多目标局部帧的 Science 版本。此构建可使用单图训练。",
             ),
             @html.a(href="./", escape=true, "返回协议预览"),
           ]
@@ -121,22 +146,21 @@ fn lab(training? : Training) -> @rabbita.Val[@rabbita.Html] {
             ]),
             @html.section([interval(s, first=true), interval(s, first=false)]),
             @html.button(on_click=emit(Swap), "交换时段顺序"),
-            @html.p(class="training-entry", [
-              @html.a(
-                href="?mode=single&session=a",
-                escape=true,
-                "进入单图训练",
-              ),
-            ]),
           ]
         },
+        training_links(),
         ..storage_feedback(session, dispatch),
         ..match session.storage {
           Some(storage) =>
             [
               @html.p(
                 id="trial-session",
-                if storage.frequency_cpd is Some(cpd) {
+                if storage.triplet is Some(protocol) {
+                  protocol.label() +
+                  " · 会话 " +
+                  storage.slot.name() +
+                  " · 6 cpd"
+                } else if storage.frequency_cpd is Some(cpd) {
                   "单图训练 · 会话 " +
                   storage.slot.name() +
                   " · \{cpd} cpd"
@@ -146,8 +170,16 @@ fn lab(training? : Training) -> @rabbita.Val[@rabbita.Html] {
               ),
               @html.div(class="tools", [
                 // A new document must read the selected slot and recalibrate.
-                @html.a(href="?mode=single&session=a", escape=true, "会话 a"),
-                @html.a(href="?mode=single&session=b", escape=true, "会话 b"),
+                @html.a(
+                  href=session_href(storage.triplet, SessionA),
+                  escape=true,
+                  "会话 a",
+                ),
+                @html.a(
+                  href=session_href(storage.triplet, SessionB),
+                  escape=true,
+                  "会话 b",
+                ),
               ]),
               ..if session.storage_blocked {
                 []
@@ -177,8 +209,20 @@ extern "js" fn query_value(name : String) -> String =
 ///|
 fn main {
   @rabbita.new(() => {
+    let slot = if query_value("session") == "b" { SessionB } else { SessionA }
     let training = match query_value("mode") {
       "single" => Some(single_training(query_value("session")))
+      "triplet" => {
+        let protocol = match query_value("protocol") {
+          "spacing" => FlankerSpacing
+          "control" => UnflankedControl
+          _ => CenterContrast
+        }
+        let training = triplet_renderer().map(renderer => {
+          triplet_training(protocol, slot, renderer)
+        })
+        return lab(training?, triplet=protocol)
+      }
       _ => None
     }
     lab(training?)

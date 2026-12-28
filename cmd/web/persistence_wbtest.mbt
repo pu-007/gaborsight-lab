@@ -4,6 +4,7 @@ let test_storage : TrialStorage = {
   revision: "test-revision",
   algorithm: "fixed",
   frequency_cpd: None,
+  triplet: None,
 }
 
 ///|
@@ -105,7 +106,12 @@ test "old checkpoint fields stay missing in history and exports" {
   let first = trial_transition(test_storage_start(), Begin(Some(1), true, 100))
   let open = first.active.unwrap()
   let legacy = { ..first, active: Some({ ..open, plan_snapshot: None, }), }
-  let record : SavedTrial = { version: 1, slot: SessionA, trial: legacy, }
+  let record : SavedTrial = {
+    version: 1,
+    slot: SessionA,
+    protocol_version: None,
+    trial: legacy,
+  }
   let raw = @json.to_json(record).stringify()
   assert_false(raw.contains("plan_snapshot"))
   assert_false(raw.contains("calibration\""))
@@ -142,7 +148,12 @@ test "corrupt checkpoints cannot submit the same plan twice in history" {
     next_attempt_id: 2,
     accepted_responses: 2,
   }
-  let record : SavedTrial = { version: 1, slot: SessionA, trial: duplicate, }
+  let record : SavedTrial = {
+    version: 1,
+    slot: SessionA,
+    protocol_version: None,
+    trial: duplicate,
+  }
   assert_true(
     restore_trial(test_storage, @json.to_json(record).stringify()) is None,
   )
@@ -209,6 +220,7 @@ test "stopping an all-invalid frequency cell is durable and preserves its pendin
   let invalid_record : SavedTrial = {
     version: 1,
     slot: SessionA,
+    protocol_version: None,
     trial: {
       ..stopped,
       attempts: [{ ..stopped.attempts[0], calibration_epoch: 0, }],

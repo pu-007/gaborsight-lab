@@ -2,6 +2,8 @@
 
 [文档目录](README.md) · [默认预览](../README.md#本地运行) · [单图训练](#复跑与下载复算)
 
+三图的双视口浏览器、截边和下载复算入口见[固定源码组合与浏览器复跑](three-target.md#固定源码组合与浏览器复跑)。
+
 在仓库根运行 `moon build`、`moon test --deny-warn`、`python tests/preview.py`。Playwright 读取本地 `index.html`，无需启动 Web 服务。`_build/visual` 写入按视口标记的 JSON 和 PNG。CI 将其作为 `lab-browser-<SHA>` 附件保留 14 天。检查前确认本次命令成功并核对本次产物，不采用历史截图。
 
 本地仅在 WSL 内使用 Linux Playwright Chromium，CI 同样使用 Linux。默认预览和校准测试共用[无头启动器](../tests/browser.py)，显式设置 `headless=True`，每种视口新建并关闭独立的临时上下文。启动前只从测试进程移除显示、会话和调试变量。默认使用 Playwright 安装的 Chromium。也可将 `CHROMIUM` 指向 Linux Chromium ELF 文件，按下面的命令运行。

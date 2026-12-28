@@ -25,12 +25,8 @@ fn single_plan(
 }
 
 ///|
-fn single_advance(
-  plan : TrialPlan,
-  before : StaircaseState,
-  correct : Bool,
-) -> (StaircaseState, Double, TrialPlan?) {
-  let streak : @staircase.Streak = match before.streak {
+fn response_direction(streak : Int32, correct : Bool) -> (Int32, Double) {
+  let streak : @staircase.Streak = match streak {
     0 => Zero
     1 => One
     2 => Two
@@ -42,17 +38,33 @@ fn single_advance(
     One => 1
     Two => 2
   }
-  let change = match step {
+  let direction = match step {
     Hold => 0.0
-    Increase => 0.1
-    Decrease => -0.1
+    Increase => 1.0
+    Decrease => -1.0
   }
+  (next_streak, direction)
+}
+
+///|
+fn single_advance(
+  plan : TrialPlan,
+  before : StaircaseState,
+  correct : Bool,
+) -> (StaircaseState, Double, TrialPlan?) {
+  let (next_streak, direction) = response_direction(before.streak, correct)
+  let change = direction * 0.1
   let (_, cursor) = plan.source.random_states.unwrap()
   // This protocol uses tenths. Round before clamping to avoid accumulated float drift.
   let contrast = (@double.round((before.contrast + change) * 10) / 10)
     .max(0.1)
     .min(0.9)
-  let after : StaircaseState = { cursor, streak: next_streak, contrast, }
+  let after : StaircaseState = {
+    ..before,
+    cursor,
+    streak: next_streak,
+    contrast,
+  }
   let next = if plan.id < single_plan_count {
     Some(
       single_plan(plan.id + 1, try! @two_interval.State::new(cursor), contrast),
@@ -66,7 +78,7 @@ fn single_advance(
 ///|
 fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
   let mut target = First
-  let prepare = (inputs : Inputs, display : Display, plan : TrialPlan) => {
+  let prepare_frame = (inputs : Inputs, display : Display, plan : TrialPlan) => {
     target = plan.target
     let width = display.pixels_x
     let height = display.pixels_y
@@ -97,12 +109,15 @@ fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
       )
       let background = @quantization.gray8(frame.background_srgb, mode=Nearest)
       single_prepare_pixels(
+        b"",
         frame.pixels.gray8,
         background.to_int(),
         width,
         height,
         left,
         top,
+        512,
+        512,
       )
     } catch {
       _ => false
@@ -116,29 +131,50 @@ fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
     }
     single_paint_pixels(interval == Some(target), label)
   }
+  let prepare = (inputs, display, plan) => {
+    if prepare_frame(inputs, display, plan) {
+      Ok(None)
+    } else {
+      Err("Science 渲染器不可用，未开始。")
+    }
+  }
   (prepare, paint, single_clear_pixels, _ => ())
 }
 
 ///|
 extern "js" fn single_prepare_pixels(
+  absent : Bytes,
   gray : Bytes,
   background : Int32,
   width : Int32,
   height : Int32,
   left : Int32,
   top : Int32,
+  image_width : Int32,
+  image_height : Int32,
 ) -> Bool =
-  #| (gray, background, width, height, left, top) => {
+  #| (absent, gray, background, width, height, left, top, imageWidth, imageHeight) => {
   #|   const canvas = document.getElementById('surface');
   #|   const ctx = canvas?.getContext('2d');
   #|   if (!ctx || ctx.isContextLost?.() || canvas.width !== width || canvas.height !== height) return false;
-  #|   const image = ctx.createImageData(512, 512);
-  #|   for (let i = 0; i < gray.length; i++) {
-  #|     const p = i * 4;
-  #|     image.data[p] = image.data[p + 1] = image.data[p + 2] = gray[i];
-  #|     image.data[p + 3] = 255;
-  #|   }
-  #|   canvas.singleFrame = { image, width, height, left, top, background };
+  #|   const area = imageWidth * imageHeight;
+  #|   if (imageWidth <= 0 || imageHeight <= 0 || left < 0 || top < 0 ||
+  #|       left + imageWidth > width || top + imageHeight > height ||
+  #|       gray.length !== area || (absent.length !== 0 && absent.length !== area)) return false;
+  #|   const toImage = bytes => {
+  #|     const image = ctx.createImageData(imageWidth, imageHeight);
+  #|     for (let i = 0; i < bytes.length; i++) {
+  #|       const p = i * 4;
+  #|       image.data[p] = image.data[p + 1] = image.data[p + 2] = bytes[i];
+  #|       image.data[p + 3] = 255;
+  #|     }
+  #|     return image;
+  #|   };
+  #|   try {
+  #|     const image = toImage(gray);
+  #|     const absentImage = absent.length ? toImage(absent) : null;
+  #|     canvas.singleFrame = { image, absentImage, width, height, left, top, background };
+  #|   } catch (_) { return false; }
   #|   return true;
   #| }
 
@@ -151,7 +187,8 @@ extern "js" fn single_paint_pixels(signal : Bool, phase : String) -> Bool =
   #|   if (!frame || !ctx || ctx.isContextLost?.() || canvas.width !== frame.width || canvas.height !== frame.height) return false;
   #|   ctx.fillStyle = 'rgb(' + Array(3).fill(frame.background).join(' ') + ')';
   #|   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  #|   if (signal) ctx.putImageData(frame.image, frame.left, frame.top);
+  #|   const image = signal ? frame.image : phase === 'gap' ? null : frame.absentImage;
+  #|   if (image) ctx.putImageData(image, frame.left, frame.top);
   #|   canvas.style.zIndex = '5';
   #|   canvas.dataset.trialPhase = phase;
   #|   return true;
@@ -180,7 +217,12 @@ fn single_training(slot_name : String) -> Training {
   let practice = single_plan(1, practice_seed, 0.6)
   let fresh = trial_state(
     single_plan(1, start, 0.4),
-    staircase={ cursor: start.value, streak: 0, contrast: 0.4, },
+    staircase={
+      cursor: start.value,
+      streak: 0,
+      contrast: 0.4,
+      spacing_lambda: None,
+    },
     frequency_cpd~,
   )
   {
@@ -189,6 +231,7 @@ fn single_training(slot_name : String) -> Training {
       revision: science_revision,
       algorithm: @two_interval.algorithm_version,
       frequency_cpd: Some(frequency_cpd),
+      triplet: None,
     },
     fresh,
     practice,

@@ -12,6 +12,7 @@ priv struct TrialStorage {
   revision : String
   algorithm : String
   frequency_cpd : Double?
+  triplet : TripletProtocol?
 }
 
 ///|

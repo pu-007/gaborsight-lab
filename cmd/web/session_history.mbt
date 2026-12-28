@@ -73,10 +73,19 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   } else {
     "阈值缺失：当前 Science 版本没有公开估计接口。"
   }
+  let mode = trial.plan.triplet
+    .map(condition => condition.protocol.label())
+    .unwrap_or("单图")
   @html.div(
     id=if focusable { "session-result" } else { "trial-result" },
     [
-      @html.h2("单图结果 · \{frequency} cpd"),
+      @html.h2(
+        if trial.plan.triplet is None {
+          "单图结果 · \{frequency} cpd"
+        } else {
+          "\{mode}结果 · \{frequency} cpd"
+        },
+      ),
       @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
       @html.p(stop),
       @html.p(threshold),
@@ -91,7 +100,9 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
 
 ///|
 fn session_json(slot : SessionSlot, trial : Trial) -> String {
-  let record : SavedTrial = { version: 1, slot, trial, }
+  let protocol = trial.plan.triplet.map(condition => condition.protocol)
+  let protocol_version = protocol.map(_ => triplet_protocol_version)
+  let record : SavedTrial = { version: 1, slot, trial, protocol_version, }
   let reason = trial.stop_reason()
   let no_reason : String? = None
   let stop_reason : Json = if reason.is_empty() {
@@ -112,9 +123,14 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
       trial.attempts.length() - trial.accepted_responses,
     )
   }
+  if protocol is Some(protocol) {
+    result["threshold_unit"] = @json.to_json(protocol.unit())
+  }
   let value : Json = {
     "export_version": 1,
-    "protocol": "single_target_2ifc",
+    "protocol": protocol
+    .map(TripletProtocol::id)
+    .unwrap_or("single_target_2ifc"),
     "checkpoint": @json.to_json(record),
     "result": @json.to_json(result),
   }
@@ -178,6 +194,15 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
   if trial.frequency_cpd is Some(_) {
     header.push("frequency_cpd")
   }
+  let protocol = trial.plan.triplet.map(condition => condition.protocol)
+  if protocol is Some(_) {
+    header.append([
+      "protocol", "protocol_version", "adjustment_unit", "spacing_unit", "spacing_input",
+      "center_to_flanker_deg", "flanker_span_deg", "spacing_before_lambda", "spacing_after_lambda",
+      "first_has_center", "second_has_center", "condition_json", "layout_json", "plan_json",
+      "timing_json",
+    ])
+  }
   let rows = [header.join(",")]
   for attempt in trial.attempts {
     let (draw_before, draw_after) = match attempt.source.random_states {
@@ -215,6 +240,9 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     if trial.frequency_cpd is Some(frequency) {
       cells.push(frequency.to_string())
     }
+    if protocol is Some(protocol) {
+      append_triplet_csv(cells, protocol, attempt)
+    }
     rows.push(cells.map(csv_field).join(","))
   }
   rows.join("\r\n") + "\r\n"
@@ -223,8 +251,12 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
 ///|
 fn history_staircase(value : StaircaseState?) -> String {
   match value {
-    Some({ cursor, streak, contrast, }) =>
-      "游标 \{cursor}，连中 \{streak}，对比度 \{contrast}"
+    Some({ cursor, streak, contrast, spacing_lambda, }) => {
+      let spacing = spacing_lambda
+        .map(value => "，侧翼中心距 \{value}λ")
+        .unwrap_or("")
+      "游标 \{cursor}，连中 \{streak}，对比度 \{contrast}" + spacing
+    }
     None => "缺少记录"
   }
 }

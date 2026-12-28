@@ -1,0 +1,160 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let replay =
+  #|import csv, json, math, sys
+  #|from pathlib import Path
+  #|
+  #|root = Path(sys.argv[1])
+  #|rev = 'db05214ff70e81e715b5ec2ae1057fed5aa64835'
+  #|cases = {
+  #|  'contrast-a': ('CenterContrast','triplet_center_contrast_2ifc',2147483646,[1,1,2,3,4],4,'plan_exhausted'),
+  #|  'spacing-a': ('FlankerSpacing','triplet_flanker_spacing_2ifc',2147483646,[1,2,3,4],4,'plan_exhausted'),
+  #|  'spacing-b': ('FlankerSpacing','triplet_flanker_spacing_2ifc',1,[1],0,'user_stopped'),
+  #|  'control-a': ('UnflankedControl','triplet_unflanked_control_2ifc',2147483646,[1],1,'user_stopped'),
+  #|}
+  #|
+  #|def close(actual, expected):
+  #|    assert math.isclose(float(actual),expected,rel_tol=0,abs_tol=1e-9), (actual,expected)
+  #|
+  #|def verify_layout(cal, layout, deg):
+  #|    w,h = cal['width_buffer_px'],cal['height_buffer_px']
+  #|    px,py = cal['width_css_px'],cal['height_css_px']
+  #|    assert (w,h) in ((1440,900),(3840,2160))
+  #|    assert cal == dict(card_mm=85.6, card_buffer_px=401*w/px, distance_mm=500,
+  #|        width_css_px=px,height_css_px=py,width_buffer_px=w,height_buffer_px=h), cal
+  #|    scale = cal['card_buffer_px']/cal['card_mm']*cal['distance_mm']
+  #|    edge = lambda a: scale*math.tan(math.radians(a))
+  #|    top,bottom = math.floor(h/2-edge(.75)),math.ceil(h/2+edge(.75))
+  #|    def expected(center):
+  #|        left,right = math.floor(w/2+edge(center-.75)),math.ceil(w/2+edge(center+.75))
+  #|        return dict(x_deg=center,y_deg=0,support=dict(left_px=left,top_px=top,width_px=right-left,height_px=bottom-top))
+  #|    centers = {'center':0} if deg is None else {'left':-deg,'center':0,'right':deg}
+  #|    supports = []
+  #|    for name, center in centers.items():
+  #|        actual,want = layout[name],expected(center)
+  #|        close(actual['x_deg'],want['x_deg'])
+  #|        assert actual['y_deg'] == 0 and actual['support'] == want['support'], (actual,want)
+  #|        supports.append(want['support'])
+  #|    if deg is None:
+  #|        assert layout.get('left') is None and layout.get('right') is None
+  #|    left = min(s['left_px'] for s in supports)
+  #|    right = max(s['left_px'] + s['width_px'] for s in supports)
+  #|    assert layout['output'] == dict(left_px=left,top_px=top,width_px=right-left,height_px=bottom-top)
+  #|
+  #|def verify(path, label, expected_failure):
+  #|    mode,protocol,cursor,plans,valid_count,stop = cases[label]
+  #|    slot = label[-1]
+  #|    spacing = 3 if mode == 'FlankerSpacing' else None
+  #|    unit = 'lambda' if spacing is not None else 'michelson_ratio'
+  #|    streak,contrast,valid = 0,.4,0
+  #|    doc = json.loads((path / f'{label}.json').read_text())
+  #|    assert doc['export_version'] == 1 and doc['protocol'] == protocol
+  #|    saved = doc['checkpoint']
+  #|    assert saved['version'] == saved['protocol_version'] == 1 and saved['slot'] == 'Session'+slot.upper()
+  #|    trial = saved['trial']
+  #|    with (path / f'{label}.csv').open(newline='') as stream:
+  #|        rows = list(csv.DictReader(stream))
+  #|    assert len(rows) == len(trial['attempts']) == len(plans)
+  #|    assert trial.get('active') is None and trial.get('stopped',False) == (stop == 'user_stopped')
+  #|    for i,(pid,attempt,row) in enumerate(zip(plans,trial['attempts'],rows),1):
+  #|        assert None not in row and all(v is not None for v in row.values())
+  #|        assert (row['session'],row['protocol'],row['protocol_version'],row['adjustment_unit']) == (slot,protocol,'1',unit)
+  #|        assert int(row['attempt']) == attempt['id'] == i and int(row['plan']) == attempt['plan_id'] == pid
+  #|        plan = attempt['plan_snapshot']
+  #|        config = plan['triplet']
+  #|        assert json.loads(row['condition_json']) == config and json.loads(row['layout_json']) == attempt['layout']
+  #|        assert json.loads(row['plan_json']) == plan and plan['id'] == pid
+  #|        timeline = json.loads(row['timing_json'])
+  #|        assert len(timeline) == 12 and all(attempt.get(k) == v for k,v in timeline.items()), timeline
+  #|        assert config['protocol'] == mode and config['frequency_cpd'] == float(row['frequency_cpd']) == 6
+  #|        assert (config['axis'],config['sigma_u_deg'],config['sigma_v_deg'],config['direction_deg'],config['phase_deg'],
+  #|                config['support_radius_deg'],config['background_linear'],config['quantization']) == ('horizontal',.2,.2,0,0,.75,.5,'nearest')
+  #|        deg = None
+  #|        if mode == 'UnflankedControl':
+  #|            assert config.get('spacing') is None and config.get('flank_contrast') is None and not row['spacing_unit']
+  #|        else:
+  #|            deg = 3*.2 if spacing is None else spacing/6
+  #|            distance = config['spacing']
+  #|            assert distance['unit'] == row['spacing_unit'] == ('sigma' if spacing is None else 'lambda')
+  #|            assert distance['value'] == float(row['spacing_input']) == (3 if spacing is None else spacing)
+  #|            assert config['flank_contrast'] == .2
+  #|            for value in (distance['center_to_flanker_deg'],row['center_to_flanker_deg']): close(value,deg)
+  #|            for value in (distance['flanker_span_deg'],row['flanker_span_deg']): close(value,2*deg)
+  #|        verify_layout(attempt['calibration'],attempt['layout'],deg)
+  #|        assert all(float(row[k]) == v for k,v in attempt['calibration'].items())
+  #|        assert int(row['calibration_epoch']) == attempt['calibration_epoch'] == (2 if label=='contrast-a' and i>1 else 1)
+  #|        expected_state = dict(cursor=str(cursor),streak=streak,contrast=contrast)
+  #|        if spacing is not None: expected_state['spacing_lambda'] = spacing
+  #|        assert attempt['staircase_before'] == expected_state
+  #|        assert [row['cursor_before'],int(row['streak_before']),float(row['contrast_before'])] == [str(cursor),streak,contrast]
+  #|        assert row['spacing_before_lambda'] == '' if spacing is None else float(row['spacing_before_lambda']) == spacing
+  #|        assert (plan['stimulus_ms'],plan['gap_ms'],plan['response_ms']) == (500,200,1500)
+  #|        next_cursor = cursor*48271%2147483647
+  #|        target = 'First' if next_cursor <= 1073741823 else 'Second'
+  #|        number = lambda choice: '1' if choice == 'First' else '2'
+  #|        assert plan['source'] == attempt['source'] == dict(science_revision=rev, algorithm_version='minstd-rand-2ifc-v1', random_states=[str(cursor),str(next_cursor)])
+  #|        assert [row['draw_before'],row['draw_after']] == [str(cursor),str(next_cursor)] and row['science_revision'] == rev
+  #|        assert plan['target'] == attempt['target'] == target and row['target'] == number(target)
+  #|        assert (row['first_has_center'],row['second_has_center']) == ('true','false') if target=='First' else (row['first_has_center'],row['second_has_center']) == ('false','true')
+  #|        assert plan['contrast'] == attempt['contrast'] == float(row['stimulus_contrast']) == contrast
+  #|        fails = (label == 'contrast-a' and i == 1) or label == 'spacing-b'
+  #|        if fails:
+  #|            reason = expected_failure if label == 'contrast-a' else 'FullscreenExit'
+  #|            assert attempt['outcome'] == ['Invalid',reason] and row['invalid_reason'] == reason and row['status'] == 'invalid'
+  #|            assert attempt.get('staircase_after') is None and attempt.get('selected') is None
+  #|            assert all(not row[k] for k in ('selected','cursor_after','streak_after','contrast_after','spacing_after_lambda','requested_step','response_ms'))
+  #|            continue
+  #|        expected_choice = 'First' if label=='contrast-a' and pid==4 and target=='Second' else 'Second' if label=='contrast-a' and pid==4 else target
+  #|        assert attempt['outcome'] == ['Valid',expected_choice] and attempt['selected'] == expected_choice
+  #|        assert row['status'] == 'valid' and not row['invalid_reason'] and row['selected'] == number(expected_choice)
+  #|        direction = 0
+  #|        if expected_choice != target: streak,direction = 0,1
+  #|        elif streak == 2: streak,direction = 0,-1
+  #|        else: streak += 1
+  #|        cursor = next_cursor
+  #|        step = direction*(.1 if spacing is None else .5)
+  #|        if spacing is None: contrast = min(.6,max(.1,round(contrast+step,1)))
+  #|        else: spacing = min(6,max(2,spacing+step))
+  #|        expected_state = dict(cursor=str(cursor),streak=streak,contrast=contrast)
+  #|        if spacing is not None: expected_state['spacing_lambda'] = spacing
+  #|        assert attempt['staircase_after'] == expected_state
+  #|        assert [row['cursor_after'],int(row['streak_after']),float(row['contrast_after'])] == [str(cursor),streak,contrast]
+  #|        assert row['spacing_after_lambda'] == '' if spacing is None else float(row['spacing_after_lambda']) == spacing
+  #|        assert float(row['requested_step']) == attempt['step'] == step
+  #|        for start,end,duration in [('first_presented_at','first_due_at',500),('gap_started_at','gap_due_at',200),
+  #|            ('second_presented_at','second_due_at',500),('response_started_at','response_deadline_at',1500)]:
+  #|            close(timeline[end]-timeline[start],duration)
+  #|        elapsed = timeline['responded_at']-timeline['response_started_at']
+  #|        assert 0 <= elapsed < 1500
+  #|        close(row['response_ms'],elapsed)
+  #|        valid += 1
+  #|    invalid = len(plans)-valid
+  #|    assert valid == trial['accepted_responses'] == valid_count and int(trial['staircase']['cursor']) == cursor
+  #|    reason = 'estimator_unavailable' if valid else 'no_valid_attempts'
+  #|    assert all(row['stop_reason']==stop and row['threshold_reason']==reason for row in rows)
+  #|    assert doc['result'] == dict(frequency_cpd=6,valid_count=valid,invalid_count=invalid,stop_reason=stop,
+  #|        threshold=None,threshold_reason=reason,threshold_unit=unit)
+  #|    return dict(valid=valid,invalid=invalid,cursor=cursor,contrast=contrast,spacing_lambda=spacing,stop=stop,threshold=None)
+  #|
+  #|report = {size:{label:verify(root/size,label,reason) for label in cases}
+  #|    for size,reason in [('1440x900-dpr1','FocusLost'),('1920x1080-dpr2','PageRestart')]}
+  #|print(json.dumps(report,indent=2))
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 3 else {
+    fail("Usage: moonx tests/recompute-triplet.mbtx BROWSER_OUTPUT PYTHON")
+  }
+  ignore(
+    @process.run(args[2], ["-I", "-c", replay, args[1]], accepted_exit_code=code => {
+      code == 0
+    }),
+  )
+}

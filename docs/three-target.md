@@ -41,3 +41,48 @@ fn main {
 ~~~
 
 多个已量化帧各含背景。三图呈现需要共享背景的线性叠加接口。独立的对比度和间距停止与估计方法仍需确定。
+
+## 从模式入口开始
+
+首页提供单图、两套三图协议与三图匹配对照。普通构建解析 Mooncakes Science 0.1.0，可运行原单图。打开三图协议会看到条件和依赖提示。固定源码组合启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
+
+| 协议 | 初始值 | 步长及闭区间 | 会话 ID 前缀 |
+| --- | --- | --- | --- |
+| 固定间距测中心对比度 | 中心 0.4，单翼中心距 3σ（0.6°） | 0.1，无量纲 Michelson 比例，0.1–0.6 | triplet_center_contrast_2ifc |
+| 固定对比度调间距 | 中心 0.4、单翼 0.2，单翼中心距 3λ（0.5°） | 0.5λ，2–6λ（约 0.333–1.0°） | triplet_flanker_spacing_2ifc |
+| 相同中心参数的无侧翼对照 | 中心 0.4 | 0.1，无量纲 Michelson 比例，0.1–0.6 | triplet_unflanked_control_2ifc |
+
+这些是合成演示条件。三种条件均用 6 cpd、σu = σv = 0.2°、方向与相位 0°、线性背景 0.5、近邻量化和水平布局。侧翼名义对比度各 0.2。两段各 500 ms，间隔 200 ms，应答窗 1500 ms。公开的 `Streak::respond` 判定单个有效作答的方向。连续三次答对下调一步，答错上调一步，调整后连中清零。阶梯到边界时保留请求步长，实际状态截到边界。四次有效作答用尽计划，或在尝试之间主动结束。本次采用同一条三下一上规则来演示间距变化，尚无间距阈值估计或临床验证。对照保留匹配条件，可待估计方法具备后分别比较。
+
+获得校准后，Lab 把每一刺激的 ±0.75° 合成支持边界交给 Science 的角度换算，向外取整为缓冲像素矩形。每段输出覆盖全体支持的局部矩形，画布其余区域用共享背景填充。若支持跨过边缘、采样不足、叠加光度超界或超过局部像素上限，页面提示失败且不会创建尝试。重校准可以改变实际缓冲位置及像素支持，保留同一计划和角度布局。Canvas 按顺序贴入预备好的帧。在重叠区域，加入中心后灰度可改变，同一对侧翼的布局和输入保持一致。[Science 呈现约定](https://github.com/pu-007/gaborsight-science/blob/db05214ff70e81e715b5ec2ae1057fed5aa64835/docs/triplet.md)
+
+## 保存和复算
+
+三图每个协议各有会话 a 与 b。键为 `gabor-sight:<协议 ID>:v1:<a 或 b>`，保存协议版本 1，固定源码 SHA 和具体计划。原单图键、格式与频率保持兼容。旧单图不需要迁移，新增的三图字段可省略。数据均保存在本地。练习通过独立种子 23 生成，无持久化。会话 a 以种子 2147483646 开始（首题中心在第二段），b 用 1（首题中心在第一段）。
+
+失焦和主动退出会保存无效尝试。新页面发现开放检查点时将它恢复为 `PageRestart`。重试前重新校准，旧计划和抽样状态保持，尝试号前进。只有有效作答才提交下一计划。校验恢复记录时从会话种子逐题检查计划、布局和实际阶梯。JSON 和 CSV 的下载按协议及会话命名。CSV 的 `condition_json`、`layout_json`、`plan_json` 和 `timing_json` 是可解析的 JSON 列，与数值列共同保存布局和时序。时序为本页软件回调的毫秒值。
+
+JSON 的 `result.threshold` 为 `null`。零次有效作答原因为 `no_valid_attempts`，有有效作答原因为 `estimator_unavailable`。对比度与间距结果分别记录 `michelson_ratio` 和 `lambda`，间距同时保存角度。下列复算覆盖浏览器实际下载的两种文件，检查计数、原因、校准、坐标、计划、阶梯和空阈值。[复跑步骤](#固定源码组合与浏览器复跑)
+
+## 固定源码组合与浏览器复跑
+
+在 Lab 根目录准备两个可读 Git 仓库。Lab 候选为需要复验的完整 SHA，单图旧格式基线为 `1a09fcaf66540d7d7bb4d7c23921eb2a83b00aa8`，Science 固定为 `db05214ff70e81e715b5ec2ae1057fed5aa64835`。下列各命令的输出目录必须未创建。使用 WSL Linux 的 Python（安装 Playwright）及配套的 Linux Chromium Headless Shell。三个变量分别指向 Science 仓库、Python 可执行文件和 Chromium 可执行文件。
+
+~~~sh
+root=$(mktemp -d)
+lab_ref=$(git rev-parse HEAD)
+old_ref=1a09fcaf66540d7d7bb4d7c23921eb2a83b00aa8
+mkdir "$root/old"
+git archive --output "$root/old.tar" "$old_ref"
+tar -xf "$root/old.tar" -C "$root/old"
+moon -C "$root/old" build
+moonx tests/single-demo.mbtx "$root/old" "$root/legacy" "$python_bin" "$chromium_bin"
+moonx tests/build-triplet.mbtx . "$lab_ref" "$science_repo" "$root/combination"
+moonx tests/triplet-browser.mbtx "$root/combination/lab" "$root/browser" \
+  "$python_bin" "$chromium_bin" "$root/legacy/1440x900-dpr1/a.json"
+moonx tests/recompute-triplet.mbtx "$root/browser" "$python_bin"
+~~~
+
+构建脚本在私有目录创建两个 Git 归档和 `moon.work`，以本地 workspace member 解析 Science 源码，原发布清单仍保持 0.1.0。仅把[适配器](../tests/triplet/renderer.mbt.in)及其[渲染测试](../tests/triplet/renderer_wbtest.mbt.in)放入组合目录。Lab 调用公开的 `Spacing::degrees`、几何、`frame.PlacedTarget`、`frame.generate_local_layout` 及 `frame.LayoutError`。Science 正式发布含这些接口的版本后，需要更新依赖和来源锁，启用同一适配器并复跑注册表构建和浏览器测试。
+
+浏览器脚本在回环端口提供入口，禁用外部请求并为每档生成独立的合成档案。1440×900 DPR 1 通过页面重载触发 `pagehide`，走与窗口失焦共用的处理路径。1920×1080 DPR 2 关闭并重新启动进程，恢复未结算的检查点。两个档位都覆盖模式切换、键鼠、两个时段像素、重复应答、主动结束、全无效和两种下载。360×820 测试特意构造截边的视距，核对失败提示和无记录。证据目录含浏览器版本、控制台错误、PNG、原始灰度字节和下载。打开两档的 `03-contrast-first.png`、`03-contrast-second.png` 查看中心出现前后的画面，再查看复校准、焦点、协议切换和结果。原始 4K 画布局部矩形和像素见 `frames.json`。无头页切换未能产生独占窗口焦点的首败应单独保留。实体屏幕切换、发光时序、物理光度、读屏与跨标签并发仍待验证。
