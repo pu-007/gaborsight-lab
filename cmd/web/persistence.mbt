@@ -124,6 +124,9 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
 }
 
 ///|
+/// 0.3.0 session records are validated against the current fixed Lab config
+/// and exact Science replay. A future config change must keep a separate
+/// read-only history route instead of admitting mismatched configs here.
 fn session_state_valid(state : StaircaseState) -> Bool {
   match state.session {
     None => true

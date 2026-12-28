@@ -305,9 +305,11 @@ def replay_switch(directory, revision):
                             threshold_reason='not_stopped' if is_single else 'estimator_unavailable',
                             calibration_epoch=str(index), frequency_cpd=str(frequency))
             expected.update(cal)
+            step_key = ('requested_increment_step' if clear
+                        else 'applied_level_step' if is_single else 'requested_step')
             expected.update({'relative_increment_before' if clear else 'contrast_before': increment,
                              'relative_increment_after' if clear else 'contrast_after': increment if valid else '',
-                             'requested_increment_step' if clear else 'requested_step': 0 if valid else '',
+                             step_key: 0 if valid else '',
                              'relative_increment' if clear else 'stimulus_contrast': increment})
             if triplet:
                 scale = cal['card_buffer_px'] / 85.6 * cal['distance_mm']
@@ -536,10 +538,13 @@ def replay_switch_b(directory, revision):
                                 relative_increment_definition=DEFINITION,
                                 linear_increment_step=.1, max_valid_trials='4')
             else:
-                expected.update(contrast_before=plan1['contrast'],
-                                contrast_after=after['contrast'] if valid else '',
-                                requested_step=spec['step'] if valid else '',
-                                stimulus_contrast=plan1['contrast'])
+                step_key = 'applied_level_step' if spec['protocol'] == 'single_target_2ifc' else 'requested_step'
+                expected.update({
+                    'contrast_before': plan1['contrast'],
+                    'contrast_after': after['contrast'] if valid else '',
+                    step_key: spec['step'] if valid else '',
+                    'stimulus_contrast': plan1['contrast'],
+                })
             if spec['protocol'] == 'single_target_2ifc':
                 expected.update(single_columns('Increase' if valid else '',
                                                'true' if valid else '',

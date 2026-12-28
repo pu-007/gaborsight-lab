@@ -120,7 +120,7 @@ fn triplet_advance(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
-) -> (StaircaseState, Double, TrialPlan?) {
+) -> StaircaseAdvanceResult {
   let protocol = plan.triplet.unwrap().protocol
   let (streak, direction) = response_direction(before.streak, correct)
   let (_, cursor) = plan.source.random_states.unwrap()
@@ -150,7 +150,7 @@ fn triplet_advance(
   } else {
     None
   }
-  (after, step, next)
+  StaircaseAdvanceResult::fixed(after, step, next)
 }
 
 ///|

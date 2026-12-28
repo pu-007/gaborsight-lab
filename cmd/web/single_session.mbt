@@ -125,14 +125,28 @@ fn single_session_initial(slot : SessionSlot) -> StaircaseState {
 }
 
 ///|
+fn science_step_name(step : @staircase.Step) -> String {
+  match step {
+    Hold => "Hold"
+    Increase => "Increase"
+    Decrease => "Decrease"
+  }
+}
+
+///|
+/// Apply one valid response to the recorded Science staircase session. The
+/// recorded `step` is the applied level change; the requested direction and
+/// movement flags come directly from Science `Transition`.
 fn single_session_advance(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
-) -> (StaircaseState, Double, TrialPlan?) {
-  guard before.session is Some(record) else { return (before, 0.0, None) }
+) -> StaircaseAdvanceResult {
+  guard before.session is Some(record) else {
+    return StaircaseAdvanceResult::fixed(before, 0.0, None)
+  }
   guard science_session_config(record.config) is Some(config) else {
-    return (before, 0.0, None)
+    return StaircaseAdvanceResult::fixed(before, 0.0, None)
   }
   let mut session = @staircase.Session::new(config)
   for response in record.responses {
@@ -151,7 +165,10 @@ fn single_session_advance(
     bound_hit_count: next_session.bound_hit_count(),
     stop_reason: science_stop_name(next_session.stop_reason()),
   }
-  let (next_streak, _) = response_direction(before.streak, correct)
+  let next_streak = match transition.step {
+    Hold => before.streak + 1
+    _ => 0
+  }
   let (_, cursor) = plan.source.random_states.unwrap()
   let after : StaircaseState = {
     ..before,
@@ -173,7 +190,14 @@ fn single_session_advance(
   } else {
     None
   }
-  (after, step, next)
+  {
+    state: after,
+    step,
+    next,
+    session_step: Some(science_step_name(transition.step)),
+    session_moved: Some(transition.moved),
+    session_reversal: Some(transition.reversal),
+  }
 }
 
 ///|

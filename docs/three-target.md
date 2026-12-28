@@ -78,6 +78,6 @@ moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromi
 moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
 ~~~
 
-旧 0.1.0 单图记录可从 Lab `f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f` 的普通构建生成；`tests/science-upgrade.mbtx` 在当前构建重开旧单图并导出，验证只读与来源拒绝。更早的固定源码组合（Lab `4968899` × Science `db05214`）只在对应归档中复现。
+旧 0.1.0 单图记录可从 Lab `f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f` 的普通构建生成；`tests/science-upgrade.mbtx` 在当前构建重开旧单图并导出，验证只读与来源拒绝。`tests/legacy_registry.mbtx` 用 `tests/fixtures/science-020` 回归 0.2.0 单图、清晰图像与三图协议的只读入口。更早的固定源码组合（Lab `4968899` × Science `db05214`）只在对应归档中复现。
 
 浏览器脚本使用回环地址和独立合成档案。1440×900 DPR 1 重载触发 pagehide，走与窗口失焦共用的处理；1920×1080 DPR 2 重启后恢复开放检查点。360×820 复验截边。输出保存版本、PNG、原始灰度字节、实际局部矩形及下载，可直接查看两个时段、协议切换、焦点和结果。实体失焦、物理光度、发光时间、读屏和跨标签并发另需测量或操作验证。

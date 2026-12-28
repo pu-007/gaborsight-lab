@@ -124,13 +124,39 @@ priv struct StaircaseState {
 }
 
 ///|
-/// Pure adapter returns the new state, requested contrast change before
-/// clamping, and a next plan when the sequence continues.
-type StaircaseAdvance = (TrialPlan, StaircaseState, Bool) -> (
-  StaircaseState,
-  Double,
-  TrialPlan?,
-)
+/// Result of one staircase advance. `step` is the requested linear change
+/// before clamping for fixed protocols, or the applied level change for a
+/// Science staircase session. Session fields are absent for non-session
+/// protocols and copied from Science `Transition` for session protocols.
+priv struct StaircaseAdvanceResult {
+  state : StaircaseState
+  step : Double
+  next : TrialPlan?
+  session_step : String?
+  session_moved : Bool?
+  session_reversal : Bool?
+}
+
+///|
+fn StaircaseAdvanceResult::fixed(
+  state : StaircaseState,
+  step : Double,
+  next : TrialPlan?,
+) -> StaircaseAdvanceResult {
+  {
+    state,
+    step,
+    next,
+    session_step: None,
+    session_moved: None,
+    session_reversal: None,
+  }
+}
+
+///|
+/// Pure adapter returns the new state, recorded step and a next plan when the
+/// sequence continues, plus the Science session transition when available.
+type StaircaseAdvance = (TrialPlan, StaircaseState, Bool) -> StaircaseAdvanceResult
 
 ///|
 /// Confirmed viewing conditions at the start of this attempt.

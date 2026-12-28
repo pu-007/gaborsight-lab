@@ -70,7 +70,7 @@ fn clear_advance(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
-) -> (StaircaseState, Double, TrialPlan?) {
+) -> StaircaseAdvanceResult {
   let (streak, direction) = response_direction(before.streak, correct)
   let step = direction * 0.1
   let (_, cursor) = plan.source.random_states.unwrap()
@@ -92,7 +92,7 @@ fn clear_advance(
   } else {
     None
   }
-  (after, step, next)
+  StaircaseAdvanceResult::fixed(after, step, next)
 }
 
 ///|

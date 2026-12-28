@@ -14,7 +14,8 @@ test "three-Gabor plans lock the wings and separate sigma from lambda" {
   assert_true(
     (fixed.spacing.unwrap().center_to_flanker_deg - 0.6).abs() < 0.000000000001,
   )
-  let (after, _, next) = triplet_advance(contrast, state, true)
+  let result = triplet_advance(contrast, state, true)
+  let (after, next) = (result.state, result.next)
   assert_eq(after.contrast, 0.3)
   assert_true(next.unwrap().triplet == contrast.triplet)
   let spacing_state = { ..state, spacing_lambda: Some(3.0), }
@@ -23,7 +24,8 @@ test "three-Gabor plans lock the wings and separate sigma from lambda" {
     spacing.triplet.unwrap().spacing.unwrap().center_to_flanker_deg,
     0.5,
   )
-  let (after, step, next) = triplet_advance(spacing, spacing_state, true)
+  let result = triplet_advance(spacing, spacing_state, true)
+  let (after, step, next) = (result.state, result.step, result.next)
   assert_eq(step, -0.5)
   assert_true(after.spacing_lambda == Some(2.5))
   assert_eq(next.unwrap().contrast, 0.4)
@@ -42,34 +44,36 @@ test "three-Gabor increments are bounded in each protocol's own unit" {
     spacing_lambda: None,
     session: None,
   }
-  let (after, _, _) = triplet_advance(
-    triplet_plan(CenterContrast, 1, state),
-    state,
-    true,
-  )
+  let after = triplet_advance(
+      triplet_plan(CenterContrast, 1, state),
+      state,
+      true,
+    ).state
   assert_eq(after.contrast, 0.1)
   let state = { ..state, contrast: 0.6, }
-  let (after, step, next) = triplet_advance(
+  let result = triplet_advance(
     triplet_plan(CenterContrast, 4, state),
     state,
     false,
   )
+  let (after, step, next) = (result.state, result.step, result.next)
   assert_eq(after.contrast, 0.6)
   assert_eq(step, 0.1)
   assert_true(next is None)
   let state = { ..state, contrast: 0.4, spacing_lambda: Some(6), }
-  let (after, step, _) = triplet_advance(
+  let result = triplet_advance(
     triplet_plan(FlankerSpacing, 1, state),
     state,
     false,
   )
+  let (after, step) = (result.state, result.step)
   assert_true(after.spacing_lambda == Some(6))
   assert_eq(step, 0.5)
   let state = { ..state, spacing_lambda: Some(2), }
-  let (after, _, _) = triplet_advance(
-    triplet_plan(FlankerSpacing, 1, state),
-    state,
-    true,
-  )
+  let after = triplet_advance(
+      triplet_plan(FlankerSpacing, 1, state),
+      state,
+      true,
+    ).state
   assert_true(after.spacing_lambda == Some(2))
 }

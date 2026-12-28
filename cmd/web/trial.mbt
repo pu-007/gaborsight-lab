@@ -269,42 +269,27 @@ fn trial_transition(
         return invalid_attempt(state, ResponseTimeout, responded_at)
       }
       let before_staircase = state.staircase
-      let (staircase_after, step, next_plan) = match
-        (before_staircase, advance) {
+      let (
+        staircase_after,
+        step,
+        next_plan,
+        session_step,
+        session_moved,
+        session_reversal,
+      ) = match (before_staircase, advance) {
         (Some(before), Some(apply)) => {
-          let (after, step, next_plan) = apply(
-            state.plan,
-            before,
-            selected == attempt.target,
+          let result = apply(state.plan, before, selected == attempt.target)
+          (
+            Some(result.state),
+            Some(result.step),
+            result.next,
+            result.session_step,
+            result.session_moved,
+            result.session_reversal,
           )
-          (Some(after), Some(step), next_plan)
         }
-        (None, _) => (None, None, None)
+        (None, _) => (None, None, None, None, None, None)
         (Some(_), None) => return state
-      }
-      let (session_step, session_moved, session_reversal) = match
-        (before_staircase, staircase_after) {
-        (Some(before), Some(after)) if before.session is Some(_) => {
-          let (_, direction) = response_direction(
-            before.streak,
-            selected == attempt.target,
-          )
-          let step_name = if direction > 0 {
-            "Increase"
-          } else if direction < 0 {
-            "Decrease"
-          } else {
-            "Hold"
-          }
-          let moved = after.contrast != before.contrast
-          let reversal = match (before.session, after.session) {
-            (Some(previous), Some(current)) =>
-              current.reversal_count > previous.reversal_count
-            _ => false
-          }
-          (Some(step_name), Some(moved), Some(reversal))
-        }
-        _ => (None, None, None)
       }
       let finished = {
         ..attempt,

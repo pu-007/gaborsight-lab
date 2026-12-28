@@ -21,7 +21,7 @@ jobs:
           moon check --deny-warn
           moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
-      - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx scripts/science-stamp.mbtx
+      - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx tests/legacy_registry.mbtx scripts/science-stamp.mbtx
       - run: moon fmt --check scripts/release.mbtx
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
@@ -50,10 +50,12 @@ jobs:
           legacy=$(mktemp -d /var/tmp/gsl.XXXXXX)
           git archive f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f | tar -x -C "$legacy"
           moon -C "$legacy" build
-          moonx "$legacy/tests/single-demo.mbtx" "$legacy" "$PWD/_build/legacy-visual" "$python_bin" "$chromium"
+          moonx tests/single-demo.mbtx "$legacy" "$PWD/_build/legacy-visual" "$python_bin" "$chromium"
           moonx tests/science-upgrade.mbtx "$PWD" "$PWD/_build/upgrade-visual" "$python_bin" "$chromium" \
             "$PWD/_build/legacy-visual/1440x900-dpr1" "$RUNNER_TEMP/science-stamp.json"
           moonx tests/recompute-single-demo.mbtx "$PWD/_build/upgrade-visual/finished" "$python_bin" 1440 900 1 --mutations
+          moonx tests/legacy_registry.mbtx "$PWD" "$PWD/_build/registry-020-visual" "$python_bin" "$chromium" \
+            "$PWD/tests/fixtures/science-020"
       - name: Triplet protocols, 4K frames and download replay
         run: |
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
@@ -81,6 +83,7 @@ jobs:
             _build/training-visual/
             _build/legacy-visual/
             _build/upgrade-visual/
+            _build/registry-020-visual/
             _build/triplet-visual/
             _build/combined-visual/
             ${{ runner.temp }}/science-stamp.json

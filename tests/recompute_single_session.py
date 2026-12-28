@@ -275,7 +275,7 @@ def replay(slot, document, rows, width, height, dpr, stamp):
             cursor_after='' if after_row is None else after_row['cursor'],
             streak_after='' if after_row is None else str(after_row['streak']),
             contrast_after='' if after_row is None else after_row['contrast'],
-            requested_step='' if transition is None else transition['value'],
+            applied_level_step='' if transition is None else transition['value'],
             stimulus_contrast=plan['contrast'],
             response_ms='' if status != 'Valid' else attempt['responded_at'] - attempt['response_started_at'],
             stop_reason=result['stop_reason'] or '',

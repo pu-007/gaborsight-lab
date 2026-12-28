@@ -1,0 +1,127 @@
+----
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let workflow =
+  #|import csv, functools, json, sys, threading
+  #|from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+  #|from pathlib import Path
+  #|from playwright.sync_api import expect, sync_playwright
+  #|
+  #|root, output, binary, fixtures = map(Path, sys.argv[1:5])
+  #|assert sys.platform == 'linux'
+  #|with binary.open('rb') as source:
+  #|    assert source.read(4) == bytes.fromhex('7f454c46')
+  #|output.mkdir(mode=0o700)
+  #|class Handler(SimpleHTTPRequestHandler):
+  #|    def log_message(self, *_): pass
+  #|server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=root))
+  #|threading.Thread(target=server.serve_forever, daemon=True).start()
+  #|origin = f'http://127.0.0.1:{server.server_port}/'
+  #|
+  #|cases = [
+  #|    ('single', 'single.json', 'single_target_2ifc',
+  #|     'gabor-sight:single:training:v1:a', '?mode=single&session=a'),
+  #|    ('clear', 'clear.json', 'clear_image_2ifc_linear_demo_v1',
+  #|     'gabor-sight:clear:linear-demo:v1:a', '?mode=clear&session=a'),
+  #|    ('contrast', 'contrast.json', 'triplet_center_contrast_2ifc',
+  #|     'gabor-sight:triplet_center_contrast_2ifc:v1:a', '?mode=triplet&protocol=contrast&session=a'),
+  #|    ('spacing', 'spacing.json', 'triplet_flanker_spacing_2ifc',
+  #|     'gabor-sight:triplet_flanker_spacing_2ifc:v1:a', '?mode=triplet&protocol=spacing&session=a'),
+  #|    ('control', 'control.json', 'triplet_unflanked_control_2ifc',
+  #|     'gabor-sight:triplet_unflanked_control_2ifc:v1:a', '?mode=triplet&protocol=control&session=a'),
+  #|]
+  #|
+  #|def download(label, path):
+  #|    button = page.get_by_role('button', name=label, exact=True)
+  #|    with page.expect_download(timeout=6000) as result:
+  #|        button.click()
+  #|    result.value.save_as(path)
+  #|    return path.read_bytes()
+  #|
+  #|try:
+  #|    with sync_playwright() as pw:
+  #|        browser = pw.chromium.launch(headless=True, executable_path=binary)
+  #|        context = browser.new_context(viewport={'width':1440,'height':900}, accept_downloads=True)
+  #|        context.route('**/*', lambda r: r.continue_() if r.request.url.startswith((origin, 'blob:'+origin)) else r.abort())
+  #|        page = context.new_page()
+  #|        errors = []
+  #|        page.on('pageerror', lambda err: errors.append(str(err)))
+  #|        page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+  #|        page.goto(origin)
+  #|        checked = 0
+  #|        for name, filename, protocol, base, url in cases:
+  #|            document = json.loads((fixtures / filename).read_text())
+  #|            package = document['checkpoint']['trial']['plan']['source']['science_package']
+  #|            assert (package['version'], package['kind']) == ('0.2.0', 'registry'), (name, package)
+  #|            key = base + ':' + package['kind'] + ':' + package['sha256']
+  #|            raw = json.dumps(document['checkpoint'], separators=(',', ':'))
+  #|            page.goto(origin + url)
+  #|            page.evaluate('([key, value]) => localStorage.setItem(key, value)', [key, raw])
+  #|            page.reload()
+  #|            before = page.evaluate('() => Object.fromEntries(Object.entries(localStorage))')
+  #|            link = page.get_by_role('link', name='查看 0.2.0 旧会话', exact=True)
+  #|            expect(link).to_be_visible()
+  #|            assert 'history=registry-020' in (link.get_attribute('href') or ''), name
+  #|            assert page.get_by_role('link', name='查看旧会话', exact=True).count() == 0
+  #|            link.press('Enter')
+  #|            expect(page.locator('#legacy-notice')).to_contain_text('续跑需使用原构建')
+  #|            assert page.locator('#enter, #trial-start, #trial-stop').count() == 0
+  #|            assert download('下载原始检查点', output / f'{name}-original.json') == raw.encode('utf-8')
+  #|            report = json.loads(download('导出 JSON', output / f'{name}.json').decode('utf-8'))
+  #|            csv_file = output / f'{name}.csv'
+  #|            download('导出 CSV', csv_file)
+  #|            with csv_file.open(newline='') as stream:
+  #|                rows = list(csv.DictReader(stream))
+  #|            attempts = document['checkpoint']['trial']['attempts']
+  #|            assert report['protocol'] == protocol, name
+  #|            assert report['result'] == document['result'], (name, report['result'], document['result'])
+  #|            assert report['checkpoint']['trial']['attempts'] == attempts, name
+  #|            assert len(rows) == len(attempts), (name, len(rows), len(attempts))
+  #|            assert all(row['science_version'] == '0.2.0' and row['science_source_kind'] == 'registry'
+  #|                       and row['science_package_sha256'] == package['sha256'] for row in rows), name
+  #|            assert page.evaluate('() => Object.fromEntries(Object.entries(localStorage))') == before, name
+  #|            page.get_by_role('link', name='返回当前构建的会话', exact=True).press('Enter')
+  #|            expect(page.locator('#trial-session')).to_contain_text('会话 a')
+  #|            assert page.evaluate('key => localStorage.getItem(key)', key) == raw
+  #|            page.evaluate('key => localStorage.removeItem(key)', key)
+  #|            checked += 1
+  #|        assert checked == len(cases)
+  #|        assert not errors, errors
+  #|        context.close()
+  #|        browser.close()
+  #|        print('0.2.0 registry legacy links and read-only exports verified for single, clear and three triplet protocols')
+  #|finally:
+  #|    server.shutdown()
+  #|
+
+///|
+fn main {
+  let args = @env.args()
+  guard args.length() == 6 else {
+    fail(
+      "Usage: moonx tests/legacy_registry.mbtx LAB_ROOT NEW_OUTPUT PYTHON CHROMIUM FIXTURE_DIR",
+    )
+  }
+  ignore(
+    @process.run(
+      args[3],
+      [
+        "-I",
+        "-c",
+        workflow,
+        args[1],
+        args[2],
+        args[4],
+        args[5],
+      ],
+      inherit_env=false,
+      extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
+      accepted_exit_code=code => code == 0,
+    ),
+  )
+}

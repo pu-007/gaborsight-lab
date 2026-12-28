@@ -34,10 +34,12 @@ moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
 legacy=$(mktemp -d /var/tmp/gsl.XXXXXX)
 git archive f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f | tar -x -C "$legacy"
 moon -C "$legacy" build
-moonx "$legacy/tests/single-demo.mbtx" "$legacy" "$events/legacy-single" "$python_bin" "$chromium_bin"
+moonx tests/single-demo.mbtx "$legacy" "$events/legacy-single" "$python_bin" "$chromium_bin"
 moonx tests/science-upgrade.mbtx "$PWD" "$events/upgrade" "$python_bin" "$chromium_bin" \
   "$events/legacy-single/1440x900-dpr1" "$stamp"
 moonx tests/recompute-single-demo.mbtx "$events/upgrade/finished" "$python_bin" 1440 900 1 --mutations
+moonx tests/legacy_registry.mbtx "$PWD" "$events/registry-020" "$python_bin" "$chromium_bin" \
+  "$PWD/tests/fixtures/science-020"
 
 CHROMIUM_PATH="$chromium_bin" "$python_bin" -B tests/clear_demo.py \
   "$PWD" "$events/combined" --combined --historical-single "$events/legacy-single" --stamp "$stamp"
@@ -46,7 +48,7 @@ CHROMIUM_PATH="$chromium_bin" "$python_bin" -B tests/clear_demo.py \
   --combined --stamp "$stamp"
 ~~~
 
-旧三图输出可由归档 Lab `4968899` 与其固定 Science `db05214` 的源码组合生成；`clear_demo.py` 可用 `--historical-triplet` 追加旧三图只读导出检查。旧提交树保留当时的源码组合脚本。
+旧三图输出可由归档 Lab `4968899` 与其固定 Science `db05214` 的源码组合生成；`clear_demo.py` 可用 `--historical-triplet` 追加旧三图只读导出检查。旧提交树保留当时的源码组合脚本。`tests/legacy_registry.mbtx` 使用 `tests/fixtures/science-020` 中由 0.2.0 构建产生的合成导出，核对单图、清晰图像和三图协议的「查看 0.2.0 旧会话」链接及只读导出。旧 0.1.0 构建没有会话对象；当前 `tests/single-demo.mbtx` 会按旧记录分支写出开放检查点，供升级和旧单图步骤读取。
 
 每档宽屏在一个临时持久浏览器配置内依次操作五个条件。会话 a 练习、开启并退出全屏中断，再逆序重新校准、沿用原题重试和主动停止；会话 b 分别覆盖窗口失焦、保存失败后键盘重试保存、应答超时、刷新保留 `FocusLost`、关闭并重启浏览器进程恢复 `PageRestart`，以及全无效应答后主动停止。练习前后的检查点应相同；失效、刷新和重启后重新校准沿用原题，新尝试号与校准 epoch 前进，计划和阶梯保持。停止后 `#trial-history` 焦点框须完整可见，键盘可切换历史并下载；返回各会话不写回、不重复计分。旧记录要求原始下载与浏览器原件逐字节一致。独立复算核对两槽十组下载的 JSON 计划、结果与全部 CSV 列，包含各尝试结果、计数、停止原因、阈值缺失原因、校准、来源、程序时序以及三图布局。两档分别保留 1440×900 DPR 1 和 1920×1080 DPR 2 的导航、恢复、进程重启、历史和下载证据。390×844 DPR 1 另查入口与缓冲不足提示。
 
@@ -110,12 +112,16 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
 在 WSL Linux 设置 `PYTHON` 为安装 Playwright 的 Linux Python 绝对路径，`CHROMIUM` 为 Chromium Headless Shell 的 Linux ELF 文件。CI 在 Linux 执行同一回归。每档新建浏览器配置，只有本档重启步骤复用配置。输出目录由脚本新建。合成样本只写入浏览器配置和证据目录。
 
 ~~~sh
-lab_test=$(mktemp -d /tmp/lab-training.XXXXXXXX)
+stamp=$(mktemp /var/tmp/gs-stamp.XXXXXX.json)
+MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
+lab_test=$(mktemp -d /var/tmp/lab-training.XXXXXXXX)
 evidence="$lab_test/evidence"
-moonx tests/single-demo.mbtx "$PWD" "$evidence" "$PYTHON" "$CHROMIUM"
-moonx tests/recompute-single-demo.mbtx "$evidence/1440x900-dpr1" "$PYTHON" 1440 900 1 --mutations
-moonx tests/recompute-single-demo.mbtx "$evidence/1920x1080-dpr2" "$PYTHON" 1920 1080 2 --mutations
+moonx tests/single-demo.mbtx "$PWD" "$evidence" "$PYTHON" "$CHROMIUM" "$stamp"
+"$PYTHON" -B tests/recompute_single_session.py \
+  "$evidence/1440x900-dpr1" "$evidence/1920x1080-dpr2" --stamp "$stamp" --mutations
 ~~~
+
+当前单图下载由 `recompute_single_session.py` 复算；`recompute-single-demo.mbtx` 只用于旧 0.1.0 升级记录。
 
 | 会话 | 空间频率 | 有效 / 无效 | 停止原因 | 阈值结果 |
 | --- | --- | --- | --- | --- |
@@ -126,7 +132,7 @@ moonx tests/recompute-single-demo.mbtx "$evidence/1920x1080-dpr2" "$PYTHON" 1920
 
 每档对真实下载逐条复算。固定合成输入给出每次尝试的 7 个校准字段与 epoch，对 JSON 和 CSV 分别比对；两份同时改成相同值也会被拒绝。每档 9 次尝试（会话 a 8 次、b 1 次）× 8 个字段 × 3 种改法，共 216 个反例；另核对会话状态与转移字段的拒绝路径。合法重校准保留首次两次尝试的 500 mm 及原卡宽，后续六次使用 550 mm 和新卡宽。脚本还复算抽题、Science 阶梯会话、有效数、停止理由、阈值与缺失原因、无效尝试与响应窗。这是固定合成回归，任意真实会话的校准真值需要独立记录。
 
-检查每档的 `a-focus-csv.png`，展开五条尝试后 CSV 的橙色焦点框须完整。用 `03-formal-first.png` 查看中央条纹、用 `05-retry.png` 查看重新校准和重试提示。DPR 2 下 `frames.json` 记录 3840×2160 缓冲与位于 (1664, 824) 的 512×512 局部帧，首题中心读回 218，空段、间隔和两处外缘读回 188。另有 MoonBit 测试覆盖 2×2 的四点、背景、局部面积上限及欠采样。
+检查每档的 `a-focus-csv.png`，展开八条尝试后 CSV 的橙色焦点框须完整。用 `03-formal-first.png` 查看中央条纹、用 `05-retry.png` 查看重新校准和重试提示。DPR 2 下 `frames.json` 记录 3840×2160 缓冲与位于 (1664, 824) 的 512×512 局部帧，首题中心读回 218，空段、间隔和两处外缘读回 188。另有 MoonBit 测试覆盖 2×2 的四点、背景、局部面积上限及欠采样。
 
 窄屏预览由 `python tests/preview.py` 覆盖。训练渲染要求缓冲双轴至少 512 像素，360×820 DPR 1 下练习提示未开始并且未写入记录。浏览器记录软件时间和画布字节。未验实体观看条件、发光时间、光度、屏幕阅读器或跨标签竞争。按 MoonBit 证明技能评估，递增编号、校准批次和一次提交属于纯规则，可用契约建模。Lab JS 包当前无非空证明目标，以上结论来自状态测试和浏览器回归。
 

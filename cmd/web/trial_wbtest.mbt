@@ -240,7 +240,7 @@ test "a sequence commits the accepted attempt and prepares the next plan in one 
       panic()
     }
     calls += 1
-    (resulting, -0.1, Some(next_plan))
+    StaircaseAdvanceResult::fixed(resulting, -0.1, Some(next_plan))
   }
   let initial_trial = trial_state(first_plan, staircase=initial)
   let started = trial_transition(initial_trial, Begin(Some(1), true, 100))
@@ -283,7 +283,7 @@ test "a sequence commits the accepted attempt and prepares the next plan in one 
         panic()
       }
       calls += 1
-      (
+      StaircaseAdvanceResult::fixed(
         {
           cursor: 182605794L,
           streak: 0,
@@ -329,7 +329,7 @@ test "rejected lifecycle events leave the staged staircase untouched" {
   let mut calls = 0
   let advance : StaircaseAdvance = (_, before, _) => {
     calls += 1
-    (
+    StaircaseAdvanceResult::fixed(
       {
         cursor: before.cursor + 48270L,
         streak: 0,

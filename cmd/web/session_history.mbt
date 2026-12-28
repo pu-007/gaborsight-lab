@@ -301,6 +301,7 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     .map(fn(state) { state.session is Some(_) })
     .unwrap_or(false)
   if session_pack {
+    header[17] = "applied_level_step"
     header.append([
       "staircase_algorithm_version", "session_step", "transition_moved", "transition_reversal",
       "session_valid_count", "session_reversal_count", "session_bound_hit_count",

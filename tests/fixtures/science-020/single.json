@@ -1,0 +1,214 @@
+{
+  "checkpoint": {
+    "version": 1,
+    "slot": "SessionA",
+    "trial": {
+      "frequency_cpd": 2,
+      "stopped": true,
+      "plan": {
+        "id": 1,
+        "target": "First",
+        "source": {
+          "science_package": {
+            "version": "0.2.0",
+            "kind": "registry",
+            "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+          },
+          "algorithm_version": "minstd-rand-2ifc-v1",
+          "random_states": [
+            "1",
+            "48271"
+          ]
+        },
+        "contrast": 0.4,
+        "stimulus_ms": 500,
+        "gap_ms": 200,
+        "response_ms": 1500,
+        "max_frame_ms": 80,
+        "max_lateness_ms": 80
+      },
+      "next_plan": {
+        "id": 2,
+        "target": "First",
+        "source": {
+          "science_package": {
+            "version": "0.2.0",
+            "kind": "registry",
+            "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+          },
+          "algorithm_version": "minstd-rand-2ifc-v1",
+          "random_states": [
+            "48271",
+            "182605794"
+          ]
+        },
+        "contrast": 0.4,
+        "stimulus_ms": 500,
+        "gap_ms": 200,
+        "response_ms": 1500,
+        "max_frame_ms": 80,
+        "max_lateness_ms": 80
+      },
+      "staircase": {
+        "cursor": "48271",
+        "streak": 1,
+        "contrast": 0.4
+      },
+      "stage": "Complete",
+      "required_calibration_epoch": 2,
+      "attempts": [
+        {
+          "id": 1,
+          "plan_id": 1,
+          "calibration_epoch": 1,
+          "target": "First",
+          "contrast": 0.4,
+          "source": {
+            "science_package": {
+              "version": "0.2.0",
+              "kind": "registry",
+              "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+            },
+            "algorithm_version": "minstd-rand-2ifc-v1",
+            "random_states": [
+              "1",
+              "48271"
+            ]
+          },
+          "plan_snapshot": {
+            "id": 1,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.2.0",
+                "kind": "registry",
+                "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "1",
+                "48271"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "calibration": {
+            "card_mm": 85.6,
+            "card_buffer_px": 401,
+            "distance_mm": 500,
+            "width_css_px": 1440,
+            "height_css_px": 900,
+            "width_buffer_px": 1440,
+            "height_buffer_px": 900
+          },
+          "staircase_before": {
+            "cursor": "1",
+            "streak": 0,
+            "contrast": 0.4
+          },
+          "outcome": [
+            "Invalid",
+            "FullscreenExit"
+          ],
+          "first_requested_at": 1761.1000000014901,
+          "first_presented_at": 1763.3999999985099,
+          "first_due_at": 2263.39999999851,
+          "interrupted_at": 1772.2999999970198
+        },
+        {
+          "id": 2,
+          "plan_id": 1,
+          "calibration_epoch": 2,
+          "target": "First",
+          "contrast": 0.4,
+          "source": {
+            "science_package": {
+              "version": "0.2.0",
+              "kind": "registry",
+              "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+            },
+            "algorithm_version": "minstd-rand-2ifc-v1",
+            "random_states": [
+              "1",
+              "48271"
+            ]
+          },
+          "plan_snapshot": {
+            "id": 1,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.2.0",
+                "kind": "registry",
+                "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "1",
+                "48271"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "calibration": {
+            "card_mm": 85.6,
+            "card_buffer_px": 401,
+            "distance_mm": 550,
+            "width_css_px": 1440,
+            "height_css_px": 900,
+            "width_buffer_px": 1440,
+            "height_buffer_px": 900
+          },
+          "staircase_before": {
+            "cursor": "1",
+            "streak": 0,
+            "contrast": 0.4
+          },
+          "staircase_after": {
+            "cursor": "48271",
+            "streak": 1,
+            "contrast": 0.4
+          },
+          "step": 0,
+          "outcome": [
+            "Valid",
+            "First"
+          ],
+          "first_requested_at": 330.09999999403954,
+          "first_presented_at": 333.79999999701977,
+          "first_due_at": 833.7999999970198,
+          "gap_started_at": 834.0999999940395,
+          "gap_due_at": 1034.0999999940395,
+          "second_requested_at": 1034.5999999940395,
+          "second_presented_at": 1035.1999999955297,
+          "second_due_at": 1535.1999999955297,
+          "response_started_at": 1535.5,
+          "response_deadline_at": 3035.5,
+          "responded_at": 1628.6999999955297,
+          "selected": "First"
+        }
+      ],
+      "next_attempt_id": 2,
+      "accepted_responses": 1,
+      "notice": ""
+    }
+  },
+  "result": {
+    "stop_reason": "user_stopped",
+    "threshold": null,
+    "threshold_reason": "estimator_unavailable",
+    "frequency_cpd": 2,
+    "valid_count": 1,
+    "invalid_count": 1
+  }
+}

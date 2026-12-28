@@ -50,7 +50,7 @@ fn single_advance(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
-) -> (StaircaseState, Double, TrialPlan?) {
+) -> StaircaseAdvanceResult {
   let (next_streak, direction) = response_direction(before.streak, correct)
   let change = direction * 0.1
   let (_, cursor) = plan.source.random_states.unwrap()
@@ -76,7 +76,7 @@ fn single_advance(
   } else {
     None
   }
-  (after, change, next)
+  StaircaseAdvanceResult::fixed(after, change, next)
 }
 
 ///|

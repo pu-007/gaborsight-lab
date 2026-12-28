@@ -80,7 +80,7 @@ test "clear demo applies the linear bounds and resets the third correct streak" 
       (0.5, 0, false, 0.6, 0.1),
     ] {
     let plan = clear_plan(science, 1, seed, clear_reference, increment).unwrap()
-    let (after, request, next) = clear_advance(
+    let result = clear_advance(
       science,
       plan,
       {
@@ -92,6 +92,7 @@ test "clear demo applies the linear bounds and resets the third correct streak" 
       },
       correct,
     )
+    let (after, request, next) = (result.state, result.step, result.next)
     assert_eq(after.streak, 0)
     assert_eq(after.contrast, expected)
     assert_eq(request, step)

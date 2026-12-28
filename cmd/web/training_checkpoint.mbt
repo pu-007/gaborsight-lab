@@ -74,12 +74,22 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       return false
     }
     if attempt.outcome is Valid(selected) {
-      let (after, step, next) = advance(plan, state, selected == plan.target)
-      guard attempt.staircase_after == Some(after) && attempt.step == Some(step) else {
+      let result = advance(plan, state, selected == plan.target)
+      guard attempt.staircase_after == Some(result.state) &&
+        attempt.step == Some(result.step) &&
+        attempt.session_step == result.session_step &&
+        attempt.session_moved == result.session_moved &&
+        attempt.session_reversal == result.session_reversal else {
         return false
       }
-      state = after
-      pending = next
+      state = result.state
+      pending = result.next
+    } else {
+      guard attempt.session_step is None &&
+        attempt.session_moved is None &&
+        attempt.session_reversal is None else {
+        return false
+      }
     }
   }
   trial.staircase == Some(state) &&
