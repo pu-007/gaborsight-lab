@@ -38,7 +38,21 @@ fn calibration_view(
     @html.div(class="workspace", [
       @html.div(class="stage", [
         @html.small("01　/　卡片对齐"),
-        @html.h1("对齐卡片的左右边缘"),
+        @html.h1(
+          id="calibration-heading",
+          attrs=@html.Attrs::build()
+            .tabindex(-1)
+            .on_keydown(event => {
+              if event.key() == "Enter" &&
+                !event.repeat() &&
+                !event.is_composing() {
+                emit(Request(true))
+              } else {
+                @cmd.none
+              }
+            }),
+          "对齐卡片的左右边缘",
+        ),
         @html.p("将标准卡横放在屏幕前，调节轮廓宽度。"),
         @html.div(id="ruler", [
           @html.div(

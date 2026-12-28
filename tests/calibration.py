@@ -339,7 +339,8 @@ def escape(page, record, target, delay):
     if target == "card":
         page.locator("#card").click(position={"x": 24, "y": 32})
     elif target == "blank":
-        page.mouse.click(100, 250)
+        # Stay in the body margin even when the heading position changes.
+        page.mouse.click(1, 250)
     before = capture(page, record, "before")
     assert before["distance"] == "500" and "输入已确认" in before["result"]
     page.keyboard.press("Escape")
@@ -389,7 +390,8 @@ def slider_keys(page, record, settled):
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     left = capture(page, record, "left")
     steps = record["steps"] = page.evaluate("steps")
-    first = next(step for step in steps if step["kind"] == "focusin")
+    first = next(step for step in steps
+                 if step["kind"] == "focusin" and step["target"] == "card-width")
     assert first["value"] == "400" and int(first["max"]) > 400, first
     downs = [step for step in steps if step["kind"] == "keydown"]
     assert [step["key"] for step in downs] == ["ArrowRight"] * 28 + ["ArrowLeft"]
@@ -547,7 +549,7 @@ def pause_frames(page):
     }""")
 
 
-def interrupted_retry(page, record, cancel):
+def interrupted_retry(page, record, cancel, hold_frame=False):
     trace_entry(page)
     page.evaluate("""() => {
       const root = document.documentElement, enter = root.requestFullscreen.bind(root)
@@ -568,17 +570,44 @@ def interrupted_retry(page, record, cancel):
         page.keyboard.press("Escape")
         expect(page.locator("#enter")).to_be_focused()
         page.wait_for_function("!document.fullscreenElement")
+    else:
+        # Give the superseded session a visible value and confirmation. The
+        # third fullscreen grant can precede the DOM patch that clears them.
+        confirm(page)
+        if hold_frame:
+            pause_frames(page)
     page.evaluate("window.releaseExit()")
     if cancel:
         expect(page.locator("#enter")).to_be_focused()
         check_listeners(page, record, "cancel", 0)
         assert not capture(page, record, "cancel")["fullscreen"]
     else:
-        page.wait_for_function("""calls === 3 && document.fullscreenElement === document.documentElement
-            && document.querySelector('#surface')?.dataset.size""", timeout=5000)
+        page.wait_for_function(
+            "calls === 3 && document.fullscreenElement === document.documentElement",
+            polling=10, timeout=5000,
+        )
+        if hold_frame:
+            # Before rendering, the confirmed form still belongs to request 2.
+            expect(page.locator("#distance")).to_have_value("500")
+            check_listeners(page, record, "beforePaint", 1, 0)
+            page.evaluate("window.resumeFrames()")
+        # Readiness must belong to request 3 before counting listeners or
+        # comparing screenshots. The canvas and its backing size can be reused.
         expect_entry(page)
         check_listeners(page, record, "retry", 1)
         capture(page, record, "retry")
+        page.keyboard.press("Tab")
+        expect(page.locator("#distance")).to_be_focused()
+        page.keyboard.type("550")
+        page.keyboard.press("Tab")
+        expect(page.locator("#confirm")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(page.locator("#result")).to_contain_text("视距 550 mm")
+        capture(page, record, "confirmed")
+        # Use a native exit outside the app to exercise the rebound watcher.
+        page.evaluate("document.exitFullscreen()")
+        expect(page.locator("#enter")).to_be_focused()
+        check_listeners(page, record, "exit", 0)
     record["events"] = page.evaluate("entryEvents")
     record["calls"] = page.evaluate("calls")
     assert record["calls"] == (2 if cancel else 3)
@@ -793,11 +822,50 @@ def adjacent_retry(page, record, hold_exit=False):
     assert [e["event"] for e in keys[-3:]] == ["Enter", "Escape", "Enter"]
     assert all(e["trusted"] for e in keys)
     last = keys[-1]
-    assert last["trusted"] and last["target"] in ("enter", "card-width")
+    assert last["trusted"] and last["target"] in ("enter", "card-width", "calibration-heading")
     if hold_exit:
         assert last["target"] == "card-width" and not last["fullscreen"]
     expect_entry(page)
     record["events"] = page.evaluate("window.entryEvents")
+    check_listeners(page, record, "retry", 1)
+    capture(page, record, "retry")
+    page.keyboard.press("Escape")
+    expect(page.locator("#enter")).to_be_focused()
+    check_listeners(page, record, "exit", 0)
+
+
+def first_paint_retry(page, record):
+    # Let calibration render once, then hold the frame that would focus the
+    # measured slider. Deliver all three keys through Chromium.
+    trace_entry(page)
+    page.evaluate("""() => {
+      const frame = window.requestAnimationFrame.bind(window), queue = []
+      let held = false
+      window.requestAnimationFrame = function request(callback) {
+        if (held) { queue.push(callback); return }
+        return frame(time => {
+          callback(time)
+          if (document.querySelector('#surface')) held = true
+        })
+      }
+      window.resumeFrames = () => {
+        window.requestAnimationFrame = frame
+        queue.forEach(callback => frame(callback))
+      }
+    }""")
+    page.press("#enter", "Enter")
+    page.wait_for_function("document.querySelector('#surface')?.dataset.size", polling=10)
+    page.keyboard.press("Escape")
+    page.wait_for_function("!document.fullscreenElement", polling=10)
+    page.keyboard.press("Enter")
+    page.evaluate("window.resumeFrames()")
+    record["events"] = page.evaluate("entryEvents")
+    expect_entry(page)
+    keys = [e for e in record["events"] if e["event"] in ("Enter", "Escape")]
+    assert [(e["event"], e["target"]) for e in keys] == [
+        ("Enter", "enter"), ("Escape", "calibration-heading"), ("Enter", "calibration-heading"),
+    ]
+    assert all(e["trusted"] for e in keys)
     check_listeners(page, record, "retry", 1)
     capture(page, record, "retry")
     page.keyboard.press("Escape")
@@ -834,9 +902,11 @@ def check_calibration(browser):
             run(browser, f"queued-{mode}-{outcome}", base, 1, queued_change, outcome, mode)
             run(browser, f"painted-{mode}-{outcome}", base, 1, queued_change, outcome, mode, True)
     run(browser, "slider-handoff", base, 1, adjacent_retry, True)
+    run(browser, "first-paint-handoff", base, 1, first_paint_retry)
     run(browser, "held-frame", base, 1, immediate_escape, True)
     run(browser, "held-frame-retry", base, 1, immediate_escape, True, True)
     run(browser, "interrupted-retry", base, 1, interrupted_retry, False)
+    run(browser, "interrupted-retry-held-frame", base, 1, interrupted_retry, False, True)
     run(browser, "interrupted-cancel", base, 1, interrupted_retry, True)
     for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2)]:
         for settled in [False, True]:

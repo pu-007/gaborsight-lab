@@ -226,6 +226,9 @@ fn calibration_update(
       release_fullscreen(state.request, emit)
     _ if !state.active && next.active =>
       @cmd.custom_cmd(kind=AfterRender, scheduler => {
+        // Removing the preview can leave focus on body until the first sample
+        // sets the slider's range. Let the heading carry an immediate retry.
+        focus_calibration_heading()
         watch_display((blurred, changed) => {
           sample_display(scheduler, emit, blurred~, changed~)
         })
@@ -249,3 +252,11 @@ fn calibration_update(
     (next, effect)
   }
 }
+
+///|
+extern "js" fn focus_calibration_heading() =
+  #| () => {
+  #|   if (document.activeElement === document.body) {
+  #|     document.getElementById('calibration-heading')?.focus({preventScroll: true})
+  #|   }
+  #| }

@@ -145,6 +145,18 @@ test "escape cancels entry before the first frame and permits immediate retry" {
 }
 
 ///|
+test "entry activation between the first paint and slider focus only retries after escape" {
+  let first_paint = entered(calibration())
+  assert_true(first_paint.active && first_paint.display is None)
+  assert_true(transition(first_paint, Request(true)) == first_paint)
+  let cancelled = transition(first_paint, Cancel)
+  let retry = transition(cancelled, Request(true))
+  assert_true(retry.pending && !retry.active)
+  assert_eq(retry.request, first_paint.request + 1)
+  assert_true(transition(retry, Request(true)) == retry)
+}
+
+///|
 test "a stale fullscreen measurement cannot be confirmed or restored" {
   let d = desktop()
   let start = transition(entered(calibration()), Observed(d))
