@@ -3,11 +3,14 @@
 import argparse
 import functools
 import json
+import os
+import tempfile
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 from pathlib import Path
 
-from browser import headless_browser
+from browser import headless_browser, headless_playwright
 from playwright.sync_api import expect
 
 
@@ -42,9 +45,45 @@ def tab_to(page, target):
     expect(target).to_be_focused()
 
 
-def activate(page, selector):
-    tab_to(page, page.locator(selector))
+def activate_target(page, target):
+    tab_to(page, target)
     page.keyboard.press('Enter')
+
+
+def activate(page, selector):
+    activate_target(page, page.locator(selector))
+
+
+def stored_trial(page, key):
+    raw = page.evaluate('key => localStorage.getItem(key)', key)
+    return json.loads(raw)['trial'] if raw else None
+
+
+def target_choice(mode, target, correct=True):
+    if mode == 'clear':
+        good = 'ArrowLeft' if target == 'First' else 'ArrowRight'
+        if correct:
+            return good
+        return 'ArrowRight' if good == 'ArrowLeft' else 'ArrowLeft'
+    good = '1' if target == 'First' else '2'
+    if correct:
+        return good
+    return '2' if good == '1' else '1'
+
+
+def profile_processes(profile):
+    marker = os.fsencode('--user-data-dir=' + str(profile))
+    found = []
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            args = (proc / 'cmdline').read_bytes().split(bytes(1))
+        except OSError:
+            continue
+        if marker in args and not any(arg.startswith(b'--type=') for arg in args):
+            found.append(int(proc.name))
+    return found
 
 
 def visible_focus(page, expected_id, margin=0):
@@ -281,42 +320,54 @@ def visited_clear(page, dest, dpr):
     return frames
 
 
-def combined_key(mode):
+def combined_key(mode, slot='a'):
     if mode == 'single':
-        return SINGLE_KEY + COMBINED_SUFFIX
+        return 'gabor-sight:single:training:v1:' + slot + COMBINED_SUFFIX
     if mode == 'clear':
-        return KEY_PREFIX + 'a'
-    return f'gabor-sight:{PROTOCOLS[mode]}:v1:a{COMBINED_SUFFIX}'
+        return KEY_PREFIX + slot
+    return f'gabor-sight:{PROTOCOLS[mode]}:v1:{slot}{COMBINED_SUFFIX}'
 
 
-def combined_flow(page, dest, dpr, historical_single, historical_triplet):
+def combined_flow(session, dest, dpr, historical_single, historical_triplet):
+    page = session['page']
+    origin = session['origin']
+
     def all_records():
         return page.evaluate('() => Object.fromEntries(Object.entries(localStorage))')
 
     def download_to(name, label):
         button = page.get_by_role('button', name=label, exact=True)
         tab_to(page, button)
+        assert button.evaluate("""button => {
+            const r = button.getBoundingClientRect();
+            return button.matches(':focus-visible') && r.top >= 6 && r.left >= 0 &&
+                   r.bottom + 6 <= innerHeight && r.right <= innerWidth;
+        }"""), label
         with page.expect_download() as pending:
             page.keyboard.press('Enter')
         pending.value.save_as(dest / name)
         return pending.value.suggested_filename
 
-    def navigate(mode):
+    def navigate(mode, slot='a'):
         query = f'mode={mode}' if mode in ('single', 'clear') else f'protocol={mode}'
         activate(page, f'.training-entry a[href*="{query}&session=a"]')
         expect(page.locator('#trial-session')).to_contain_text('会话 a')
+        if slot == 'b':
+            activate_target(page, page.get_by_role('link', name='会话 b', exact=True))
+            expect(page.locator('#trial-session')).to_contain_text('会话 b')
         assert not page.evaluate('!!document.fullscreenElement')
 
-    def select(how, mode):
+    def select(mode, how):
         if mode == 'clear':
             choice(page, how)
         else:
-            expect(page.locator('#trial-status')).to_contain_text('按 1 选择', timeout=3500)
+            expect(page.locator('#trial-status')).to_contain_text('按 1 选择', timeout=4000)
             page.keyboard.press(how)
             page.keyboard.press('2' if how == '1' else '1')
 
     if historical_single:
-        original = (historical_single / dest.name / 'a-open-checkpoint.json').read_text()
+        original_bytes = (historical_single / dest.name / 'a-open-checkpoint.json').read_bytes()
+        original = original_bytes.decode('utf-8')
         page.evaluate('([key, value]) => localStorage.setItem(key, value)', [SINGLE_KEY, original])
         navigate('single')
         tab_to(page, page.get_by_role('link', name='查看旧会话', exact=True))
@@ -324,9 +375,11 @@ def combined_flow(page, dest, dpr, historical_single, historical_triplet):
         expect(page.locator('#legacy-notice')).to_contain_text('续跑需使用原构建')
         assert page.locator('#enter, #trial-start').count() == 0
         download_to('old-single-checkpoint.json', '下载原始检查点')
-        assert (dest / 'old-single-checkpoint.json').read_text() == original
+        assert (dest / 'old-single-checkpoint.json').read_bytes() == original_bytes
+        assert page.evaluate('key => localStorage.getItem(key)', SINGLE_KEY) == original
         download_to('old-single.json', '导出 JSON')
         download_to('old-single.csv', '导出 CSV')
+        assert page.evaluate('key => localStorage.getItem(key)', SINGLE_KEY) == original
         archived = json.loads((dest / 'old-single.json').read_text())['checkpoint']['trial']
         assert archived['attempts'][-1]['outcome'] == ['Invalid', 'PageRestart']
         assert archived['attempts'][-1]['source']['science_revision'] == '1c5ae7764b2d479d2c2916fbb76e544935b936f0'
@@ -339,7 +392,13 @@ def combined_flow(page, dest, dpr, historical_single, historical_triplet):
         for mode in ('contrast', 'spacing', 'control'):
             path = historical_triplet / dest.name / f'{mode}-a.json'
             old = json.loads(path.read_text())
-            original = json.dumps(old['checkpoint'], separators=(',', ':'))
+            raw_path = path.with_name(f'{mode}-a-checkpoint.json')
+            if raw_path.exists():
+                original_bytes = raw_path.read_bytes()
+                original = original_bytes.decode('utf-8')
+            else:
+                original = json.dumps(old['checkpoint'], separators=(',', ':'))
+                original_bytes = original.encode('utf-8')
             key = f'gabor-sight:{PROTOCOLS[mode]}:v1:a'
             page.evaluate('([key, value]) => localStorage.setItem(key, value)', [key, original])
             navigate(mode)
@@ -347,9 +406,11 @@ def combined_flow(page, dest, dpr, historical_single, historical_triplet):
             page.keyboard.press('Enter')
             expect(page.locator('#legacy-notice')).to_contain_text('续跑需使用原构建')
             assert download_to(f'old-{mode}-checkpoint.json', '下载原始检查点').endswith('-checkpoint.json')
-            assert (dest / f'old-{mode}-checkpoint.json').read_text() == original
+            assert (dest / f'old-{mode}-checkpoint.json').read_bytes() == original_bytes
+            assert page.evaluate('key => localStorage.getItem(key)', key) == original
             download_to(f'old-{mode}.json', '导出 JSON')
             download_to(f'old-{mode}.csv', '导出 CSV')
+            assert page.evaluate('key => localStorage.getItem(key)', key) == original
             exported = json.loads((dest / f'old-{mode}.json').read_text())
             assert exported['result'] == old['result']
             assert exported['checkpoint']['trial']['attempts'] == old['checkpoint']['trial']['attempts']
@@ -357,29 +418,122 @@ def combined_flow(page, dest, dpr, historical_single, historical_triplet):
             page.keyboard.press('Enter')
             expect(page.locator('#trial-session')).to_contain_text('6 cpd')
 
+    def practice_slot(mode, slot):
+        key = combined_key(mode, slot)
+        before = all_records()
+        expect(page.locator('#trial-start')).to_have_count(0)
+        activate(page, '#trial-practice')
+        select(mode, 'ArrowLeft' if mode == 'clear' else '1')
+        expect(page.locator('#trial-status')).to_contain_text('练习完成')
+        expect(page.locator('#trial-start')).to_be_focused()
+        assert all_records() == before and page.evaluate('key => localStorage.getItem(key)', key) is None
+
+    def answer_formal(mode, slot, how):
+        select(mode, how)
+        expect(page.locator('#trial-status')).to_contain_text('第 ')
+        raw = page.evaluate('key => localStorage.getItem(key)', combined_key(mode, slot))
+        assert raw is not None
+        before = all_records()
+        for key in ('1', '2', 'ArrowLeft', 'ArrowRight'):
+            page.keyboard.press(key)
+        assert all_records() == before
+        return json.loads(raw)['trial']
+
+    def fresh_start(mode, slot):
+        key = combined_key(mode, slot)
+        before = all_records()
+        navigate(mode, slot)
+        assert all_records() == before and page.evaluate('key => localStorage.getItem(key)', key) is None
+        activate(page, '#enter')
+        expect(page.locator('#trial-practice')).to_have_count(0)
+        confirm(page, dpr, 500)
+        expect(page.locator('#trial-practice')).to_be_enabled()
+        practice_slot(mode, slot)
+        activate(page, '#trial-start')
+        phase(page, 'first')
+        raw = page.evaluate('key => localStorage.getItem(key)', key)
+        trial = json.loads(raw)['trial']
+        assert trial['active'] is not None
+        return raw, trial
+
+    def verify_retry_begin(mode, slot, opening, reason, distance):
+        raw = page.evaluate('key => localStorage.getItem(key)', combined_key(mode, slot))
+        trial = json.loads(raw)['trial']
+        assert len(trial['attempts']) == 1
+        invalid = trial['attempts'][0]
+        assert invalid['outcome'] == ['Invalid', reason], invalid.get('outcome')
+        assert invalid['id'] == 1 and invalid['calibration_epoch'] == 1
+        assert trial['plan'] == opening['plan']
+        assert trial['staircase'] == opening['staircase']
+        assert trial['accepted_responses'] == 0
+        active = trial['active']
+        assert active['id'] == 2 and active['plan_id'] == 1
+        assert active['calibration_epoch'] == 2
+        assert active['calibration']['distance_mm'] == distance
+        assert active['plan_snapshot'] == opening['plan']
+        assert active['staircase_before'] == opening['staircase']
+        assert active['source']['science_revision'] == COMBINED_REVISION
+        return trial
+
+    def stop_and_export(mode, slot, valid, invalid, threshold_text, reasons, file_stem):
+        expect(page.locator('#trial-stop')).to_be_visible()
+        activate(page, '#trial-stop')
+        result_text = f'有效 {valid} 次，无效 {invalid} 次'
+        expect(page.locator('#trial-result')).to_contain_text(result_text)
+        expect(page.locator('#trial-result')).to_contain_text('用户结束。')
+        expect(page.locator('#trial-result')).to_contain_text(threshold_text)
+        focus = visible_focus(page, 'trial-history', 6)
+        after_stop = all_records()
+        for key in ('1', '2', 'ArrowLeft', 'ArrowRight'):
+            page.keyboard.press(key)
+        assert all_records() == after_stop
+        shot(page, dest, f'{mode}-{slot}-stopped')
+        activate(page, '#trial-history')
+        page.wait_for_function('!document.fullscreenElement')
+        expect(page.locator('#session-result')).to_contain_text(result_text)
+        expect(page.locator('#session-result')).to_contain_text('用户结束。')
+        expect(page.locator('#session-result')).to_contain_text(threshold_text)
+        before = all_records()
+        for key in ('1', '2'):
+            page.keyboard.press(key)
+        assert all_records() == before
+        summary = page.locator('#session-history summary').first
+        tab_to(page, summary)
+        page.keyboard.press('Enter')
+        expect(page.locator('details[open]')).to_contain_text('视距 500 mm')
+        history_text = page.locator('#session-history').inner_text()
+        for reason in reasons:
+            assert reason in history_text, (mode, slot, reason)
+        shot(page, dest, f'{mode}-{slot}-history' if slot == 'b' else f'{mode}-history')
+        label = '' if mode == 'single' else 'clear-demo-' if mode == 'clear' else PROTOCOLS[mode] + '-'
+        for ext in ('json', 'csv'):
+            assert download_to(f'{file_stem}.{ext}', f'导出 {ext.upper()}') == \
+                f'gabor-sight-{label}session-{slot}.{ext}'
+        assert all_records() == before
+        return focus
+
     interrupted = {}
+    openings = {}
     for mode in PROTOCOLS:
         key = combined_key(mode)
         before = all_records()
-        navigate(mode)
-        assert all_records() == before and key not in before
-        calibrate(page, dpr, 500)
-        activate(page, '#trial-practice')
-        select('ArrowLeft' if mode == 'clear' else '1', mode)
-        expect(page.locator('#trial-status')).to_contain_text('练习完成')
-        assert all_records() == before
-        expect(page.locator('#trial-start')).to_be_focused()
-        page.keyboard.press('Enter')
-        phase(page, 'first')
-        open_attempt = json.loads(all_records()[key])['trial']['active']
+        raw, opening = fresh_start(mode, 'a')
+        openings[mode] = opening
+        open_attempt = opening['active']
         exit_calibration(page)
         after = all_records()
         assert {k: v for k, v in after.items() if k != key} == before
         interrupted[mode] = json.loads(after[key])['trial']['attempts'][0]
+        assert interrupted[mode]['id'] == 1
+        assert interrupted[mode]['calibration_epoch'] == 1
         assert interrupted[mode]['outcome'] == ['Invalid', 'FullscreenExit']
         assert interrupted[mode]['plan_snapshot'] == open_attempt['plan_snapshot']
+        assert interrupted[mode]['staircase_before'] == open_attempt['staircase_before']
+        assert interrupted[mode]['calibration'] == open_attempt['calibration']
         assert interrupted[mode]['source']['science_revision'] == COMBINED_REVISION
         assert 'staircase_after' not in interrupted[mode]
+        assert json.loads(after[key])['trial']['plan'] == opening['plan']
+        assert json.loads(after[key])['trial']['staircase'] == opening['staircase']
 
     for mode in reversed(PROTOCOLS):
         key = combined_key(mode)
@@ -392,51 +546,366 @@ def combined_flow(page, dest, dpr, historical_single, historical_triplet):
         confirm(page, dpr, 550)
         expect(page.locator('#trial-start')).to_have_text('重试同一计划')
         expect(page.locator('#trial-practice')).to_have_count(0)
+        expect(page.locator('#trial-start')).to_be_enabled()
         shot(page, dest, f'{mode}-retry')
         activate(page, '#trial-start')
-        target = interrupted[mode]['target']
-        select(('left' if target == 'First' else 'right') if mode == 'clear'
-               else ('1' if target == 'First' else '2'), mode)
+        phase(page, 'first')
+        verify_retry_begin(mode, 'a', openings[mode], 'FullscreenExit', 550)
+        answer_formal(mode, 'a', target_choice(mode, interrupted[mode]['target'], True))
         expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
-        activate(page, '#trial-stop')
-        expect(page.locator('#trial-result')).to_contain_text('有效 1 次，无效 1 次')
-        visible_focus(page, 'trial-history', 6)
-        activate(page, '#trial-history')
-        summary = page.locator('#session-history summary').first
-        tab_to(page, summary)
-        page.keyboard.press('Enter')
-        expect(page.locator('details[open]')).to_contain_text('视距 500 mm')
-        shot(page, dest, f'{mode}-history')
-        label = '' if mode == 'single' else 'clear-demo-' if mode == 'clear' else PROTOCOLS[mode] + '-'
-        for ext in ('json', 'csv'):
-            assert download_to(f'{mode}.{ext}', f'导出 {ext.upper()}') == f'gabor-sight-{label}session-a.{ext}'
+        stop_and_export(
+            mode, 'a', 1, 1,
+            '阈值缺失：当前 Science 版本没有公开估计接口。',
+            ['无效 · 退出全屏', '有效 · 作答时段'], mode)
         after = all_records()
         assert {k: v for k, v in after.items() if k != key} == {k: v for k, v in before.items() if k != key}
         trial = json.loads(after[key])['trial']
         assert trial['attempts'][0] == interrupted[mode]
         assert trial['attempts'][1]['plan_snapshot'] == interrupted[mode]['plan_snapshot']
         assert trial['attempts'][1]['staircase_before'] == interrupted[mode]['staircase_before']
+        assert trial['attempts'][1]['id'] == 2
+        assert trial['attempts'][1]['calibration_epoch'] == 2
+        assert trial['attempts'][1]['calibration']['distance_mm'] == 550
         assert trial['accepted_responses'] == 1
+
+    # Session b carries the remaining failure and recovery paths on the same
+    # origin. Each mode keeps its own slot; slot a records stay byte-identical.
+    key = combined_key('single', 'b')
+    raw, opening = fresh_start('single', 'b')
+    opening_active = opening['active']
+    with page.expect_event('console', predicate=lambda msg: msg.text.startswith('combined-blur:')):
+        page.evaluate('''() => {
+            const iframe = document.createElement('iframe');
+            iframe.id = 'test-focus';
+            Object.assign(iframe.style, {position: 'fixed', inset: '0', zIndex: '99', width: '100px', height: '100px'});
+            window.addEventListener('blur', e => console.log('combined-blur:' + e.isTrusted), {once: true});
+            document.querySelector('.calibration').append(iframe);
+        }''')
+        page.mouse.click(30, 30)
+    expect(page.locator('#trial-status')).to_contain_text('窗口失焦')
+    lost = stored_trial(page, key)
+    invalid = lost['attempts'][-1]
+    assert invalid['outcome'] == ['Invalid', 'FocusLost']
+    assert invalid['id'] == 1 and invalid['calibration_epoch'] == 1
+    assert invalid['plan_snapshot'] == opening['plan']
+    assert invalid['staircase_before'] == opening['staircase']
+    assert invalid['calibration'] == opening_active['calibration']
+    assert lost['plan'] == opening['plan'] and lost['staircase'] == opening['staircase']
+    assert lost.get('active') is None and lost['next_attempt_id'] == 1
+    assert page.locator('#distance').input_value() == ''
+    expect(page.locator('#trial-practice')).to_have_count(0)
+    page.evaluate('document.querySelector("#test-focus").remove()')
+    page.mouse.click(100, 100)
+    page.wait_for_function('document.hasFocus()')
+    shot(page, dest, 'single-b-focus-lost')
+    tab_to(page, page.locator('#card-width'))
+    expect(page.locator('#trial-start')).to_be_disabled()
+    confirm(page, dpr, 575)
+    expect(page.locator('#trial-start')).to_have_text('重试同一计划')
+    shot(page, dest, 'single-b-focuslost-retry')
+    activate(page, '#trial-start')
+    phase(page, 'first')
+    verify_retry_begin('single', 'b', opening, 'FocusLost', 575)
+    expect(page.locator('#trial-status')).to_contain_text('按 1 选择', timeout=4000)
+    pending_raw = page.evaluate('key => localStorage.getItem(key)', key)
+    target = opening['plan']['target']
+    wrong = target_choice('single', target, False)
+    selected = 'First' if wrong == '1' else 'Second'
+    page.evaluate('''key => {
+        const write = Storage.prototype.setItem;
+        window.__combinedOrigSetItem = write;
+        window.combinedWriteProbe = {blocked: true, refused: [], saved: []};
+        Storage.prototype.setItem = function(k, v) {
+            if (k !== key) return write.call(this, k, v);
+            if (window.combinedWriteProbe.blocked) {
+                window.combinedWriteProbe.refused.push(v);
+                throw new DOMException('synthetic write failure', 'QuotaExceededError');
+            }
+            write.call(this, k, v);
+            window.combinedWriteProbe.saved.push(v);
+        };
+    }''', key)
+    page.keyboard.press(wrong)
+    page.keyboard.press('2' if wrong == '1' else '1')
+    expect(page.locator('#trial-save')).to_be_visible()
+    expect(page.locator('#trial-storage-status')).to_contain_text('未能保存')
+    expect(page.locator('#trial-status')).to_have_text('')
+    expect(page.locator('body')).to_be_focused()
+    probe = lambda: page.evaluate('window.combinedWriteProbe')
+    refused = probe()['refused']
+    assert len(refused) == 1 and not probe()['saved']
+    assert page.evaluate('key => localStorage.getItem(key)', key) == pending_raw
+    for extra in ('1', '2', 'Enter'):
+        page.keyboard.press(extra)
+    assert len(probe()['refused']) == 1 and not probe()['saved']
+    assert page.evaluate('key => localStorage.getItem(key)', key) == pending_raw
+    shot(page, dest, 'single-b-save-failed')
+    page.evaluate('window.combinedWriteProbe.blocked = false')
+    tab_to(page, page.locator('#trial-save'))
+    expect(page.locator('#trial-save')).to_be_focused()
+    outline = page.locator('#trial-save').evaluate(
+        "node => node.matches(':focus-visible') ? parseFloat(getComputedStyle(node).outlineWidth) : 0")
+    assert outline > 0
+    shot(page, dest, 'single-b-save-focused')
+    page.keyboard.press('Enter')
+    expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
+    expect(page.locator('#trial-start')).to_be_focused()
+    assert probe()['saved'] == refused
+    restored = json.loads(page.evaluate('key => localStorage.getItem(key)', key))['trial']
+    assert restored == json.loads(refused[0])['trial']
+    assert restored['accepted_responses'] == 1 and len(restored['attempts']) == 2
+    valid = restored['attempts'][1]
+    assert valid['id'] == 2 and valid['calibration_epoch'] == 2
+    assert valid['calibration']['distance_mm'] == 575
+    assert valid['plan_snapshot'] == opening['plan']
+    assert valid['staircase_before'] == opening['staircase']
+    assert valid['outcome'] == ['Valid', selected] and valid['selected'] == selected
+    before_retry = all_records()
+    for extra in ('1', '2'):
+        page.keyboard.press(extra)
+    assert all_records() == before_retry
+    page.evaluate('''() => {
+        Storage.prototype.setItem = window.__combinedOrigSetItem;
+        delete window.__combinedOrigSetItem;
+    }''')
+    stop_and_export(
+        'single', 'b', 1, 1,
+        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        ['无效 · 窗口失焦', '有效 · 作答时段'], 'single-b')
+    final = stored_trial(page, key)
+    assert final['attempts'][0]['outcome'] == ['Invalid', 'FocusLost']
+    assert final['attempts'][1] == valid
+    assert final['accepted_responses'] == 1 and len(final['attempts']) == 2
+
+    key = combined_key('contrast', 'b')
+    raw, opening = fresh_start('contrast', 'b')
+    expect(page.locator('#trial-status')).to_contain_text('按 1 选择', timeout=4000)
+    expect(page.locator('#trial-status')).to_contain_text('应答窗口已过', timeout=3500)
+    timed = stored_trial(page, key)
+    invalid = timed['attempts'][-1]
+    assert invalid['outcome'] == ['Invalid', 'ResponseTimeout']
+    assert invalid['id'] == 1 and invalid['calibration_epoch'] == 1
+    assert invalid['plan_snapshot'] == opening['plan']
+    assert invalid['staircase_before'] == opening['staircase']
+    assert timed['plan'] == opening['plan'] and timed['staircase'] == opening['staircase']
+    assert timed.get('active') is None and timed['next_attempt_id'] == 1
+    assert page.locator('#distance').input_value() == ''
+    expect(page.locator('#trial-start')).to_be_disabled()
+    shot(page, dest, 'contrast-b-timeout')
+    confirm(page, dpr, 575)
+    expect(page.locator('#trial-start')).to_have_text('重试同一计划')
+    shot(page, dest, 'contrast-b-retry')
+    activate(page, '#trial-start')
+    phase(page, 'first')
+    verify_retry_begin('contrast', 'b', opening, 'ResponseTimeout', 575)
+    answer_formal('contrast', 'b', target_choice('contrast', opening['plan']['target'], False))
+    expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
+    stop_and_export(
+        'contrast', 'b', 1, 1,
+        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        ['无效 · 应答超时', '有效 · 作答时段'], 'contrast-b')
+    final = stored_trial(page, key)
+    assert final['attempts'][0]['outcome'] == ['Invalid', 'ResponseTimeout']
+    assert final['attempts'][1]['id'] == 2 and final['attempts'][1]['calibration_epoch'] == 2
+    assert final['attempts'][1]['calibration']['distance_mm'] == 575
+    assert final['attempts'][1]['plan_snapshot'] == opening['plan']
+    assert final['attempts'][1]['staircase_before'] == opening['staircase']
+    assert final['accepted_responses'] == 1
+
+    key = combined_key('spacing', 'b')
+    raw, opening = fresh_start('spacing', 'b')
+    page.reload()
+    expect(page.locator('#trial-session')).to_contain_text('会话 b')
+    reloaded = stored_trial(page, key)
+    assert len(reloaded['attempts']) == 1
+    invalid = reloaded['attempts'][0]
+    assert invalid['outcome'] == ['Invalid', 'FocusLost']
+    assert invalid['id'] == 1 and invalid['calibration_epoch'] == 1
+    assert invalid['plan_snapshot'] == opening['plan']
+    assert invalid['staircase_before'] == opening['staircase']
+    assert reloaded['plan'] == opening['plan'] and reloaded['staircase'] == opening['staircase']
+    assert reloaded.get('active') is None and reloaded['next_attempt_id'] == 1
+    assert not page.evaluate('!!document.fullscreenElement')
+    shot(page, dest, 'spacing-b-reloaded')
+    activate(page, '#enter')
+    expect(page.locator('#trial-start')).to_be_disabled()
+    confirm(page, dpr, 575)
+    expect(page.locator('#trial-start')).to_have_text('重试同一计划')
+    shot(page, dest, 'spacing-b-retry')
+    activate(page, '#trial-start')
+    phase(page, 'first')
+    verify_retry_begin('spacing', 'b', opening, 'FocusLost', 575)
+    answer_formal('spacing', 'b', target_choice('spacing', opening['plan']['target'], False))
+    expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
+    stop_and_export(
+        'spacing', 'b', 1, 1,
+        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        ['无效 · 窗口失焦', '有效 · 作答时段'], 'spacing-b')
+    final = stored_trial(page, key)
+    assert final['attempts'][0]['outcome'] == ['Invalid', 'FocusLost']
+    assert final['attempts'][1]['id'] == 2 and final['attempts'][1]['calibration_epoch'] == 2
+    assert final['attempts'][1]['calibration']['distance_mm'] == 575
+    assert final['attempts'][1]['plan_snapshot'] == opening['plan']
+    assert final['attempts'][1]['staircase_before'] == opening['staircase']
+    assert final['accepted_responses'] == 1
+
+    key = combined_key('control', 'b')
+    raw, opening = fresh_start('control', 'b')
+    old_pid = session['pid']
+    old_records = all_records()
+    assert old_pid in profile_processes(session['profile'])
+    page = session['relaunch']()
+    assert session['pid'] != old_pid
+    assert old_pid not in profile_processes(session['profile'])
+    assert session['pid'] in profile_processes(session['profile'])
+    page.goto(origin + '/')
+    assert all_records() == old_records
+    assert page.evaluate('key => localStorage.getItem(key)', key) == raw
+    navigate('control', 'b')
+    assert all_records() == old_records
+    assert page.evaluate('key => localStorage.getItem(key)', key) == raw
+    expect(page.locator('#session-history')).to_contain_text('页面关闭或刷新')
+    shot(page, dest, 'control-b-process-restart')
+    activate(page, '#enter')
+    expect(page.locator('#trial-start')).to_be_disabled()
+    confirm(page, dpr, 575)
+    expect(page.locator('#trial-start')).to_have_text('重试同一计划')
+    shot(page, dest, 'control-b-retry')
+    activate(page, '#trial-start')
+    phase(page, 'first')
+    verify_retry_begin('control', 'b', opening, 'PageRestart', 575)
+    assert {k: v for k, v in all_records().items() if k != key} == \
+        {k: v for k, v in old_records.items() if k != key}
+    answer_formal('control', 'b', target_choice('control', opening['plan']['target'], False))
+    expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
+    stop_and_export(
+        'control', 'b', 1, 1,
+        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        ['无效 · 页面关闭或刷新', '有效 · 作答时段'], 'control-b')
+    final = stored_trial(page, key)
+    assert final['attempts'][0]['outcome'] == ['Invalid', 'PageRestart']
+    assert final['attempts'][1]['id'] == 2 and final['attempts'][1]['calibration_epoch'] == 2
+    assert final['attempts'][1]['calibration']['distance_mm'] == 575
+    assert final['attempts'][1]['plan_snapshot'] == opening['plan']
+    assert final['attempts'][1]['staircase_before'] == opening['staircase']
+    assert final['accepted_responses'] == 1
+
+    key = combined_key('clear', 'b')
+    raw, opening = fresh_start('clear', 'b')
+    expect(page.locator('#trial-status')).to_contain_text('哪段对比度更高？', timeout=4000)
+    expect(page.locator('#trial-status')).to_contain_text('应答窗口已过', timeout=3500)
+    timed = stored_trial(page, key)
+    invalid = timed['attempts'][-1]
+    assert invalid['outcome'] == ['Invalid', 'ResponseTimeout']
+    assert invalid['id'] == 1 and invalid['calibration_epoch'] == 1
+    assert invalid['plan_snapshot'] == opening['plan']
+    assert invalid['staircase_before'] == opening['staircase']
+    assert timed['plan'] == opening['plan'] and timed['staircase'] == opening['staircase']
+    assert timed['accepted_responses'] == 0 and timed['next_attempt_id'] == 1
+    assert timed.get('active') is None
+    expect(page.locator('#trial-start')).to_be_disabled()
+    shot(page, dest, 'clear-b-timeout')
+    stop_and_export(
+        'clear', 'b', 0, 1,
+        '阈值缺失：没有有效作答。',
+        ['无效 · 应答超时'], 'clear-b')
+    final = stored_trial(page, key)
+    assert final['attempts'][0]['outcome'] == ['Invalid', 'ResponseTimeout']
+    assert final['accepted_responses'] == 0 and len(final['attempts']) == 1
+    assert final['staircase'] == opening['staircase']
+    assert final['stopped'] is True
+
+    # Returning to every stopped session by keyboard/link navigation must not
+    # write, score again, or trigger a control by accident.
+    counts = {'single': (1, 1), 'contrast': (1, 1), 'spacing': (1, 1),
+              'control': (1, 1), 'clear': (1, 1)}
+    for slot in ('a', 'b'):
+        for mode in PROTOCOLS:
+            before = all_records()
+            navigate(mode, slot)
+            valid, invalid = (0, 1) if slot == 'b' and mode == 'clear' else counts[mode]
+            expect(page.locator('#session-result')).to_contain_text(
+                f'有效 {valid} 次，无效 {invalid} 次')
+            expect(page.locator('#session-result')).to_contain_text('用户结束。')
+            assert all_records() == before
+            for key in ('1', '2'):
+                page.keyboard.press(key)
+            assert all_records() == before
     navigate('clear')
     expect(page.locator('#session-result')).to_contain_text('有效 1 次，无效 1 次')
     shot(page, dest, 'returned-clear')
     return {}
 
 
-def run(browser, origin, destination, *, registry, combined, historical_single, historical_triplet):
+def run(handle, origin, destination, *, registry, combined, historical_single,
+        historical_triplet, profiles_root=None):
     for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2), (390, 844, 1)]:
         viewport = dict(width=width, height=height)
-        context = browser.new_context(viewport=viewport, screen=viewport,
-                                      device_scale_factor=dpr, accept_downloads=True,
-                                      service_workers='block')
-        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(origin + '/') else route.abort())
-        page = context.new_page()
         errors = []
         console = []
-        page.on('pageerror', lambda error: errors.append(str(error)))
-        page.on('console', lambda msg: console.append([msg.type, msg.text]))
+        browser_version = None
         case = destination / f'{width}x{height}-dpr{dpr}'
         case.mkdir()
+        if combined:
+            assert profiles_root is not None
+            profile = (profiles_root / case.name).resolve()
+            profile.mkdir()
+
+            def launch_combined():
+                nonlocal browser_version
+                ctx = handle.chromium.launch_persistent_context(
+                    str(profile), executable_path=os.getenv('CHROMIUM_PATH') or None,
+                    headless=True, viewport=viewport, screen=viewport,
+                    device_scale_factor=dpr, locale='zh-CN',
+                    accept_downloads=True, service_workers='block')
+                ctx.route('**/*', lambda route: route.continue_()
+                          if route.request.url.startswith(origin + '/') else route.abort())
+                pg = ctx.pages[0] if ctx.pages else ctx.new_page()
+                pg.on('pageerror', lambda error: errors.append(str(error)))
+                pg.on('console', lambda msg: console.append([msg.type, msg.text]))
+                pg.on('crash', lambda _: errors.append('page crashed'))
+                pg.set_default_timeout(10000)
+                cdp = ctx.new_cdp_session(pg)
+                browser_version = cdp.send('Browser.getVersion')['product']
+                cdp.detach()
+                pids = profile_processes(profile)
+                assert len(pids) == 1, pids
+                return ctx, pg, pids[0]
+
+            context, page, pid = launch_combined()
+            restarts = []
+            session = {'page': page, 'context': context, 'pid': pid,
+                       'profile': profile, 'origin': origin, 'restarts': restarts}
+
+            def relaunch():
+                nonlocal context, page
+                old_pid = session['pid']
+                session['context'].close()
+                assert old_pid not in profile_processes(profile)
+                ctx, pg, new_pid = launch_combined()
+                assert new_pid != old_pid
+                assert new_pid in profile_processes(profile)
+                restarts.append({'old_pid': old_pid, 'new_pid': new_pid})
+                session.update(page=pg, context=ctx, pid=new_pid)
+                context, page = ctx, pg
+                return pg
+
+            session['relaunch'] = relaunch
+        else:
+            context = handle.new_context(
+                viewport=viewport, screen=viewport, device_scale_factor=dpr,
+                accept_downloads=True, service_workers='block')
+            context.route('**/*', lambda route: route.continue_()
+                          if route.request.url.startswith(origin + '/') else route.abort())
+            page = context.new_page()
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.on('console', lambda msg: console.append([msg.type, msg.text]))
+            page.on('crash', lambda _: errors.append('page crashed'))
+            page.set_default_timeout(10000)
+            browser_version = handle.version
+            restarts = []
+            session = {'page': page, 'context': context, 'origin': origin,
+                       'restarts': restarts}
         try:
             page.goto(origin + '/')
             expect(page.locator('.field')).to_have_count(2)
@@ -472,20 +941,37 @@ def run(browser, origin, destination, *, registry, combined, historical_single, 
                 frames = {}
             elif combined:
                 shot(page, case, 'entry-all-modes')
-                frames = combined_flow(page, case, dpr, historical_single, historical_triplet)
+                frames = combined_flow(session, case, dpr, historical_single, historical_triplet)
+                page = session['page']
             else:
                 frames = visited_clear(page, case, dpr)
             assert not errors and not [msg for msg in console if msg[0] == 'error'], (errors, console)
-            (case / 'meta.json').write_text(json.dumps(dict(
-                browser=browser.version, viewport=viewport, dpr=dpr, frames=frames,
-                console=console, page_errors=errors,
-            ), indent=2, ensure_ascii=False))
+            meta = dict(
+                browser=browser_version, playwright=version('playwright'),
+                viewport=viewport, dpr=dpr, frames=frames,
+                console=console, page_errors=errors)
+            if combined:
+                meta['process_restarts'] = restarts
+            (case / 'meta.json').write_text(json.dumps(meta, indent=2, ensure_ascii=False))
             print(f'{case.name} passed', flush=True)
         except Exception:
-            shot(page, case, 'failure')
+            capture = session.get('page')
+            if capture is not None and not capture.is_closed():
+                try:
+                    (case / 'failure-state.txt').write_text(
+                        capture.locator('body').inner_text()[:8000])
+                    (case / 'failure-meta.json').write_text(json.dumps(
+                        dict(url=capture.url, console=console, page_errors=errors),
+                        indent=2, ensure_ascii=False))
+                except Exception:
+                    pass
+                shot(capture, case, 'failure')
             raise
         finally:
-            context.close()
+            try:
+                session['context'].close()
+            except Exception:
+                pass
 
 
 def main():
@@ -500,11 +986,22 @@ def main():
     args.destination.mkdir()
     server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=args.root))
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    origin = f'http://127.0.0.1:{server.server_port}'
     try:
-        with headless_browser() as browser:
-            run(browser, f'http://127.0.0.1:{server.server_port}', args.destination,
-                registry=args.registry, combined=args.combined, historical_single=args.historical_single,
-                historical_triplet=args.historical_triplet)
+        if args.combined:
+            with headless_playwright() as playwright, \
+                    tempfile.TemporaryDirectory(prefix='lab-combined-profiles-') as profiles:
+                run(playwright, origin, args.destination,
+                    registry=args.registry, combined=args.combined,
+                    historical_single=args.historical_single,
+                    historical_triplet=args.historical_triplet,
+                    profiles_root=Path(profiles))
+        else:
+            with headless_browser() as browser:
+                run(browser, origin, args.destination,
+                    registry=args.registry, combined=args.combined,
+                    historical_single=args.historical_single,
+                    historical_triplet=args.historical_triplet)
     finally:
         server.shutdown()
         server.server_close()

@@ -298,6 +298,267 @@ def replay_switch(directory, revision):
         print(directory.name, mode, '2 attempts replayed, all CSV columns checked')
 
 
+def replay_switch_b(directory, revision):
+    width, height, dpr = map(int, directory.name.replace('-dpr', 'x').split('x'))
+    specs = {
+        'single': dict(protocol='single_target_2ifc', triplet=None, spacing=None,
+                       frequency=4, cursor=30000, contrast=.4, spacing_lambda=None,
+                       outcome='FocusLost', selected='First',
+                       after_contrast=.5, after_lambda=None, step=.1),
+        'contrast': dict(protocol='triplet_center_contrast_2ifc', triplet='CenterContrast',
+                         spacing='sigma', frequency=6, cursor=1, contrast=.4,
+                         spacing_lambda=None, outcome='ResponseTimeout', selected='Second',
+                         after_contrast=.5, after_lambda=None, step=.1),
+        'spacing': dict(protocol='triplet_flanker_spacing_2ifc', triplet='FlankerSpacing',
+                        spacing='lambda', frequency=6, cursor=1, contrast=.4,
+                        spacing_lambda=3, outcome='FocusLost', selected='Second',
+                        after_contrast=.4, after_lambda=3.5, step=.5),
+        'control': dict(protocol='triplet_unflanked_control_2ifc', triplet='UnflankedControl',
+                        spacing=None, frequency=6, cursor=1, contrast=.4,
+                        spacing_lambda=None, outcome='PageRestart', selected='Second',
+                        after_contrast=.5, after_lambda=None, step=.1),
+    }
+
+    def condition(mode, spec, spacing_value):
+        triplet = spec['triplet']
+        result = dict(protocol=triplet, frequency_cpd=spec['frequency'], sigma_u_deg=.2,
+                      sigma_v_deg=.2, direction_deg=0, phase_deg=0,
+                      support_radius_deg=.75, axis='horizontal',
+                      background_linear=.5, quantization='nearest')
+        if spec['spacing']:
+            degrees = spacing_value * .2 if spec['spacing'] == 'sigma' else spacing_value / spec['frequency']
+            result['flank_contrast'] = .2
+            result['spacing'] = dict(unit=spec['spacing'], value=spacing_value,
+                                     center_to_flanker_deg=degrees, flanker_span_deg=2 * degrees)
+        return result
+
+    def make_plan(mode, spec, plan_id, cursor, contrast, spacing_lambda):
+        next_cursor = 48271 * cursor % 2147483647
+        target = 'First' if next_cursor <= 1073741823 else 'Second'
+        source = dict(science_revision=revision, algorithm_version=ALGORITHM,
+                      random_states=[str(cursor), str(next_cursor)])
+        plan = dict(id=plan_id, target=target, source=source, contrast=contrast,
+                    stimulus_ms=500, gap_ms=200, response_ms=1500,
+                    max_frame_ms=80, max_lateness_ms=80)
+        if spec['triplet']:
+            plan['triplet'] = condition(mode, spec, 3 if spacing_lambda is None else spacing_lambda)
+        elif mode == 'clear':
+            high, low = .4 * (1 + contrast), .4 / (1 + contrast)
+            first, second = (high, low) if target == 'First' else (low, high)
+            plan['clear_stimulus'] = dict(reference_contrast=.4, first_contrast=first,
+                                          second_contrast=second)
+        return plan, next_cursor
+
+    def initial_state(spec):
+        state = dict(cursor=str(spec['cursor']), streak=0, contrast=spec['contrast'])
+        if spec['spacing_lambda'] is not None:
+            state['spacing_lambda'] = spec['spacing_lambda']
+        return state
+
+    edges = ('first_requested_at', 'first_presented_at', 'first_due_at', 'gap_started_at',
+             'gap_due_at', 'second_requested_at', 'second_presented_at', 'second_due_at',
+             'response_started_at', 'response_deadline_at', 'interrupted_at', 'responded_at')
+
+    def layout_for(cal, spec, plan):
+        scale = cal['card_buffer_px'] / 85.6 * cal['distance_mm']
+        w, h = cal['width_buffer_px'], cal['height_buffer_px']
+        offset = lambda angle: scale * math.tan(math.radians(angle))
+        top, bottom = math.floor(h / 2 - offset(.75)), math.ceil(h / 2 + offset(.75))
+        layout = {}
+        if spec['spacing']:
+            degrees = plan['triplet']['spacing']['center_to_flanker_deg']
+            centers = {'left': -degrees, 'right': degrees, 'center': 0}
+        else:
+            centers = {'center': 0}
+        for name, angle in centers.items():
+            left, right = math.floor(w / 2 + offset(angle - .75)), math.ceil(w / 2 + offset(angle + .75))
+            support = dict(left_px=left, top_px=top, width_px=right - left, height_px=bottom - top)
+            layout[name] = dict(x_deg=angle, y_deg=0, support=support)
+        first = min(p['support']['left_px'] for p in layout.values())
+        end = max(p['support']['left_px'] + p['support']['width_px'] for p in layout.values())
+        layout['output'] = dict(left_px=first, top_px=top, width_px=end - first, height_px=bottom - top)
+        return layout
+
+    for mode, spec in specs.items():
+        record = json.loads((directory / f'{mode}-b.json').read_text())
+        with (directory / f'{mode}-b.csv').open(newline='') as source:
+            rows = list(csv.DictReader(source))
+        assert (record['export_version'], record['protocol']) == (1, spec['protocol'])
+        saved = record['checkpoint']
+        assert (saved['version'], saved['slot']) == (1, 'SessionB')
+        assert saved.get('protocol_version') == (1 if spec['triplet'] else None)
+        result, trial = record['result'], saved['trial']
+        assert trial['stopped'] is True and trial['stage'] == 'Complete'
+        assert 'active' not in trial
+        initial = initial_state(spec)
+        plan1, next_cursor = make_plan(mode, spec, 1, spec['cursor'], spec['contrast'],
+                                       spec['spacing_lambda'])
+        target = plan1['target']
+        assert spec['selected'] == ('Second' if target == 'First' else 'First')
+        after = dict(initial, cursor=str(next_cursor), streak=0, contrast=spec['after_contrast'])
+        if spec['after_lambda'] is not None:
+            after['spacing_lambda'] = spec['after_lambda']
+        plan2, _ = make_plan(mode, spec, 2, next_cursor, spec['after_contrast'], spec['after_lambda'])
+        threshold_reason = 'estimator_unavailable'
+        expected_result = dict(stop_reason='user_stopped', threshold=None,
+                               threshold_reason=threshold_reason,
+                               frequency_cpd=spec['frequency'], valid_count=1, invalid_count=1)
+        if spec['triplet']:
+            expected_result['threshold_unit'] = 'lambda' if mode == 'spacing' else 'michelson_ratio'
+        assert result == expected_result, (mode, result, expected_result)
+        assert (trial['frequency_cpd'], trial['next_attempt_id'], trial['accepted_responses']) == \
+            (spec['frequency'], 2, 1)
+        assert trial['plan'] == plan1 and trial['next_plan'] == plan2
+        assert trial['staircase'] == after
+        assert trial['required_calibration_epoch'] == 2
+        outcomes = [('Invalid', spec['outcome']), ('Valid', spec['selected'])]
+        distances = [500, 575]
+        assert len(rows) == len(trial['attempts']) == 2
+        for index, (attempt, row, outcome, distance) in enumerate(
+                zip(trial['attempts'], rows, outcomes, distances, strict=True), start=1):
+            valid = outcome[0] == 'Valid'
+            selected = outcome[1] if valid else None
+            cal = dict(zip(CALIBRATION, (85.6, 401 * dpr, distance, width, height,
+                                         width * dpr, height * dpr), strict=True))
+            assert (attempt['id'], attempt['plan_id'], attempt['calibration_epoch']) == (index, 1, index)
+            assert attempt['target'] == target and attempt['source'] == plan1['source']
+            near(attempt['contrast'], spec['contrast'])
+            assert attempt['plan_snapshot'] == plan1
+            assert attempt['calibration'] == cal
+            assert attempt['staircase_before'] == initial
+            assert attempt['outcome'] == list(outcome)
+            assert attempt.get('selected') == selected
+            if valid:
+                assert attempt['staircase_after'] == after
+                assert attempt['step'] == spec['step']
+            else:
+                assert 'staircase_after' not in attempt and 'step' not in attempt
+            expected_layout = None
+            if spec['triplet']:
+                expected_layout = layout_for(cal, spec, plan1)
+                assert attempt['layout'] == expected_layout, (mode, attempt['layout'], expected_layout)
+            else:
+                assert 'layout' not in attempt
+            expected = dict(
+                session='b', plan='1', attempt=str(index), status=outcome[0].lower(),
+                invalid_reason='' if valid else outcome[1], target=NUMBER[target],
+                selected=NUMBER[selected], science_revision=revision,
+                algorithm_version=ALGORITHM, draw_before=str(spec['cursor']),
+                draw_after=str(next_cursor), cursor_before=str(spec['cursor']), streak_before='0',
+                cursor_after=str(next_cursor) if valid else '',
+                streak_after=str(after['streak']) if valid else '',
+                response_ms=attempt['responded_at'] - attempt['response_started_at'] if valid else '',
+                stop_reason='user_stopped', threshold_reason=threshold_reason,
+                calibration_epoch=str(index), frequency_cpd=str(spec['frequency']))
+            expected.update(cal)
+            if mode == 'clear':
+                expected.update(plan1['clear_stimulus'], protocol=PROTOCOL,
+                                reference_source='fixed_demo_reference',
+                                relative_increment_definition=DEFINITION,
+                                linear_increment_step=.1, max_valid_trials='4')
+            else:
+                expected.update(contrast_before=plan1['contrast'],
+                                contrast_after=after['contrast'] if valid else '',
+                                requested_step=spec['step'] if valid else '',
+                                stimulus_contrast=plan1['contrast'])
+            if spec['triplet']:
+                spacing = plan1['triplet'].get('spacing')
+                expected.update(
+                    protocol=spec['protocol'], protocol_version='1',
+                    adjustment_unit=expected_result['threshold_unit'],
+                    spacing_unit=spec['spacing'] or '',
+                    spacing_input=(spacing['value'] if spacing else ''),
+                    center_to_flanker_deg=(spacing['center_to_flanker_deg'] if spacing else ''),
+                    flanker_span_deg=(spacing['flanker_span_deg'] if spacing else ''),
+                    spacing_before_lambda=(spacing['value'] if mode == 'spacing' else ''),
+                    spacing_after_lambda=(after['spacing_lambda'] if valid else '') if mode == 'spacing' else '',
+                    first_has_center=str(target == 'First').lower(),
+                    second_has_center=str(target == 'Second').lower(),
+                    condition_json=plan1['triplet'], layout_json=expected_layout,
+                    plan_json=plan1,
+                    timing_json={edge: attempt.get(edge) for edge in edges})
+            if mode == 'clear':
+                assert attempt['outcome'] == ['Invalid', 'ResponseTimeout']
+            assert set(row) == set(expected), (mode, set(row) ^ set(expected))
+            for field, value in expected.items():
+                if isinstance(value, (int, float)):
+                    near(row[field], value)
+                elif isinstance(value, dict):
+                    assert json.loads(row[field]) == value, (mode, field)
+                else:
+                    assert row[field] == value, (mode, field, row[field], value)
+            if valid:
+                timing(row, attempt)
+            elif outcome[1] == 'PageRestart':
+                assert 'responded_at' not in attempt and 'interrupted_at' not in attempt
+                assert 'first_requested_at' in attempt and 'first_due_at' not in attempt
+                assert row['response_ms'] == ''
+            else:
+                timing(row, attempt)
+        print(directory.name, mode, 'slot b 2 attempts replayed, all CSV columns checked')
+
+    clear_record = json.loads((directory / 'clear-b.json').read_text())
+    with (directory / 'clear-b.csv').open(newline='') as source:
+        clear_rows = list(csv.DictReader(source))
+    assert (clear_record['export_version'], clear_record['protocol']) == (1, PROTOCOL)
+    clear_saved = clear_record['checkpoint']
+    assert (clear_saved['version'], clear_saved['slot']) == (1, 'SessionB')
+    assert clear_saved.get('protocol_version') is None
+    clear_trial, clear_result = clear_saved['trial'], clear_record['result']
+    assert clear_trial['stopped'] is True and clear_trial['stage'] == 'Retry'
+    assert 'active' not in clear_trial and 'next_plan' not in clear_trial
+    assert clear_trial['frequency_cpd'] == 4
+    assert (clear_trial['next_attempt_id'], clear_trial['accepted_responses']) == (1, 0)
+    clear_spec = dict(protocol=PROTOCOL, triplet=None, spacing=None, frequency=4,
+                      cursor=30000, contrast=.6, spacing_lambda=None)
+    clear_plan, clear_next = make_plan('clear', clear_spec, 1, 30000, .6, None)
+    assert clear_plan['target'] == 'Second'
+    assert clear_trial['plan'] == clear_plan
+    clear_state = dict(cursor='30000', streak=0, contrast=.6)
+    assert clear_trial['staircase'] == clear_state
+    assert clear_trial['required_calibration_epoch'] == 2
+    clear_threshold = 'no_valid_attempts'
+    expected_clear_result = dict(
+        stop_reason='user_stopped', threshold=None, threshold_reason=clear_threshold,
+        frequency_cpd=4, valid_count=0, invalid_count=1,
+        relative_increment_definition=DEFINITION, reference_source='fixed_demo_reference',
+        staircase_variable='relative_increment', linear_increment_step=.1, max_valid_trials=4,
+        stimulus_geometry=dict(sigma_u_deg=.25, sigma_v_deg=.5, direction_deg=0, phase_deg=0,
+                               background_linear=.5, quantization='Nearest',
+                               window_width_buffer_px=512, window_height_buffer_px=512))
+    assert clear_result == expected_clear_result
+    assert len(clear_rows) == len(clear_trial['attempts']) == 1
+    attempt, row = clear_trial['attempts'][0], clear_rows[0]
+    cal = dict(zip(CALIBRATION, (85.6, 401 * dpr, 500, width, height,
+                                 width * dpr, height * dpr), strict=True))
+    assert (attempt['id'], attempt['plan_id'], attempt['calibration_epoch']) == (1, 1, 1)
+    assert attempt['target'] == 'Second' and attempt['source'] == clear_plan['source']
+    near(attempt['contrast'], .6)
+    assert attempt['plan_snapshot'] == clear_plan and attempt['calibration'] == cal
+    assert attempt['staircase_before'] == clear_state and attempt['outcome'] == ['Invalid', 'ResponseTimeout']
+    assert attempt.get('selected') is None
+    assert 'staircase_after' not in attempt and 'step' not in attempt and 'layout' not in attempt
+    expected = dict(
+        session='b', plan='1', attempt='1', status='invalid', invalid_reason='ResponseTimeout',
+        target='2', selected='', science_revision=revision, algorithm_version=ALGORITHM,
+        draw_before='30000', draw_after=str(clear_next), cursor_before='30000', streak_before='0',
+        cursor_after='', streak_after='', response_ms='', stop_reason='user_stopped',
+        threshold_reason=clear_threshold, calibration_epoch='1', frequency_cpd='4',
+        relative_increment_before=.6, relative_increment_after='', requested_increment_step='',
+        relative_increment=.6, protocol=PROTOCOL, reference_source='fixed_demo_reference',
+        reference_contrast=.4, first_contrast=.25, second_contrast=clear_plan['clear_stimulus']['second_contrast'],
+        relative_increment_definition=DEFINITION, linear_increment_step=.1, max_valid_trials='4')
+    expected.update(cal)
+    assert set(row) == set(expected), set(row) ^ set(expected)
+    for field, value in expected.items():
+        if isinstance(value, (int, float)):
+            near(row[field], value)
+        else:
+            assert row[field] == value, (field, row[field], value)
+    timing(row, attempt)
+    print(directory.name, 'clear', 'slot b 1 attempt replayed, all CSV columns checked')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, nargs='+')
@@ -307,5 +568,6 @@ if __name__ == '__main__':
     for directory in options.directory:
         if options.combined:
             replay_switch(directory, options.revision)
+            replay_switch_b(directory, options.revision)
         else:
             run(directory, options.revision)

@@ -224,6 +224,8 @@ let workflow =
   #|    page.keyboard.press('Enter')
   #|    download('contrast')
   #|    contrast = raw(key('contrast'))
+  #|    if contrast is not None:
+  #|        (case / 'contrast-a-checkpoint.json').write_text(contrast)
   #|    navigate('spacing')
   #|    assert raw(key('contrast')) == contrast and trial('spacing') is None
   #|    expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
@@ -237,6 +239,8 @@ let workflow =
   #|    download('spacing')
   #|    screenshot('07-spacing-result')
   #|    spacing = raw(key('spacing'))
+  #|    if spacing is not None:
+  #|        (case / 'spacing-a-checkpoint.json').write_text(spacing)
   #|    navigate('spacing','b')
   #|    assert trial('spacing','b') is None
   #|    calibrate()
@@ -266,6 +270,9 @@ let workflow =
   #|    page.locator('#trial-stop').click()
   #|    page.locator('#trial-history').press('Enter')
   #|    download('control')
+  #|    control = raw(key('control'))
+  #|    if control is not None:
+  #|        (case / 'control-a-checkpoint.json').write_text(control)
   #|    navigate('contrast')
   #|    expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
   #|    assert raw(key('spacing')) == spacing and raw(key('contrast')) == contrast and raw(oldkey) == original
