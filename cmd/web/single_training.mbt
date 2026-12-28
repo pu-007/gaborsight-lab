@@ -260,6 +260,7 @@ fn single_initial(slot : SessionSlot) -> StaircaseState {
     streak: 0,
     contrast: 0.4,
     spacing_lambda: None,
+    session: None,
   }
 }
 
@@ -267,13 +268,18 @@ fn single_initial(slot : SessionSlot) -> StaircaseState {
 fn single_training(slot : SessionSlot, build : ScienceBuild) -> Training {
   let storage = single_storage(slot, build)
   let frequency_cpd = storage.frequency_cpd.unwrap()
-  let initial = single_initial(slot)
+  let session_build = uses_science_session(build)
+  let initial = if session_build {
+    single_session_initial(slot)
+  } else {
+    single_initial(slot)
+  }
   let seed = initial.cursor
   let start = try! @two_interval.State::new(seed)
   let practice_seed = try! @two_interval.State::new(23L)
   let practice = single_plan(1, practice_seed, 0.6, build~)
   let fresh = trial_state(
-    single_plan(1, start, 0.4, build~),
+    single_plan(1, start, initial.contrast, build~),
     staircase=initial,
     frequency_cpd~,
   )
@@ -282,6 +288,10 @@ fn single_training(slot : SessionSlot, build : ScienceBuild) -> Training {
     fresh,
     practice,
     renderer: single_renderer(frequency_cpd),
-    advance: single_advance,
+    advance: if session_build {
+      single_session_advance
+    } else {
+      single_advance
+    },
   }
 }

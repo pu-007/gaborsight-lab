@@ -5,6 +5,7 @@ test "three-Gabor plans lock the wings and separate sigma from lambda" {
     streak: 2,
     contrast: 0.4,
     spacing_lambda: None,
+    session: None,
   }
   let contrast = triplet_plan(CenterContrast, 1, state)
   assert_eq(contrast.target == Second, true)
@@ -39,6 +40,7 @@ test "three-Gabor increments are bounded in each protocol's own unit" {
     streak: 2,
     contrast: 0.1,
     spacing_lambda: None,
+    session: None,
   }
   let (after, _, _) = triplet_advance(
     triplet_plan(CenterContrast, 1, state),

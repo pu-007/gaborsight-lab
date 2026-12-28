@@ -14,6 +14,7 @@ test "4K triplet local frames preserve both wings and reject clipped supports" {
     streak: 0,
     contrast: 0.4,
     spacing_lambda: None,
+    session: None,
   }
   let plan = triplet_plan(CenterContrast, 1, state)
   let (layout, absent, present) = triplet_frames(cal, plan)

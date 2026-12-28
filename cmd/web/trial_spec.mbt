@@ -85,6 +85,34 @@ priv struct TrialPlan {
 }
 
 ///|
+/// Recorded Science staircase session configuration for a single-target slot.
+#derive(Eq, ToJson, FromJson)
+priv struct SessionConfigRecord {
+  start_level : Double
+  min_level : Double
+  max_level : Double
+  decrease_ratio : Double
+  increase_ratio : Double
+  target_reversals : Int32
+  max_valid_trials : Int32
+  discard_initial_reversals : Int32
+  min_used_reversals : Int32
+}
+
+///|
+/// Replayable snapshot of the Science staircase session state.
+#derive(Eq, ToJson, FromJson)
+priv struct SessionRecord {
+  algorithm_version : String
+  config : SessionConfigRecord
+  responses : Array[Bool]
+  valid_count : Int32
+  reversal_count : Int32
+  bound_hit_count : Int32
+  stop_reason : String?
+}
+
+///|
 /// In-memory cursor, consecutive correct responses, and stimulus strength.
 #derive(Eq, ToJson, FromJson)
 priv struct StaircaseState {
@@ -92,6 +120,7 @@ priv struct StaircaseState {
   streak : Int32
   contrast : Double
   spacing_lambda : Double?
+  session : SessionRecord?
 }
 
 ///|
@@ -133,6 +162,9 @@ priv struct TrialAttempt {
   staircase_before : StaircaseState?
   staircase_after : StaircaseState?
   step : Double?
+  session_step : String?
+  session_moved : Bool?
+  session_reversal : Bool?
   outcome : AttemptOutcome
   first_requested_at : Double
   first_presented_at : Double?

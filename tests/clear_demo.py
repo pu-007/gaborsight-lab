@@ -574,7 +574,8 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
         stop_and_export(
             mode, 'a', 1, 1,
-            '阈值缺失：当前 Science 版本没有公开估计接口。',
+            '阈值缺失：会话尚未由阶梯规则停止。' if mode == 'single'
+            else '阈值缺失：该协议尚未启用估计器。',
             ['无效 · 退出全屏', '有效 · 作答时段'], mode)
         after = all_records()
         assert {k: v for k, v in after.items() if k != key} == {k: v for k, v in before.items() if k != key}
@@ -689,7 +690,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
     }''')
     stop_and_export(
         'single', 'b', 1, 1,
-        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        '阈值缺失：会话尚未由阶梯规则停止。',
         ['无效 · 窗口失焦', '有效 · 作答时段'], 'single-b')
     final = stored_trial(page, key)
     assert final['attempts'][0]['outcome'] == ['Invalid', 'FocusLost']
@@ -721,7 +722,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
     expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
     stop_and_export(
         'contrast', 'b', 1, 1,
-        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        '阈值缺失：该协议尚未启用估计器。',
         ['无效 · 应答超时', '有效 · 作答时段'], 'contrast-b')
     final = stored_trial(page, key)
     assert final['attempts'][0]['outcome'] == ['Invalid', 'ResponseTimeout']
@@ -758,7 +759,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
     expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
     stop_and_export(
         'spacing', 'b', 1, 1,
-        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        '阈值缺失：该协议尚未启用估计器。',
         ['无效 · 窗口失焦', '有效 · 作答时段'], 'spacing-b')
     final = stored_trial(page, key)
     assert final['attempts'][0]['outcome'] == ['Invalid', 'FocusLost']
@@ -799,7 +800,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
     expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
     stop_and_export(
         'control', 'b', 1, 1,
-        '阈值缺失：当前 Science 版本没有公开估计接口。',
+        '阈值缺失：该协议尚未启用估计器。',
         ['无效 · 页面关闭或刷新', '有效 · 作答时段'], 'control-b')
     final = stored_trial(page, key)
     assert final['attempts'][0]['outcome'] == ['Invalid', 'PageRestart']

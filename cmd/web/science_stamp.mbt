@@ -3,8 +3,8 @@
 let compiled_science : ScienceBuild? = Some({
   revision: None,
   artifact: Some({
-    version: "0.2.0",
+    version: "0.3.0",
     kind: "registry",
-    sha256: "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689",
+    sha256: "b2720daf8f7039d9089de9b42853895a8cc9546b0e77491ce6d83daa5cf19596",
   }),
 })

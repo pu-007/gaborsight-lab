@@ -36,7 +36,11 @@ fn Trial::stop_reason(self : Trial) -> String {
   if self.stopped == Some(true) {
     "user_stopped"
   } else if self.stage == Complete && self.next_plan is None {
-    "plan_exhausted"
+    match trial_session_stop_reason(self) {
+      Some("ReversalTarget") => "reversal_target"
+      Some("ValidTrialLimit") => "valid_trial_limit"
+      _ => "plan_exhausted"
+    }
   } else {
     ""
   }
@@ -44,12 +48,16 @@ fn Trial::stop_reason(self : Trial) -> String {
 
 ///|
 fn Trial::threshold_reason(self : Trial) -> String {
-  if self.frequency_cpd is None {
-    "insufficient_evidence"
-  } else if self.accepted_responses == 0 {
-    "no_valid_attempts"
-  } else {
-    "estimator_unavailable"
+  match session_estimate(self) {
+    Some(estimate) => estimate_reason_text(estimate.reason)
+    None =>
+      if self.frequency_cpd is None {
+        "insufficient_evidence"
+      } else if self.accepted_responses == 0 {
+        "no_valid_attempts"
+      } else {
+        "estimator_unavailable"
+      }
   }
 }
 
@@ -66,13 +74,24 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   let invalid = trial.attempts.length() - valid
   let stop = match trial.stop_reason() {
     "user_stopped" => "用户结束。"
+    "reversal_target" => "已达到反转次数，会话停止。"
+    "valid_trial_limit" => "已达到有效试次上限。"
     "plan_exhausted" => "已完成本会话的全部计划。"
     _ => "会话进行中。"
   }
-  let threshold = if valid == 0 {
-    "阈值缺失：没有有效作答。"
-  } else {
-    "阈值缺失：当前 Science 版本没有公开估计接口。"
+  let estimate = session_estimate(trial)
+  let threshold = match estimate {
+    Some(estimate) =>
+      match estimate.threshold {
+        Some(value) => "阈值估计：" + round_six(value) + "。"
+        None => estimate_reason_message(estimate.reason)
+      }
+    None =>
+      if valid == 0 {
+        "阈值缺失：没有有效作答。"
+      } else {
+        "阈值缺失：该协议尚未启用估计器。"
+      }
   }
   let mode = trial.plan.triplet
     .map(condition => condition.protocol.label())
@@ -93,6 +112,15 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
       @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
       @html.p(stop),
       @html.p(threshold),
+      ..match estimate {
+        Some(estimate) =>
+          [
+            @html.p(
+              "阶梯 \{@staircase.algorithm_version}：有效 \{estimate.valid_count} 次，反转 \{estimate.reversal_count} 次，使用 \{estimate.used_reversal_count} 次，边界命中 \{estimate.bound_hit_count} 次。",
+            ),
+          ]
+        None => []
+      },
     ],
     attrs=if focusable {
       @html.Attrs::build().tabindex(-1)
@@ -149,6 +177,31 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
       "window_width_buffer_px": 512,
       "window_height_buffer_px": 512,
     }
+  }
+  match session_estimate(trial) {
+    Some(estimate) => {
+      result["threshold"] = optional_double_json(estimate.threshold)
+      result["threshold_reason"] = @json.to_json(
+        estimate_reason_text(estimate.reason),
+      )
+      result["estimate_reason"] = @json.to_json(
+        estimate_reason_science(estimate.reason),
+      )
+      result["log10_sd"] = optional_double_json(estimate.log10_sd)
+      result["reversal_count"] = @json.to_json(estimate.reversal_count)
+      result["used_reversal_count"] = @json.to_json(
+        estimate.used_reversal_count,
+      )
+      result["bound_hit_count"] = @json.to_json(estimate.bound_hit_count)
+      result["threshold_unit"] = @json.to_json("michelson_ratio")
+      result["staircase_algorithm_version"] = @json.to_json(
+        @staircase.algorithm_version,
+      )
+      let staircase_stop : String? = trial_session_stop_reason(trial)
+      result["staircase_stop_reason"] = optional_string_json(staircase_stop)
+      result["staircase_config"] = @json.to_json(single_session_config_record())
+    }
+    None => ()
   }
   let value : Json = {
     "export_version": 1,
@@ -244,6 +297,18 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
       "relative_increment_definition", "linear_increment_step", "max_valid_trials",
     ])
   }
+  let session_pack = trial.staircase
+    .map(fn(state) { state.session is Some(_) })
+    .unwrap_or(false)
+  if session_pack {
+    header.append([
+      "staircase_algorithm_version", "session_step", "transition_moved", "transition_reversal",
+      "session_valid_count", "session_reversal_count", "session_bound_hit_count",
+      "session_stop_reason", "estimate_reason", "threshold", "log10_sd", "used_reversal_count",
+      "staircase_config_json",
+    ])
+  }
+  let session_est = session_estimate(trial)
   let rows = [header.join(",")]
   for attempt in trial.attempts {
     let (draw_before, draw_after) = match attempt.source.random_states {
@@ -303,6 +368,36 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
         single_plan_count.to_string(),
       ])
     }
+    if session_pack {
+      match session_est {
+        Some(estimate) => {
+          let config_json = @json.to_json(single_session_config_record()).stringify()
+          let threshold_text = estimate.threshold
+            .map(fn(value) { value.to_string() })
+            .unwrap_or("")
+          let sd_text = estimate.log10_sd
+            .map(fn(value) { value.to_string() })
+            .unwrap_or("")
+          cells.append([
+            @staircase.algorithm_version,
+            attempt.session_step.unwrap_or(""),
+            bool_text_opt(attempt.session_moved),
+            bool_text_opt(attempt.session_reversal),
+            estimate.valid_count.to_string(),
+            estimate.reversal_count.to_string(),
+            estimate.bound_hit_count.to_string(),
+            trial_session_stop_reason(trial).unwrap_or(""),
+            estimate_reason_science(estimate.reason),
+            threshold_text,
+            sd_text,
+            estimate.used_reversal_count.to_string(),
+            config_json,
+          ])
+        }
+        None =>
+          cells.append(["", "", "", "", "", "", "", "", "", "", "", "", ""])
+      }
+    }
     rows.push(cells.map(csv_field).join(","))
   }
   rows.join("\r\n") + "\r\n"
@@ -311,11 +406,18 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
 ///|
 fn history_staircase(value : StaircaseState?, strength : String) -> String {
   match value {
-    Some({ cursor, streak, contrast, spacing_lambda, }) => {
+    Some({ cursor, streak, contrast, spacing_lambda, session, }) => {
       let spacing = spacing_lambda
         .map(value => "，侧翼中心距 \{value}λ")
         .unwrap_or("")
-      "游标 \{cursor}，连中 \{streak}，\{strength} \{contrast}" + spacing
+      let session_text = match session {
+        Some({ valid_count, reversal_count, bound_hit_count, .. }) =>
+          "，有效 \{valid_count}，反转 \{reversal_count}，边界命中 \{bound_hit_count}"
+        None => ""
+      }
+      "游标 \{cursor}，连中 \{streak}，\{strength} \{contrast}" +
+      spacing +
+      session_text
     }
     None => "缺少记录"
   }

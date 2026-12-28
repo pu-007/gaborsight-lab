@@ -6,7 +6,7 @@
 
 ## 注册表构建与五模式验收
 
-Lab 主线从 Mooncakes 解析 Science 0.2.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像四题演示。
+Lab 主线从 Mooncakes 解析 Science 0.3.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像四题演示。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
@@ -15,7 +15,7 @@ MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
 python -m http.server 4178 --bind 127.0.0.1
 ~~~
 
-打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.2.0 构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键，旧 0.1.0 和固定源码记录保留原键，并从「查看旧会话」只读查看、导出原始检查点与 JSON/CSV。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
+打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.3.0 构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键；旧 0.1.0、固定源码与 0.2.0 记录保留原键，并从「查看旧会话」或「查看 0.2.0 旧会话」只读查看、导出原始检查点与 JSON/CSV。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
 
 从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。`events` 是尚未创建的证据目录。当前构建下，单图、三图与清晰图像的下载复算都使用同一下载来源戳。
 
@@ -24,8 +24,9 @@ python_bin=/absolute/path/to/python
 chromium_bin=/absolute/path/to/linux/chrome-headless-shell
 events=$(mktemp -d /var/tmp/gs-events.XXXXXX)
 moonx tests/single-demo.mbtx "$PWD" "$events/single" "$python_bin" "$chromium_bin" "$stamp"
-moonx tests/recompute-single-demo.mbtx "$events/single/1440x900-dpr1" "$python_bin" 1440 900 1 --mutations "$stamp"
-moonx tests/recompute-single-demo.mbtx "$events/single/1920x1080-dpr2" "$python_bin" 1920 1080 2 --mutations "$stamp"
+"$python_bin" -B tests/recompute_single_session.py \
+  "$events/single/1440x900-dpr1" "$events/single/1920x1080-dpr2" \
+  --stamp "$stamp" --mutations
 moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromium_bin" \
   "$events/single/1440x900-dpr1/a.json" "$stamp"
 moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
@@ -33,7 +34,7 @@ moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
 legacy=$(mktemp -d /var/tmp/gsl.XXXXXX)
 git archive f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f | tar -x -C "$legacy"
 moon -C "$legacy" build
-moonx tests/single-demo.mbtx "$legacy" "$events/legacy-single" "$python_bin" "$chromium_bin"
+moonx "$legacy/tests/single-demo.mbtx" "$legacy" "$events/legacy-single" "$python_bin" "$chromium_bin"
 moonx tests/science-upgrade.mbtx "$PWD" "$events/upgrade" "$python_bin" "$chromium_bin" \
   "$events/legacy-single/1440x900-dpr1" "$stamp"
 moonx tests/recompute-single-demo.mbtx "$events/upgrade/finished" "$python_bin" 1440 900 1 --mutations
@@ -104,7 +105,7 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
 
 ## 复跑与下载复算
 
-在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。当前 0.2.0 依赖由 `scripts/science-stamp.mbtx check-registry` 在 CI 中核对实际下载 ZIP，并复跑单图、三图、旧记录升级与五模式浏览器脚本。
+在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。当前 0.3.0 依赖由 `scripts/science-stamp.mbtx check-registry` 在 CI 中核对实际下载 ZIP，并复跑单图（含新会话阈值估计）、三图、旧记录升级与五模式浏览器脚本。
 
 在 WSL Linux 设置 `PYTHON` 为安装 Playwright 的 Linux Python 绝对路径，`CHROMIUM` 为 Chromium Headless Shell 的 Linux ELF 文件。CI 在 Linux 执行同一回归。每档新建浏览器配置，只有本档重启步骤复用配置。输出目录由脚本新建。合成样本只写入浏览器配置和证据目录。
 
@@ -116,14 +117,14 @@ moonx tests/recompute-single-demo.mbtx "$evidence/1440x900-dpr1" "$PYTHON" 1440 
 moonx tests/recompute-single-demo.mbtx "$evidence/1920x1080-dpr2" "$PYTHON" 1920 1080 2 --mutations
 ~~~
 
-| 会话 | 空间频率 | 有效 / 无效 | 停止原因 | 阈值缺失原因 |
+| 会话 | 空间频率 | 有效 / 无效 | 停止原因 | 阈值结果 |
 | --- | --- | --- | --- | --- |
-| a | 2 cpd | 4 / 1 | `plan_exhausted` | `estimator_unavailable` |
-| b | 4 cpd | 0 / 1 | `user_stopped` | `no_valid_attempts` |
+| a | 2 cpd | 7 / 1 | `reversal_target` | `Estimated`，阈值约 0.28284271247461906，log10 SD 约 0.21286035127455802，使用 2 次反转 |
+| b | 4 cpd | 0 / 1 | `user_stopped` | `null`，原因 `no_valid_responses` |
 
-软件回归在 1440×900 DPR 1 和 1920×1080 DPR 2 下分别走完首页、预览校准、独立练习、四题、重启、重新校准、历史和真实下载。默认预览用 428 CSS px 检查快速调宽后第一次确认，训练初次用 401 CSS px，重试用 428 CSS px、550 mm。DPR 1 通过实际刷新触发 `pagehide`，写入 `FocusLost`。DPR 2 关闭进程时留住开放尝试，重启将它结算为 `PageRestart`。两档均检查校准前按钮禁用、原题和阶梯保持及新的尝试号。会话 b 退出全屏后按「结束本会话」。
+软件回归在 1440×900 DPR 1 和 1920×1080 DPR 2 下分别走完首页、预览校准、独立练习、正式作答至反转目标、重启、重新校准、历史和真实下载。默认预览用 428 CSS px 检查快速调宽后第一次确认，训练初次用 401 CSS px，重试用 428 CSS px、550 mm。DPR 1 通过实际刷新触发 `pagehide`，写入 `FocusLost`。DPR 2 关闭进程时留住开放尝试，重启将它结算为 `PageRestart`。两档均检查校准前按钮禁用、原题和阶梯保持及新的尝试号。会话 b 退出全屏后按「结束本会话」。
 
-每档对真实下载逐条复算。固定合成输入给出每次尝试的 7 个校准字段与 epoch，对 JSON 和 CSV 分别比对；两份同时改成相同值也会被拒绝。每档 6 次尝试 × 8 个字段 × 3 种改法，共 144 个反例。合法重校准保留首次两次尝试的 500 mm 及原卡宽，后续三次使用 550 mm 和新卡宽。脚本还复算抽题、阶梯、有效数、停止理由、阈值缺失与响应窗。这是固定合成回归，任意真实会话的校准真值需要独立记录。
+每档对真实下载逐条复算。固定合成输入给出每次尝试的 7 个校准字段与 epoch，对 JSON 和 CSV 分别比对；两份同时改成相同值也会被拒绝。每档 9 次尝试（会话 a 8 次、b 1 次）× 8 个字段 × 3 种改法，共 216 个反例；另核对会话状态与转移字段的拒绝路径。合法重校准保留首次两次尝试的 500 mm 及原卡宽，后续六次使用 550 mm 和新卡宽。脚本还复算抽题、Science 阶梯会话、有效数、停止理由、阈值与缺失原因、无效尝试与响应窗。这是固定合成回归，任意真实会话的校准真值需要独立记录。
 
 检查每档的 `a-focus-csv.png`，展开五条尝试后 CSV 的橙色焦点框须完整。用 `03-formal-first.png` 查看中央条纹、用 `05-retry.png` 查看重新校准和重试提示。DPR 2 下 `frames.json` 记录 3840×2160 缓冲与位于 (1664, 824) 的 512×512 局部帧，首题中心读回 218，空段、间隔和两处外缘读回 188。另有 MoonBit 测试覆盖 2×2 的四点、背景、局部面积上限及欠采样。
 

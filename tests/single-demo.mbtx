@@ -35,6 +35,11 @@ let workflow =
   #|    raw = checkpoint_raw(slot)
   #|    return json.loads(raw)['trial'] if raw else None
   #|
+  #|def answer_for(correct):
+  #|    target = checkpoint('a')['plan']['target']
+  #|    good = '1' if target == 'First' else '2'
+  #|    return good if correct else ('2' if good == '1' else '1')
+  #|
   #|def shot(label):
   #|    page.screenshot(path=case / f'{label}.png', scale='device', timeout=4000)
   #|
@@ -144,7 +149,10 @@ let workflow =
   #|            page.keyboard.press('Enter')
   #|            wait_phase('first')
   #|            observed = checkpoint('a')
-  #|            assert observed['staircase'] == dict(cursor='1', streak=0, contrast=0.4), observed
+  #|            assert (observed['staircase']['cursor'], observed['staircase']['streak'],
+  #|                    observed['staircase']['contrast']) == ('1', 0, 0.4), observed
+  #|            assert observed['staircase']['session']['algorithm_version'] == 'staircase-session-v1', observed
+  #|            assert observed['staircase']['session']['responses'] == [], observed
   #|            frames = []
   #|            for phase in ('first', 'gap', 'second'):
   #|                wait_phase(phase)
@@ -187,7 +195,7 @@ let workflow =
   #|            confirm('550', 428)
   #|            expect(page.locator('#trial-start')).to_have_text('重试同一计划')
   #|            shot('05-retry')
-  #|            for attempt, choice in ((3, '1'), (4, '2'), (5, '1')):
+  #|            for attempt, correct in ((3, True), (4, True), (5, False), (6, True), (7, True), (8, True)):
   #|                activate(page.locator('#trial-start'))
   #|                wait_phase('first')
   #|                if attempt == 3:
@@ -198,15 +206,16 @@ let workflow =
   #|                    assert invalid['outcome'] == ['Invalid', 'FocusLost' if dpr == 1 else 'PageRestart'], invalid
   #|                    assert invalid['calibration'] == open_attempt['active']['calibration']
   #|                    assert retried['active']['calibration']['distance_mm'] == 550
-  #|                answer(choice)
+  #|                answer(answer_for(correct))
   #|                expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
   #|            expect(page.locator('#trial-history')).to_be_focused()
   #|            shot('06-completed')
   #|            page.keyboard.press('Enter')
-  #|            expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 1 次')
+  #|            expect(page.locator('#session-result')).to_contain_text('有效 7 次，无效 1 次')
+  #|            expect(page.locator('#session-result')).to_contain_text('阈值估计：0.282843')
   #|            for summary in page.locator('summary').all():
   #|                activate(summary)
-  #|            expect(page.locator('details[open]')).to_have_count(5)
+  #|            expect(page.locator('details[open]')).to_have_count(8)
   #|            download('a')
   #|            shot('07-history')
   #|            a = checkpoint('a')

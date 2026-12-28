@@ -2,9 +2,9 @@
 
 `cmd/web/preview.mbt` 定义预览状态和消息，`main.mbt` 组织 Rabbita 视图。`index.html` 只挂载入口，`lab.css` 控制版式。示意图两栏并列，正式实验需要在同一画面按时间依次呈现。预览数据绝不能进入实验导出。
 
-默认入口提供并列示意和全屏校准。从首页进入[单图训练](../README.md#单图训练)后，在同一画布按时序呈现 Mooncakes Science 0.2.0 生成的刺激。长期设计见[五模式与训练数据](training.md)。
+默认入口提供并列示意和全屏校准。从首页进入[单图训练](../README.md#单图训练)后，在同一画布按时序呈现 Mooncakes Science 0.3.0 生成的刺激。长期设计见[五模式与训练数据](training.md)。
 
-[注册表构建](testing.md#注册表构建与五模式验收)沿用同一试次宿主。两套三图协议和匹配对照各自存储，渲染器回写每次尝试的实际局部布局。[清晰图像演示](clear-image.md)独立保存参考、相对增量和两段名义对比度。普通构建解析 Science 0.2.0 并核对来源戳后，从首页启用单图、三图与清晰图像训练；旧固定源码组合见[历史记录](three-target.md#正式依赖与浏览器复跑)。
+[注册表构建](testing.md#注册表构建与五模式验收)沿用同一试次宿主。两套三图协议和匹配对照各自存储，渲染器回写每次尝试的实际局部布局。[清晰图像演示](clear-image.md)独立保存参考、相对增量和两段名义对比度。普通构建解析 Science 0.3.0 并核对来源戳后，从首页启用单图、三图与清晰图像训练；单图阶梯使用 Science 会话与估计器，三图与清晰图像仍保留演示阶梯。旧固定源码组合见[历史记录](three-target.md#正式依赖与浏览器复跑)。
 
 ## 全屏校准输入
 
@@ -40,7 +40,7 @@
 
 正式尝试记录编号、计划来源、请求与回调时刻、时段边界和作答。计划保存 Science 来源（依赖版本、解析方式和归档摘要，或旧记录中的源码提交）、算法版本和抽题前后的随机状态。开放尝试遇到失焦、退出全屏、呈现失败、迟帧、计时边界迟到或超时会结算为无效。开始前若帧准备失败，页面提示渲染不可用，本次未开始。重试使用原计划与新的尝试号。旧回调和重复应答不会多记。确认键的原位操作见[历史复测](testing.md#单图预演确认键原位连击)。
 
-适配器把首个有效答案交给公开的 `staircase.Streak::respond`，由 Lab 指定演示题数、对比度步长和边界。连续命中第三次时降低，答错时提高并清零命中数。接受答案时一并保存尝试、后继游标、阶梯及下一计划。结束后显示空间频率、有效和无效数、停止原因和阈值缺失原因。[复跑与下载复算](testing.md#复跑与下载复算)
+单图正式阶梯由 Mooncakes Science 0.3.0 的 `staircase.Session` 驱动。Lab 的固定配置为：起始 0.4、范围 0.1–0.9、几何乘数 0.5 与 2.0、反转目标 2、有效试次上限 12、丢弃初始反转 0、至少使用 2 次反转。每个有效回答调用 `Session::respond`，把 `Transition` 的请求动作、前后水平、是否移动和是否反转写入尝试，并保存可重放的有效应答序列与配置。连续命中第三次降低，答错提高；达到反转目标或有效上限分别记录 `reversal_target` 与 `valid_trial_limit`。主动结束仍由 Lab 记录 `user_stopped`，此时 Science 估计报告 `not_stopped`。估计器要求已停止且非边界主导，至少使用 2 次反转，给出阈值的 log10 几何均值与样本 `log10_sd`；缺失原因区分 `no_valid_responses`、`not_stopped`、`insufficient_reversals`、`bound_dominated` 和 `unrepresentable_threshold`。接受答案时一并保存后继游标、阶梯状态及下一计划。结束后显示空间频率、有效和无效数、停止原因、阈值或缺失原因。[复跑与下载复算](testing.md#复跑与下载复算)
 
 在 Lab 根目录运行 `moon test cmd/web --target js --deny-warn` 验证顺序、应答窗口、中断、重试和去重，运行 `python tests/preview.py` 复核默认预览和校准。
 
@@ -58,7 +58,7 @@
 
 ## 依赖和分工
 
-应用逻辑、页面和消息使用 MoonBit，浏览器目标 JS。独立构建从 Mooncakes 解析 Rabbita 0.18.0 和 Science 0.2.0。单图渲染器从发布包拿到灰度字节，浏览器绑定负责缓冲转换和贴到 Canvas。渲染准备失败时仍在校准页提示，未开始计时或保存尝试。
+应用逻辑、页面和消息使用 MoonBit，浏览器目标 JS。独立构建从 Mooncakes 解析 Rabbita 0.18.0 和 Science 0.3.0。单图渲染器从发布包拿到灰度字节，浏览器绑定负责缓冲转换和贴到 Canvas。渲染准备失败时仍在校准页提示，未开始计时或保存尝试。
 
 科学库生成带单位的计划、参考刺激和状态变换。Lab 负责输入、Canvas 像素显示、时钟、持久化和下载。必要 FFI 或 GLSL 放在平台适配层，记录接口、调用成本、跨端回归和授权。开始先使用已验证的参考帧，GPU 优化要证明数值误差和帧时序符合预设范围。
 
@@ -68,7 +68,7 @@
 
 ### 单图恢复记录
 
-单图训练在同源 `localStorage` 中为每个会话槽保存一份版本 1 检查点。0.2.0 构建的键为 `gabor-sight:single:training:v1:<a 或 b>:registry:<ZIP SHA-256>`；旧 0.1.0 的 `gabor-sight:single:training:v1:<a 或 b>` 键保留只读查看。它包含频率、当前或待用计划、已提交游标、阶梯和有序尝试记录。开始时写入计划和当次校准条件。尝试的开始、结算与主动结束都在对应写入成功后生效。失败时保留原检查点并提示重试。
+单图训练在同源 `localStorage` 中为每个会话槽保存一份版本 1 检查点。0.3.0 构建的键为 `gabor-sight:single:training:v1:<a 或 b>:registry:<0.3.0 ZIP SHA-256>`；0.2.0 的 `:registry:303d…` 键和 0.1.0 的基础键都保留只读入口。它包含频率、当前或待用计划、已提交游标、阶梯和有序尝试记录。0.3.0 单图的阶梯状态含 Science 会话配置、有效应答序列、计数与停止原因，用于校验和重放。开始时写入计划和当次校准条件。尝试的开始、结算与主动结束都在对应写入成功后生效。失败时保留原检查点并提示重试。
 
 旧隔离组合使用 `gabor-sight:single:demo:v1:` 和 `gabor-sight:single:v1:`。旧记录留在原键，可用当时的固定源码读取。损坏或 Science 来源不匹配的训练检查点会阻止继续。
 
@@ -76,16 +76,16 @@
 
 单图训练的会话链接使用浏览器原生导航。切换会加载目标 URL 的新页面、读取目标槽历史，并要求重新确认校准。两个槽分别存储。默认预览使用同样的原生导航打开可见的 Science 链接。
 
-JSON 的 `export_version` 是下载格式版本。`checkpoint` 内保留计划与尝试字段。演示的 `result` 包含 `frequency_cpd`、`valid_count`、`invalid_count` 和 `stop_reason`。四题用尽时为 `plan_exhausted`，主动结束为 `user_stopped`，进行中为 `null`。阈值字段为 `null`，有效数为零时原因为 `no_valid_attempts`，有有效作答时原因为 `estimator_unavailable`。旧隔离组合导出的原因为 `insufficient_evidence`。当前提供下载，JSON 导入待实现。
+JSON 的 `export_version` 是下载格式版本。`checkpoint` 内保留计划与尝试字段。演示的 `result` 包含 `frequency_cpd`、`valid_count`、`invalid_count` 和 `stop_reason`。0.3.0 单图会话额外记录 `estimate_reason`、`threshold`、`threshold_reason`、`log10_sd`、`reversal_count`、`used_reversal_count`、`bound_hit_count`、`staircase_stop_reason`、`staircase_algorithm_version`、`threshold_unit`（`michelson_ratio`）与 `staircase_config`；停止原因使用 `reversal_target`、`valid_trial_limit` 或 `user_stopped`。其余旧演示保持 `plan_exhausted`、`user_stopped` 及原有阈值缺失原因（`estimator_unavailable` 或 `no_valid_attempts`）。当前提供下载，JSON 导入待实现。
 
 CSV 每个尝试一行，按会话槽与尝试号标识，`plan` 可因重试重复出现。演示行包含 `frequency_cpd`。`status` 为 `valid` 或 `invalid`，无效行给出 `invalid_reason`。`target` 和 `selected` 用 1 或 2 表示时段。`draw_before`、`draw_after` 是计划的抽样前后状态。`cursor_before`、`cursor_after` 是已提交的阶梯边界，游标以十进制记录。对比度和请求步长表示无量纲比例，连中按次计。卡宽用 mm 与缓冲像素记录，视距用 mm，显示尺寸用 CSS 像素与缓冲像素。JSON 的事件时间以本页 `performance.now()` 的毫秒计，CSV 的 `response_ms` 是同一应答窗内的用时。未发生的事件、未记载的校准和无效尝试未提交的后阶梯在 JSON 尝试对象中可省略，CSV 为空字段。CSV 对逗号、双引号或换行进行双引号转义。
 
-JSON 和 CSV 均记录每次尝试的 `calibration_epoch`。重新确认开启新批次。重启时从最后一次已保存的尝试接续批次，并再次校准。训练从 `?mode=single&session=a` 和 `?mode=single&session=b` 恢复。[浏览器回归](testing.md#复跑与下载复算)覆盖刷新、进程重启、两槽和下载。
+0.3.0 单图在 CSV 行尾追加 `staircase_algorithm_version`、`session_step`、`transition_moved`、`transition_reversal`、`session_valid_count`、`session_reversal_count`、`session_bound_hit_count`、`session_stop_reason`、`estimate_reason`、`threshold`、`log10_sd`、`used_reversal_count` 与 `staircase_config_json`。无效尝试的转移列为空，估计列取会话最终估计。JSON 和 CSV 均记录每次尝试的 `calibration_epoch`。重新确认开启新批次。重启时从最后一次已保存的尝试接续批次，并再次校准。训练从 `?mode=single&session=a` 和 `?mode=single&session=b` 恢复。[浏览器回归](testing.md#复跑与下载复算)覆盖刷新、进程重启、两槽和下载。
 
 单图、三图和清晰图像共用正式检查点的校准校验。同一批次的尝试必须记录相同观看条件。卡宽的缓冲像素值须能由正整数 CSS 卡宽乘以记录的横向缓冲比例得到，允许非整数缓冲像素。读到矛盾时暂停该会话，原检查点留在浏览器。能够自洽的视距或显示参数仍需与原始观测比对才能确认。
 
 ### Science 来源与旧会话
 
-单图原有 v1 键识别 Science 0.1.0 首发源码 1c5ae7764b2d479d2c2916fbb76e544935b936f0；三图 v1 键按对比度、间距、无侧翼对照分别识别固定源码 db05214ff70e81e715b5ec2ae1057fed5aa64835。这些旧记录保留原键，并以只读入口查看；0.2.0 构建的新键在协议键尾追加 `:registry:` 与下载 ZIP 的 SHA-256。读入时按同一会话的种子、计划、应答、校准和阶梯复算，并检查计划及每次尝试的来源。不同协议、槽位、来源、未知算法或重放不符的记录会被拒绝。
+单图原有 v1 键识别 Science 0.1.0 首发源码 1c5ae7764b2d479d2c2916fbb76e544935b936f0；三图 v1 键按对比度、间距、无侧翼对照分别识别固定源码 db05214ff70e81e715b5ec2ae1057fed5aa64835。0.2.0 注册表键在协议键尾追加 `:registry:303d302d…`，由「查看 0.2.0 旧会话」只读打开；0.3.0 新键追加 `:registry:b2720daf…`。读入时按同一会话的种子、计划、应答、校准和阶梯复算：0.3.0 单图重放 Science 会话，旧记录按各自原始线性规则重放，并检查计划及每次尝试的来源。不同协议、槽位、来源、未知算法或重放不符的记录会被拒绝。
 
-0.2.0 构建把实际依赖版本、解析方式（`registry`）及 ZIP 摘要写入所有模式的新计划，并在单图、三图和清晰图像的键尾追加 `:registry:<ZIP SHA-256>`。旧固定源码组合曾将 Science SHA 写入计划和键尾 `:source:`，清晰演示使用 `gabor-sight:clear:linear-demo:v1:`；这些旧键保留原值。界面通过「查看旧会话」打开通过校验的旧记录，并提供原始检查点和整理后的 JSON/CSV。旧构建留下开放尝试时，只读导出标为 PageRestart，原件仍保留开放状态。要续跑可回到相同来源的原构建。实际依赖版本、解析方式及 ZIP 摘要与发布 Git 提交证据分别记录。
+0.3.0 构建把实际依赖版本、解析方式和 ZIP 摘要写入所有模式的新计划，并在键尾追加对应的 `:registry:<ZIP SHA-256>`；单图计划与尝试还保存 `SessionConfig`、有效应答序列和转移。0.2.0 构建记录同一来源字段但不含 Science 会话；旧固定源码组合把 Science SHA 写入计划并追加 `:source:`，清晰演示使用 `gabor-sight:clear:linear-demo:v1:`；这些旧键保留原值。界面通过「查看旧会话」或「查看 0.2.0 旧会话」打开通过校验的旧记录，并提供原始检查点和整理后的 JSON/CSV。旧构建留下开放尝试时，只读导出标为 PageRestart，原件仍保留开放状态。要续跑需回到相同来源的原构建。实际依赖版本、解析方式及 ZIP 摘要与发布 Git 提交证据分别记录。

@@ -184,3 +184,21 @@ test "single history replay rejects forged response step and accepted count" {
     restore_trial(old.storage, history_record(old.storage, corrupt)) is None,
   )
 }
+
+///|
+test "0.2.0 single checkpoint stays readable while 0.3.0 uses a new session" {
+  let old = single_training(SessionA, science_020_build)
+  let active = history_open(old)
+  let raw = history_record(old.storage, active)
+  assert_true(restore_trial(old.storage, raw) is Some(_))
+  assert_true(old.storage.key().contains(":registry:303d302d"))
+  let current = single_training(SessionA, science_030_build)
+  assert_true(current.storage.key().contains(":registry:b2720daf"))
+  assert_true(old.storage.key() != current.storage.key())
+  assert_true(restore_trial(current.storage, raw) is None)
+  let current_active = history_open(current)
+  assert_true(current_active.staircase.unwrap().session is Some(_))
+  let current_raw = history_record(current.storage, current_active)
+  assert_true(restore_trial(current.storage, current_raw) is Some(_))
+  assert_true(restore_trial(old.storage, current_raw) is None)
+}

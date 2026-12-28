@@ -1,0 +1,221 @@
+///|
+/// Configuration recorded with each single-target staircase session.
+/// Levels are Michelson contrast ratios; ratios are geometric multipliers.
+fn single_session_config_record() -> SessionConfigRecord {
+  {
+    start_level: 0.4,
+    min_level: 0.1,
+    max_level: 0.9,
+    decrease_ratio: 0.5,
+    increase_ratio: 2.0,
+    target_reversals: 2,
+    max_valid_trials: 12,
+    discard_initial_reversals: 0,
+    min_used_reversals: 2,
+  }
+}
+
+///|
+fn science_session_config(
+  config : SessionConfigRecord,
+) -> @staircase.SessionConfig? {
+  let validated = @staircase.SessionConfig::new(
+    start_level=config.start_level,
+    min_level=config.min_level,
+    max_level=config.max_level,
+    step_domain=@staircase.Geometric,
+    decrease_ratio=config.decrease_ratio,
+    increase_ratio=config.increase_ratio,
+    target_reversals=config.target_reversals,
+    max_valid_trials=config.max_valid_trials,
+    discard_initial_reversals=config.discard_initial_reversals,
+    min_used_reversals=config.min_used_reversals,
+  ) catch {
+    _ => return None
+  }
+  Some(validated)
+}
+
+///|
+fn replay_session(record : SessionRecord) -> @staircase.Session? {
+  guard science_session_config(record.config) is Some(config) else {
+    return None
+  }
+  let mut session = @staircase.Session::new(config)
+  for response in record.responses {
+    let (next, _) = session.respond(correct=response)
+    session = next
+  }
+  Some(session)
+}
+
+///|
+fn science_stop_name(stop : @staircase.StopReason?) -> String? {
+  match stop {
+    Some(ReversalTarget) => Some("ReversalTarget")
+    Some(ValidTrialLimit) => Some("ValidTrialLimit")
+    None => None
+  }
+}
+
+///|
+
+///|
+fn estimate_reason_text(reason : @staircase.EstimateReason) -> String {
+  match reason {
+    Estimated => "estimated"
+    NoValidResponses => "no_valid_responses"
+    NotStopped => "not_stopped"
+    InsufficientReversals => "insufficient_reversals"
+    BoundDominated => "bound_dominated"
+    UnrepresentableThreshold => "unrepresentable_threshold"
+  }
+}
+
+///|
+fn estimate_reason_science(reason : @staircase.EstimateReason) -> String {
+  match reason {
+    Estimated => "Estimated"
+    NoValidResponses => "NoValidResponses"
+    NotStopped => "NotStopped"
+    InsufficientReversals => "InsufficientReversals"
+    BoundDominated => "BoundDominated"
+    UnrepresentableThreshold => "UnrepresentableThreshold"
+  }
+}
+
+///|
+fn estimate_reason_message(reason : @staircase.EstimateReason) -> String {
+  match reason {
+    Estimated => "阈值估计"
+    NoValidResponses => "阈值缺失：没有有效作答。"
+    NotStopped => "阈值缺失：会话尚未由阶梯规则停止。"
+    InsufficientReversals => "阈值缺失：可用的反转次数不足。"
+    BoundDominated => "阈值缺失：边界命中占据主导。"
+    UnrepresentableThreshold => "阈值缺失：还原阈值不可表示。"
+  }
+}
+
+///|
+fn session_estimate(trial : Trial) -> @staircase.Estimate? {
+  guard trial.staircase is Some({ session: Some(record), .. }) else {
+    return None
+  }
+  guard replay_session(record) is Some(session) else { return None }
+  Some(session.estimate())
+}
+
+///|
+fn single_session_initial(slot : SessionSlot) -> StaircaseState {
+  let config = single_session_config_record()
+  let base = single_initial(slot)
+  {
+    ..base,
+    contrast: config.start_level,
+    session: Some({
+      algorithm_version: @staircase.algorithm_version,
+      config,
+      responses: [],
+      valid_count: 0,
+      reversal_count: 0,
+      bound_hit_count: 0,
+      stop_reason: None,
+    }),
+  }
+}
+
+///|
+fn single_session_advance(
+  plan : TrialPlan,
+  before : StaircaseState,
+  correct : Bool,
+) -> (StaircaseState, Double, TrialPlan?) {
+  guard before.session is Some(record) else { return (before, 0.0, None) }
+  guard science_session_config(record.config) is Some(config) else {
+    return (before, 0.0, None)
+  }
+  let mut session = @staircase.Session::new(config)
+  for response in record.responses {
+    let (next, _) = session.respond(correct=response)
+    session = next
+  }
+  let (next_session, transition) = session.respond(correct~)
+  let responses = record.responses.copy()
+  responses.push(correct)
+  let after_session : SessionRecord = {
+    algorithm_version: @staircase.algorithm_version,
+    config: record.config,
+    responses,
+    valid_count: next_session.valid_count(),
+    reversal_count: next_session.reversal_count(),
+    bound_hit_count: next_session.bound_hit_count(),
+    stop_reason: science_stop_name(next_session.stop_reason()),
+  }
+  let (next_streak, _) = response_direction(before.streak, correct)
+  let (_, cursor) = plan.source.random_states.unwrap()
+  let after : StaircaseState = {
+    ..before,
+    cursor,
+    streak: next_streak,
+    contrast: transition.level_after,
+    session: Some(after_session),
+  }
+  let step = transition.level_after - transition.level_before
+  let next = if after_session.stop_reason is None {
+    Some(
+      single_plan(
+        plan.id + 1,
+        try! @two_interval.State::new(cursor),
+        transition.level_after,
+        build=plan.source.build(),
+      ),
+    )
+  } else {
+    None
+  }
+  (after, step, next)
+}
+
+///|
+fn trial_session_stop_reason(trial : Trial) -> String? {
+  match trial.staircase {
+    Some({ session: Some({ stop_reason, .. }), .. }) => stop_reason
+    _ => None
+  }
+}
+
+///|
+fn bool_text_opt(value : Bool?) -> String {
+  match value {
+    Some(true) => "true"
+    Some(false) => "false"
+    None => ""
+  }
+}
+
+///|
+fn round_six(value : Double) -> String {
+  (@double.round(value * 1000000.0) / 1000000.0).to_string()
+}
+
+///|
+fn optional_double_json(value : Double?) -> Json {
+  match value {
+    Some(number) => @json.to_json(number)
+    None => {
+      let none : Double? = None
+      @json.to_json(none)
+    }
+  }
+}
+
+///|
+fn optional_string_json(value : String?) -> Json {
+  match value {
+    Some(text) => @json.to_json(text)
+    None => {
+      let none : String? = None
+      @json.to_json(none)
+    }
+  }
+}

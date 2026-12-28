@@ -15,6 +15,29 @@ CALIBRATION = ('card_mm', 'card_buffer_px', 'distance_mm', 'width_css_px',
                'height_css_px', 'width_buffer_px', 'height_buffer_px')
 NUMBER = {'First': '1', 'Second': '2', None: ''}
 STAMP = None
+SESSION_CONFIG = dict(start_level=.4, min_level=.1, max_level=.9,
+                      decrease_ratio=.5, increase_ratio=2.0,
+                      target_reversals=2, max_valid_trials=12,
+                      discard_initial_reversals=0, min_used_reversals=2)
+
+
+def session_record(responses, valid, reversals=0, bound=0, stop=None):
+    record = dict(algorithm_version='staircase-session-v1', config=dict(SESSION_CONFIG),
+                  responses=list(responses), valid_count=valid,
+                  reversal_count=reversals, bound_hit_count=bound)
+    if stop is not None:
+        record['stop_reason'] = stop
+    return record
+
+
+def single_columns(step, moved, reversal, reason):
+    return dict(staircase_algorithm_version='staircase-session-v1',
+                session_step=step, transition_moved=moved,
+                transition_reversal=reversal, session_valid_count='1',
+                session_reversal_count='0', session_bound_hit_count='0',
+                session_stop_reason='', estimate_reason=reason, threshold='',
+                log10_sd='', used_reversal_count='0',
+                staircase_config_json=dict(SESSION_CONFIG))
 
 
 def source_for(revision, cursor, next_cursor):
@@ -203,17 +226,31 @@ def replay_switch(directory, revision):
         increment = delta if mode == 'clear' else reference
         next_cursor = 48271 * cursor % 2147483647
         target = 'First' if next_cursor <= 1073741823 else 'Second'
+        is_single = mode == 'single'
         state = dict(cursor=str(cursor), streak=0, contrast=increment)
         if mode == 'spacing':
             state['spacing_lambda'] = 3
+        if is_single:
+            state['session'] = session_record([], 0)
         after = dict(state, cursor=str(next_cursor), streak=1)
+        if is_single:
+            after['contrast'] = .4
+            after['session'] = session_record([True], 1)
         assert trial['staircase'] == after
         source = source_for(revision, cursor, next_cursor)
         expected_plan = dict(id=1, target=target, source=source, contrast=increment,
                              stimulus_ms=500, gap_ms=200, response_ms=1500,
                              max_frame_ms=80, max_lateness_ms=80)
-        expected_result = dict(stop_reason='user_stopped', threshold=None, threshold_reason='estimator_unavailable',
+        expected_result = dict(stop_reason='user_stopped', threshold=None,
+                               threshold_reason='not_stopped' if is_single else 'estimator_unavailable',
                                frequency_cpd=frequency, valid_count=1, invalid_count=1)
+        if is_single:
+            expected_result.update(estimate_reason='NotStopped', log10_sd=None,
+                                   reversal_count=0, used_reversal_count=0,
+                                   bound_hit_count=0, threshold_unit='michelson_ratio',
+                                   staircase_algorithm_version='staircase-session-v1',
+                                   staircase_stop_reason=None,
+                                   staircase_config=dict(SESSION_CONFIG))
         degrees = {'sigma': 3 * .2, 'lambda': 3 / 6}.get(spacing_unit)
         if triplet:
             condition = dict(protocol=triplet, frequency_cpd=frequency, axis='horizontal', sigma_u_deg=.2,
@@ -251,6 +288,10 @@ def replay_switch(directory, revision):
             assert attempt['outcome'] == outcome and attempt.get('selected') == choice
             assert attempt['staircase_before'] == state and attempt.get('staircase_after') == (after if valid else None)
             assert attempt.get('step') == (0 if valid else None)
+            if is_single:
+                assert attempt.get('session_step') == ('Hold' if valid else None)
+                assert attempt.get('session_moved') == (False if valid else None)
+                assert attempt.get('session_reversal') == (False if valid else None)
             cal = dict(zip(CALIBRATION, (85.6, 401*dpr, 550 if valid else 500, width, height,
                                          width*dpr, height*dpr), strict=True))
             assert attempt['calibration'] == cal
@@ -260,7 +301,8 @@ def replay_switch(directory, revision):
                             draw_after=str(next_cursor), cursor_before=str(cursor), streak_before='0',
                             cursor_after=str(next_cursor) if valid else '', streak_after='1' if valid else '',
                             response_ms=attempt['responded_at'] - attempt['response_started_at'] if valid else '',
-                            stop_reason='user_stopped', threshold_reason='estimator_unavailable',
+                            stop_reason='user_stopped',
+                            threshold_reason='not_stopped' if is_single else 'estimator_unavailable',
                             calibration_epoch=str(index), frequency_cpd=str(frequency))
             expected.update(cal)
             expected.update({'relative_increment_before' if clear else 'contrast_before': increment,
@@ -299,6 +341,11 @@ def replay_switch(directory, revision):
                 assert 'layout' not in attempt
                 expected.update(expected_plan['clear_stimulus'], protocol=protocol, reference_source='fixed_demo_reference',
                                 relative_increment_definition=DEFINITION, linear_increment_step=.1, max_valid_trials='4')
+            elif is_single:
+                expected.update(single_columns('Hold' if valid else '',
+                                               'false' if valid else '',
+                                               'false' if valid else '',
+                                               'NotStopped'))
             assert set(row) == set(expected), (mode, set(row) ^ set(expected))
             for field, value in expected.items():
                 if isinstance(value, (int, float)):
@@ -321,7 +368,7 @@ def replay_switch_b(directory, revision):
         'single': dict(protocol='single_target_2ifc', triplet=None, spacing=None,
                        frequency=4, cursor=30000, contrast=.4, spacing_lambda=None,
                        outcome='FocusLost', selected='First',
-                       after_contrast=.5, after_lambda=None, step=.1),
+                       after_contrast=.8, after_lambda=None, step=.4),
         'contrast': dict(protocol='triplet_center_contrast_2ifc', triplet='CenterContrast',
                          spacing='sigma', frequency=6, cursor=1, contrast=.4,
                          spacing_lambda=None, outcome='ResponseTimeout', selected='Second',
@@ -369,6 +416,8 @@ def replay_switch_b(directory, revision):
         state = dict(cursor=str(spec['cursor']), streak=0, contrast=spec['contrast'])
         if spec['spacing_lambda'] is not None:
             state['spacing_lambda'] = spec['spacing_lambda']
+        if spec['protocol'] == 'single_target_2ifc':
+            state['session'] = session_record([], 0)
         return state
 
     edges = ('first_requested_at', 'first_presented_at', 'first_due_at', 'gap_started_at',
@@ -414,13 +463,23 @@ def replay_switch_b(directory, revision):
         after = dict(initial, cursor=str(next_cursor), streak=0, contrast=spec['after_contrast'])
         if spec['after_lambda'] is not None:
             after['spacing_lambda'] = spec['after_lambda']
+        if spec['protocol'] == 'single_target_2ifc':
+            after['session'] = session_record([False], 1)
         plan2, _ = make_plan(mode, spec, 2, next_cursor, spec['after_contrast'], spec['after_lambda'])
-        threshold_reason = 'estimator_unavailable'
+        threshold_reason = ('not_stopped' if spec['protocol'] == 'single_target_2ifc'
+                            else 'estimator_unavailable')
         expected_result = dict(stop_reason='user_stopped', threshold=None,
                                threshold_reason=threshold_reason,
                                frequency_cpd=spec['frequency'], valid_count=1, invalid_count=1)
         if spec['triplet']:
             expected_result['threshold_unit'] = 'lambda' if mode == 'spacing' else 'michelson_ratio'
+        if spec['protocol'] == 'single_target_2ifc':
+            expected_result.update(estimate_reason='NotStopped', log10_sd=None,
+                                   reversal_count=0, used_reversal_count=0,
+                                   bound_hit_count=0, threshold_unit='michelson_ratio',
+                                   staircase_algorithm_version='staircase-session-v1',
+                                   staircase_stop_reason=None,
+                                   staircase_config=dict(SESSION_CONFIG))
         assert result == expected_result, (mode, result, expected_result)
         assert (trial['frequency_cpd'], trial['next_attempt_id'], trial['accepted_responses']) == \
             (spec['frequency'], 2, 1)
@@ -446,7 +505,11 @@ def replay_switch_b(directory, revision):
             assert attempt.get('selected') == selected
             if valid:
                 assert attempt['staircase_after'] == after
-                assert attempt['step'] == spec['step']
+                near(attempt['step'], spec['step'])
+                if spec['protocol'] == 'single_target_2ifc':
+                    assert attempt['session_step'] == 'Increase'
+                    assert attempt['session_moved'] is True
+                    assert attempt['session_reversal'] is False
             else:
                 assert 'staircase_after' not in attempt and 'step' not in attempt
             expected_layout = None
@@ -477,6 +540,11 @@ def replay_switch_b(directory, revision):
                                 contrast_after=after['contrast'] if valid else '',
                                 requested_step=spec['step'] if valid else '',
                                 stimulus_contrast=plan1['contrast'])
+            if spec['protocol'] == 'single_target_2ifc':
+                expected.update(single_columns('Increase' if valid else '',
+                                               'true' if valid else '',
+                                               'false' if valid else '',
+                                               'NotStopped'))
             if spec['triplet']:
                 spacing = plan1['triplet'].get('spacing')
                 expected.update(

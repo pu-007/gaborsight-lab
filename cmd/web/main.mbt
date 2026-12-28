@@ -39,6 +39,15 @@ fn lab(
       !read_trial_checkpoint(store.legacy_key()).is_empty()
     _ => false
   }
+  let has_legacy_020 = match storage {
+    Some(store) if store.build != science_020_build => {
+      let previous : TrialStorage = { ..store, build: science_020_build, }
+      previous.key() != store.key() &&
+      previous.key() != store.legacy_key() &&
+      !read_trial_checkpoint(previous.key()).is_empty()
+    }
+    _ => false
+  }
   let has_legacy_single_source = match storage {
     Some(store) if store.mode == SingleTarget &&
       store.build == training_source_build =>
@@ -247,6 +256,18 @@ fn lab(
               } else {
                 []
               },
+              ..if has_legacy_020 {
+                [
+                  @html.a(
+                    href=storage.mode.href(storage.slot) +
+                      "&history=registry-020",
+                    escape=true,
+                    "查看 0.2.0 旧会话",
+                  ),
+                ]
+              } else {
+                []
+              },
               ..if has_legacy_single_source {
                 [
                   @html.a(
@@ -289,14 +310,18 @@ extern "js" fn query_value(name : String) -> String =
 fn main {
   @rabbita.new(() => {
     let slot = if query_value("session") == "b" { SessionB } else { SessionA }
-    let legacy = query_value("history") == "legacy"
+    let history = query_value("history")
+    let legacy = history == "legacy"
     let training = match query_value("mode") {
       "single" => {
         if legacy {
           return legacy_history(single_storage(slot, single_legacy_build))
         }
-        if query_value("history") == "triplet-source" {
+        if history == "triplet-source" {
           return legacy_history(single_storage(slot, triplet_legacy_build))
+        }
+        if history == "registry-020" {
+          return legacy_history(single_storage(slot, science_020_build))
         }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true)
@@ -304,6 +329,18 @@ fn main {
         Some(single_training(slot, build))
       }
       "clear" => {
+        if legacy {
+          return legacy_history({
+            ..single_storage(slot, training_source_build),
+            mode: ClearImage,
+          })
+        }
+        if history == "registry-020" {
+          return legacy_history({
+            ..single_storage(slot, science_020_build),
+            mode: ClearImage,
+          })
+        }
         let training = clear_training(slot)
         return lab(training?, clear_requested=true)
       }
@@ -316,6 +353,11 @@ fn main {
         }
         if legacy {
           return legacy_history(triplet_storage(protocol, slot))
+        }
+        if history == "registry-020" {
+          return legacy_history(
+            triplet_storage(protocol, slot, build=science_020_build),
+          )
         }
         let training = triplet_renderer().bind(renderer => {
           triplet_science().map(build => {

@@ -138,7 +138,13 @@ fn triplet_advance(
         direction * 0.1,
       )
   }
-  let after : StaircaseState = { cursor, streak, contrast, spacing_lambda, }
+  let after : StaircaseState = {
+    cursor,
+    streak,
+    contrast,
+    spacing_lambda,
+    session: None,
+  }
   let next = if plan.id < 4 {
     Some(triplet_plan(protocol, plan.id + 1, after, build=plan.source.build()))
   } else {
@@ -154,7 +160,7 @@ fn triplet_initial(
 ) -> StaircaseState {
   let cursor = if slot == SessionA { 2147483646L } else { 1L }
   let spacing_lambda = if protocol == FlankerSpacing { Some(3.0) } else { None }
-  { cursor, streak: 0, contrast: 0.4, spacing_lambda, }
+  { cursor, streak: 0, contrast: 0.4, spacing_lambda, session: None, }
 }
 
 ///|

@@ -224,12 +224,14 @@ test "a sequence commits the accepted attempt and prepares the next plan in one 
     streak: 2,
     contrast: 0.4,
     spacing_lambda: None,
+    session: None,
   }
   let resulting : StaircaseState = {
     cursor: 48271L,
     streak: 0,
     contrast: 0.3,
     spacing_lambda: None,
+    session: None,
   }
   let next_plan = { ..first_plan, id: 13, target: Second, contrast: 0.3, }
   let mut calls = 0
@@ -282,7 +284,13 @@ test "a sequence commits the accepted attempt and prepares the next plan in one 
       }
       calls += 1
       (
-        { cursor: 182605794L, streak: 0, contrast: 0.4, spacing_lambda: None, },
+        {
+          cursor: 182605794L,
+          streak: 0,
+          contrast: 0.4,
+          spacing_lambda: None,
+          session: None,
+        },
         0.1,
         None,
       )
@@ -315,6 +323,7 @@ test "rejected lifecycle events leave the staged staircase untouched" {
     streak: 2,
     contrast: 0.4,
     spacing_lambda: None,
+    session: None,
   }
   let plan = synthetic_plan(target=First)
   let mut calls = 0
@@ -326,6 +335,7 @@ test "rejected lifecycle events leave the staged staircase untouched" {
         streak: 0,
         contrast: 0.3,
         spacing_lambda: None,
+        session: None,
       },
       -0.1,
       None,

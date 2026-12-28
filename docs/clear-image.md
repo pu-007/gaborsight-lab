@@ -6,7 +6,7 @@
 
 ## 运行与恢复
 
-Lab 主线从 Mooncakes 解析 Science 0.2.0，可运行单图、课堂预览、清晰图像四题演示与三图协议。页面使用 `scripts/science-stamp.mbtx` 核验的依赖来源；旧固定源码记录保留原键并以只读入口查看。
+Lab 主线从 Mooncakes 解析 Science 0.3.0，可运行单图、课堂预览、清晰图像四题演示与三图协议。页面使用 `scripts/science-stamp.mbtx` 核验的依赖来源；旧 0.1.0、固定源码与 0.2.0 记录保留原键并以只读入口查看。
 
 打开 <http://127.0.0.1:4178/>，选择「进入清晰图像演示」。先进入全屏并确认当次卡宽与视距，然后完成一题练习。练习用独立种子，完成后焦点移到「开始正式清晰图像」。两个会话槽的载频为 2 和 4 cpd，固定视角包络 σᵤ 0.25°、σᵥ 0.5°、方向和相位 0°。两段各 500 ms，灰间隔 200 ms，应答窗 1500 ms。每段事先由 Science 生成 512×512 缓冲像素的居中窗口，灰底线性亮度 0.5，近邻量化。缓冲任一边小于 512 像素或刺激准备失败时，界面提示重试，检查点不会新增尝试。
 
@@ -27,9 +27,9 @@ Vue `4f2a801` 的 `single:clear` 路径默认 30 题。参考值默认 0.4，有
 
 ## 记录和复算
 
-0.2.0 构建每槽使用 `gabor-sight:clear:linear-demo:v1:<a 或 b>:registry:<ZIP SHA-256>` 键；旧固定源码演示的 `gabor-sight:clear:linear-demo:v1:<a 或 b>` 原键保留只读查看。JSON 与 CSV 的协议 ID 为 `clear_image_2ifc_linear_demo_v1`。每次尝试保存对应的计划、校准、呈现时间和正误或无效原因。JSON 计划的历史通用字段 `contrast` 在此协议指 Δ，`clear_stimulus` 给出参考值和按时段排列的实际名义对比度。CSV 用 `relative_increment` 和显式的两段列名。完整浮点值保留在导出中，历史界面的显示值舍入到六位小数。
+0.3.0 构建每槽使用 `gabor-sight:clear:linear-demo:v1:<a 或 b>:registry:<ZIP SHA-256>` 键；0.2.0 注册表键和旧固定源码演示键保留只读查看。JSON 与 CSV 的协议 ID 为 `clear_image_2ifc_linear_demo_v1`。每次尝试保存对应的计划、校准、呈现时间和正误或无效原因。JSON 计划的历史通用字段 `contrast` 在此协议指 Δ，`clear_stimulus` 给出参考值和按时段排列的实际名义对比度。CSV 用 `relative_increment` 和显式的两段列名。完整浮点值保留在导出中，历史界面的显示值舍入到六位小数。
 
-清晰演示在当前构建中记录 Science 0.2.0 的版本、解析方式和 ZIP 摘要；旧固定源码记录保留原键并以只读入口导出。单图和两套三图及匹配对照在同一构建中各有独立键。[Science 来源与旧会话](application.md#science-来源与旧会话)
+清晰演示在当前构建中记录 Science 0.3.0 的版本、解析方式和 ZIP 摘要；旧 0.1.0、固定源码与 0.2.0 记录保留原键并以只读入口导出。单图和两套三图及匹配对照在同一构建中各有独立键。[Science 来源与旧会话](application.md#science-来源与旧会话)
 
 ~~~sh
 export CHROMIUM_PATH=/absolute/path/to/linux/chrome-headless-shell

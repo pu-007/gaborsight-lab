@@ -8,7 +8,8 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
     StaircaseAdvance,
   ) = match storage.mode {
     ClearImage => {
-      guard clear_science() is Some(science) else { return false }
+      guard clear_build_supported(storage.build) else { return false }
+      let science = clear_science_for(storage.build)
       (
         clear_initial(storage.slot),
         (id, state) => {
@@ -32,20 +33,37 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
         triplet_advance,
       )
     SingleTarget =>
-      (
-        single_initial(storage.slot),
-        (id, state) => {
-          Some(
-            single_plan(
-              id,
-              try! @two_interval.State::new(state.cursor),
-              state.contrast,
-              build=storage.build,
-            ),
-          )
-        },
-        single_advance,
-      )
+      if uses_science_session(storage.build) {
+        (
+          single_session_initial(storage.slot),
+          (id, state) => {
+            Some(
+              single_plan(
+                id,
+                try! @two_interval.State::new(state.cursor),
+                state.contrast,
+                build=storage.build,
+              ),
+            )
+          },
+          single_session_advance,
+        )
+      } else {
+        (
+          single_initial(storage.slot),
+          (id, state) => {
+            Some(
+              single_plan(
+                id,
+                try! @two_interval.State::new(state.cursor),
+                state.contrast,
+                build=storage.build,
+              ),
+            )
+          },
+          single_advance,
+        )
+      }
   }
   let mut state = initial
   let mut pending = plan_at(1, state)

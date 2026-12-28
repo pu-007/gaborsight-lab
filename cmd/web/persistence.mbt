@@ -71,11 +71,8 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
     return false
   }
   if storage.mode == ClearImage {
-    guard clear_science() is Some((build, _) as science) &&
-      build == storage.build else {
-      return false
-    }
-    return clear_checkpoint_plan(science, plan)
+    guard clear_build_supported(storage.build) else { return false }
+    return clear_checkpoint_plan(clear_science_for(storage.build), plan)
   }
   guard plan.clear_stimulus is None else { return false }
   if plan.triplet is Some(condition) {
@@ -100,7 +97,13 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
       triplet_plan(
         condition.protocol,
         plan.id,
-        { cursor, streak: 0, contrast: plan.contrast, spacing_lambda, },
+        {
+          cursor,
+          streak: 0,
+          contrast: plan.contrast,
+          spacing_lambda,
+          session: None,
+        },
         build=storage.build,
       ) &&
       plan.id > 0
@@ -121,6 +124,29 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
 }
 
 ///|
+fn session_state_valid(state : StaircaseState) -> Bool {
+  match state.session {
+    None => true
+    Some(record) => {
+      guard record.algorithm_version == @staircase.algorithm_version &&
+        record.config == single_session_config_record() &&
+        record.responses.length() == record.valid_count &&
+        record.valid_count >= 0 &&
+        record.reversal_count >= 0 &&
+        record.bound_hit_count >= 0 else {
+        return false
+      }
+      guard replay_session(record) is Some(session) else { return false }
+      session.level() == state.contrast &&
+      session.valid_count() == record.valid_count &&
+      session.reversal_count() == record.reversal_count &&
+      session.bound_hit_count() == record.bound_hit_count &&
+      science_stop_name(session.stop_reason()) == record.stop_reason
+    }
+  }
+}
+
+///|
 fn checkpoint_staircase(
   plan : TrialPlan,
   state : StaircaseState?,
@@ -138,6 +164,13 @@ fn checkpoint_staircase(
       state.contrast >= 0 &&
       state.contrast <= 1 &&
       (committed || state.contrast == plan.contrast) &&
+      (match state.session {
+        Some(_) =>
+          plan.triplet is None &&
+          plan.clear_stimulus is None &&
+          session_state_valid(state)
+        None => true
+      }) &&
       (match (plan.triplet, state.spacing_lambda) {
         (
           Some({ protocol: FlankerSpacing, spacing: Some(spacing), .. }),
@@ -231,6 +264,14 @@ fn checkpoint_calibration(
 fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   guard trial.frequency_cpd == storage.frequency_cpd &&
     checkpoint_plan(storage, trial.plan) else {
+    return false
+  }
+  let session_expected = storage.mode == SingleTarget &&
+    uses_science_session(storage.build)
+  guard (match trial.staircase {
+    Some(state) => (state.session is Some(_)) == session_expected
+    None => !session_expected
+  }) else {
     return false
   }
   if trial.stopped is Some(_) {

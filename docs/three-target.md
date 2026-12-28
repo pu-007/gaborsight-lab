@@ -44,7 +44,7 @@ fn main {
 
 ## 从模式入口开始
 
-首页提供单图、两套三图协议、三图匹配对照和清晰图像演示。普通构建解析 Mooncakes Science 0.2.0，核对来源戳后启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
+首页提供单图、两套三图协议、三图匹配对照和清晰图像演示。普通构建解析 Mooncakes Science 0.3.0，核对来源戳后启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
 
 | 协议 | 初始值 | 步长及闭区间 | 会话 ID 前缀 |
 | --- | --- | --- | --- |
@@ -58,7 +58,7 @@ fn main {
 
 ## 保存和复算
 
-三图每个协议各有会话 a 与 b。旧源码组合的键为 `gabor-sight:<协议 ID>:v1:<a 或 b>`，保留协议版本 1、固定源码 SHA 和原计划，并以只读入口查看。0.2.0 注册表构建在键尾追加 `:registry:<ZIP SHA-256>`，计划和尝试记录依赖版本、解析方式与摘要。原单图键、格式与频率保持兼容，旧单图不需要迁移；新增的三图字段可省略。数据均保存在本地。练习通过独立种子 23 生成，无持久化。会话 a 以种子 2147483646 开始（首题中心在第二段），b 用 1（首题中心在第一段）。
+三图每个协议各有会话 a 与 b。旧源码组合的键为 `gabor-sight:<协议 ID>:v1:<a 或 b>`，保留协议版本 1、固定源码 SHA 和原计划，并以只读入口查看。0.2.0/0.3.0 注册表构建在键尾追加 `:registry:<ZIP SHA-256>`，计划和尝试记录依赖版本、解析方式与摘要；0.2.0 记录通过独立只读入口查看。原单图键、格式与频率保持兼容，旧单图不需要迁移；新增的三图字段可省略。数据均保存在本地。练习通过独立种子 23 生成，无持久化。会话 a 以种子 2147483646 开始（首题中心在第二段），b 用 1（首题中心在第一段）。
 
 失焦和主动退出会保存无效尝试。新页面发现开放检查点时将它恢复为 `PageRestart`。重试前重新校准，旧计划和抽样状态保持，尝试号前进。只有有效作答才提交下一计划。校验恢复记录时从会话种子逐题检查计划、布局和实际阶梯。JSON 和 CSV 的下载按协议及会话命名。CSV 的 `condition_json`、`layout_json`、`plan_json` 和 `timing_json` 是可解析的 JSON 列，与数值列共同保存布局和时序。时序为本页软件回调的毫秒值。
 
@@ -66,7 +66,7 @@ JSON 的 `result.threshold` 为 `null`。零次有效作答原因为 `no_valid_a
 
 ## 正式依赖与浏览器复跑
 
-当前三图由 Mooncakes Science 0.2.0 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
+当前三图由 Mooncakes Science 0.3.0 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)

@@ -141,6 +141,9 @@ fn trial_transition(
         staircase_before: state.staircase,
         staircase_after: None,
         step: None,
+        session_step: None,
+        session_moved: None,
+        session_reversal: None,
         outcome: InProgress,
         first_requested_at: requested_at,
         first_presented_at: None,
@@ -265,8 +268,9 @@ fn trial_transition(
       if responded_at >= deadline {
         return invalid_attempt(state, ResponseTimeout, responded_at)
       }
+      let before_staircase = state.staircase
       let (staircase_after, step, next_plan) = match
-        (state.staircase, advance) {
+        (before_staircase, advance) {
         (Some(before), Some(apply)) => {
           let (after, step, next_plan) = apply(
             state.plan,
@@ -278,6 +282,30 @@ fn trial_transition(
         (None, _) => (None, None, None)
         (Some(_), None) => return state
       }
+      let (session_step, session_moved, session_reversal) = match
+        (before_staircase, staircase_after) {
+        (Some(before), Some(after)) if before.session is Some(_) => {
+          let (_, direction) = response_direction(
+            before.streak,
+            selected == attempt.target,
+          )
+          let step_name = if direction > 0 {
+            "Increase"
+          } else if direction < 0 {
+            "Decrease"
+          } else {
+            "Hold"
+          }
+          let moved = after.contrast != before.contrast
+          let reversal = match (before.session, after.session) {
+            (Some(previous), Some(current)) =>
+              current.reversal_count > previous.reversal_count
+            _ => false
+          }
+          (Some(step_name), Some(moved), Some(reversal))
+        }
+        _ => (None, None, None)
+      }
       let finished = {
         ..attempt,
         outcome: Valid(selected),
@@ -285,6 +313,9 @@ fn trial_transition(
         selected: Some(selected),
         staircase_after,
         step,
+        session_step,
+        session_moved,
+        session_reversal,
       }
       let attempts = state.attempts.copy()
       attempts.push(finished)

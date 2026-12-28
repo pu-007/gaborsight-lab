@@ -39,8 +39,9 @@ jobs:
           python_bin=$(command -v python)
           evidence="$PWD/_build/training-visual"
           moonx tests/single-demo.mbtx "$PWD" "$evidence" "$python_bin" "$chromium" "$RUNNER_TEMP/science-stamp.json"
-          moonx tests/recompute-single-demo.mbtx "$evidence/1440x900-dpr1" "$python_bin" 1440 900 1 --mutations "$RUNNER_TEMP/science-stamp.json"
-          moonx tests/recompute-single-demo.mbtx "$evidence/1920x1080-dpr2" "$python_bin" 1920 1080 2 --mutations "$RUNNER_TEMP/science-stamp.json"
+          "$python_bin" -B tests/recompute_single_session.py \
+            "$evidence/1440x900-dpr1" "$evidence/1920x1080-dpr2" \
+            --stamp "$RUNNER_TEMP/science-stamp.json" --mutations
       - name: Legacy Science 0.1.0 checkpoint fixtures and upgrade
         run: |
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
@@ -49,7 +50,7 @@ jobs:
           legacy=$(mktemp -d /var/tmp/gsl.XXXXXX)
           git archive f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f | tar -x -C "$legacy"
           moon -C "$legacy" build
-          moonx tests/single-demo.mbtx "$legacy" "$PWD/_build/legacy-visual" "$python_bin" "$chromium"
+          moonx "$legacy/tests/single-demo.mbtx" "$legacy" "$PWD/_build/legacy-visual" "$python_bin" "$chromium"
           moonx tests/science-upgrade.mbtx "$PWD" "$PWD/_build/upgrade-visual" "$python_bin" "$chromium" \
             "$PWD/_build/legacy-visual/1440x900-dpr1" "$RUNNER_TEMP/science-stamp.json"
           moonx tests/recompute-single-demo.mbtx "$PWD/_build/upgrade-visual/finished" "$python_bin" 1440 900 1 --mutations

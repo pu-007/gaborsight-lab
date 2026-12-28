@@ -83,7 +83,13 @@ test "clear demo applies the linear bounds and resets the third correct streak" 
     let (after, request, next) = clear_advance(
       science,
       plan,
-      { cursor: seed.value, streak, contrast: increment, spacing_lambda: None, },
+      {
+        cursor: seed.value,
+        streak,
+        contrast: increment,
+        spacing_lambda: None,
+        session: None,
+      },
       correct,
     )
     assert_eq(after.streak, 0)
