@@ -376,6 +376,18 @@ fn adopt_saved_trial(
     None => ()
   }
   let previous = state.trial
+  // The checkpoint write is asynchronous. Start the frame-latency window only
+  // once the write has completed and presentation can actually begin.
+  let trial = match trial {
+    { active: Some(attempt), stage: Rendering(First), .. } as current =>
+      if attempt.first_presented_at is None {
+        let attempt = { ..attempt, first_requested_at: trial_now(), }
+        { ..current, active: Some(attempt), }
+      } else {
+        current
+      }
+    _ => trial
+  }
   let next_state = {
     ..state,
     trial,
