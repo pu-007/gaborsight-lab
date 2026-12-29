@@ -272,6 +272,14 @@ fn session_trial_update(
       state.storage,
       write_trial_checkpoint,
     ) {
+    match state.storage {
+      Some(storage) => {
+        let key = storage.key()
+        let raw = read_trial_checkpoint(key)
+        ignore(history_archive_live(key, raw, history_now_ms()))
+      }
+      None => ()
+    }
     (
       { ..state, trial, pending_save: None, storage_notice: "", },
       if state.trial.stopped != trial.stopped {
