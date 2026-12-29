@@ -1,0 +1,95 @@
+name: Lab quality
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'cmd/**'
+      - 'tests/**'
+      - 'docs/**'
+      - 'index.html'
+      - 'lab.css'
+      - 'moon.mod'
+      - 'moon.pkg'
+      - '.github/workflows/quality.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    env:
+      MOON_WORK: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon version --all
+      - run: moon update
+      - name: Build and verify Science identity
+        run: |
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          moon check --deny-warn
+          moon build
+          moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.66.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Quick smoke and accessibility
+        run: |
+          python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-quick" \
+            --stamp "$RUNNER_TEMP/science-stamp.json" --groups quick --parallel 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-quality-quick-${{ github.sha }}
+          path: |
+            _build/quality-quick/
+            ${{ runner.temp }}/science-stamp.json
+          retention-days: 14
+          if-no-files-found: error
+
+  full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      MOON_WORK: "off"
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [cross-mode, resilience, tabs, visual]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon version --all
+      - run: moon update
+      - name: Build and verify Science identity
+        run: |
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          moon check --deny-warn
+          moon build
+          moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.66.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Full quality matrix group
+        run: |
+          python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-${{ matrix.group }}" \
+            --stamp "$RUNNER_TEMP/science-stamp.json" --groups ${{ matrix.group }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-quality-${{ matrix.group }}-${{ github.sha }}
+          path: |
+            _build/quality-${{ matrix.group }}/
+            ${{ runner.temp }}/science-stamp.json
+          retention-days: 14
+          if-no-files-found: error
