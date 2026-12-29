@@ -372,6 +372,22 @@ magick compare -metric AE "$ROOT/feedback/1x-history.png" docs/images/single-ses
 | 旧版兼容与只读 | 0.1.0 打开尝试升级、0.2.0/0.3.0/0.4.0 注册表只读入口、旧三图只读导出、原始检查点字节不变、`calibration_epoch` 历史值与 `required_calibration_epoch` 运行门槛分离 | `tests/legacy_registry.mbtx`、`tests/science-upgrade.mbtx`、`cmd/web/persistence_wbtest.mbt`、`science_history_wbtest.mbt` | 完整模式没有 0.5.0 之前的历史版本 |
 | 存储损坏与矛盾检查点 | 计划、布局、校准、协议、源、阶梯转移、尝试序号/标签/选择/步长/会话配置任一矛盾会在恢复时被拒绝并暂停会话，原始 localStorage 不覆盖 | `cmd/web/full_modes_wbtest.mbt`、`persistence_wbtest.mbt`、`science_history_wbtest.mbt`、`triplet_checkpoint_wbtest.mbt`、全套独立 Python 单字段负例 | 恢复校验不证明来源未被伪造；包摘要由构建戳核对 |
 | 键盘、焦点与历史 | Tab/Enter 校准、练习、作答、退出全屏历史焦点可见、下载按钮焦点框和滚动范围、历史展开、两槽切换；未校准/异常状态的可见阶段标签 | `tests/preview.py`、`tests/clear_demo.py`、`tests/modes-browser.mbtx`、`tests/full_modes.py` | 屏幕阅读器真实朗读未验证 |
-| 跨标签并发 | 未实现协调；两个标签共享同源 localStorage 时可能后写覆盖前写 | — | 需要独立的 storage 锁/版本冲突策略与双页浏览器测试，当前保留为风险 |
+| 跨标签并发 | 现状复现：同槽后写覆盖、旧快照回滚、已结束会话被旧页复活；异槽独立与重复保存幂等安全 | `tests/quality_tabs.py`、`quality-matrix.md#二跨标签并发最小复现根因和修复建议` | 冲突检测和存储协调待主对话整合；`--expect-fixed` 为修复后门禁，无头 Playwright 后台焦点语义需实体复核 |
 
 完整模式验证职责（应用恢复校验、导出独立复算、来源声明边界）见[应用状态](application.md#校准批次与运行门槛)；CLI 复跑步骤见[完整模式脚本](#三图与清晰图像完整实验模式)。每轮证据目录保留截图、下载 JSON/CSV 与脚本输出，CI 以 artifact 上传 `_build/full-modes-visual/`。
+
+## P2 质量矩阵与独立回归入口
+
+跨模式、故障恢复、跨标签并发、可访问性和多视口视觉的新增覆盖、缺陷优先级、最小复现、跨标签存储设计建议和未验证项统一记录在 [P2 质量矩阵](quality-matrix.md)。独立命令入口：
+
+```sh
+python3 -B tests/quality_smoke.py "$PWD" _build/quality/smoke --stamp "$stamp"
+python3 -B tests/quality_smoke.py "$PWD" _build/quality/focused --stamp "$stamp" --modes moving-a,crowding-a,direction-a
+python3 -B tests/quality_cross_mode.py "$PWD" _build/quality/cross --stamp "$stamp"
+python3 -B tests/quality_resilience.py "$PWD" _build/quality/resilience --stamp "$stamp"
+python3 -B tests/quality_tabs.py "$PWD" _build/quality/tabs --stamp "$stamp"
+python3 -B tests/quality_a11y.py "$PWD" _build/quality/a11y
+python3 -B tests/quality_visual.py "$PWD" _build/quality/visual --webp-out docs/images/quality
+```
+
+`tests/quality_all.py --list` 列出分组与估算耗时，支持 `--groups quick`、`--parallel N` 和单个分目录日志/汇总；完整矩阵与 CI 并行建议见质量矩阵第六节。`tests/quality_reference.py` 是不导入 Lab/Science 的统一 JSON/CSV 独立重放参考。所有浏览器脚本继续只使用 WSL/Linux 无头 Chromium 与临时隔离上下文。
