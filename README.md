@@ -109,7 +109,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 *清晰图像完整实验的真实无头截图（1440×900，DPR 1，合成校准 401 CSS px / 500 mm；7 次合成作答顺序为 对、对、对、错、对、对、对；脚本 `tests/full_modes.py` 由 `--quality 82` WebP 转换，见[完整模式测试](docs/testing.md#三图与清晰图像完整实验模式)。)*
 
-完整模式从首页进入后使用同一校准、练习、作答、恢复、历史和 JSON/CSV 导出路径；练习不写入记录。导出包含可重放的 `staircase_config` 与阈值、`log10_sd`、反转数及缺失原因；零有效作答返回 `no_valid_responses`，不会生成数值阈值。原四题演示仍使用原协议 ID、四题固定规则与无阈值字段，可对照 [三图协议](docs/three-target.md) 和[清晰图像](docs/clear-image.md)。[完整模式记录与测试](docs/testing.md#三图与清晰图像完整实验模式)
+完整模式从首页进入后使用同一校准、练习、作答、恢复、历史和 JSON/CSV 导出路径；练习不写入记录。导出包含可重放的 `staircase_config` 与阈值、`log10_sd`、反转数及缺失原因；零有效作答返回 `no_valid_responses`，不会生成数值阈值。**侧翼间距完整实验仅作探索性估计**：2–4λ 支持重叠与 0.5λ 步长的载波相位变化会混淆间距难度，不能解释为标准心理物理阈值或感受野大小；固定间距中心对比度与无侧翼匹配对照是主要可解释条件，详见 Science [三图侧向掩蔽说明](https://github.com/pu-007/gaborsight-science/blob/main/docs/lateral-masking.md)。原四题演示仍使用原协议 ID、四题固定规则与无阈值字段，可对照 [三图协议](docs/three-target.md) 和[清晰图像](docs/clear-image.md)。[完整模式记录与测试](docs/testing.md#三图与清晰图像完整实验模式)
 
 ![三图完整实验（固定对比度调间距）结果页：有效 7 次，达到 2 次反转停止，阈值估计 2.738613λ。](docs/images/full-spacing-result.webp)
 

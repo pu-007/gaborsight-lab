@@ -126,5 +126,11 @@ test "triplet copy derives ranges from demo and full protocol configs" {
     } else {
       assert_true(!copy.contains("0.1–0.9"))
     }
+    if protocol == FlankerSpacingFull {
+      assert_true(copy.contains("实验性估计"))
+      assert_true(copy.contains(triplet_spacing_experimental_note))
+    } else {
+      assert_false(copy.contains("实验性估计"))
+    }
   }
 }

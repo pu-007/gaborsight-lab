@@ -225,6 +225,9 @@ fn triplet_level_copy(
 }
 
 ///|
+let triplet_spacing_experimental_note = "实验性估计：2–4λ 的支持重叠和 0.5λ 步长带来的载波相位变化会混淆间距难度，不能当作标准心理物理阈值。"
+
+///|
 fn triplet_protocol_copy(protocol : TripletProtocol) -> ProtocolCopy {
   let full = protocol.is_full()
   let config = if full {
@@ -239,10 +242,16 @@ fn triplet_protocol_copy(protocol : TripletProtocol) -> ProtocolCopy {
     config.max_valid_trials.to_string() +
     " 次有效作答（演示协议）。"
   }
+  let caveat = if protocol == FlankerSpacingFull {
+    triplet_spacing_experimental_note
+  } else {
+    ""
+  }
   {
     instructions: triplet_condition_copy(protocol, config) +
     limit +
     triplet_level_copy(protocol, config) +
-    "。每次调整后重新计连对。",
+    "。每次调整后重新计连对。" +
+    caveat,
   }
 }

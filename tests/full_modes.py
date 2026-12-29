@@ -139,7 +139,7 @@ def activate(page, selector):
     page.keyboard.press('Enter')
 
 
-def calibrate(page, buffer_px):
+def calibrate(page, buffer_px, distance=500):
     activate(page, '#enter')
     expect(page.locator('#card-width')).to_be_focused()
     page.wait_for_function('document.hasFocus() && !!document.fullscreenElement')
@@ -149,12 +149,12 @@ def calibrate(page, buffer_px):
         page.keyboard.press('ArrowRight' if 401 > current else 'ArrowLeft')
     page.keyboard.press('Tab')
     expect(page.locator('#distance')).to_be_focused()
-    page.keyboard.type('500')
+    page.keyboard.type(str(distance))
     page.keyboard.press('Tab')
     expect(page.locator('#confirm')).to_be_focused()
     page.keyboard.press('Enter')
     expect(page.locator('#result')).to_contain_text(
-        f'{buffer_px} 缓冲像素，视距 500 mm')
+        f'{buffer_px} 缓冲像素，视距 {distance} mm')
 
 
 def phase(page, name):

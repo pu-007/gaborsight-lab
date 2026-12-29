@@ -271,6 +271,13 @@ fn result_view(
       @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
       @html.p(stop),
       @html.p(threshold),
+      ..if trial.plan.triplet
+        .map(condition => condition.protocol == FlankerSpacingFull)
+        .unwrap_or(false) {
+        [@html.p(class="warning", triplet_spacing_experimental_note)]
+      } else {
+        []
+      },
       ..match estimate {
         Some(estimate) =>
           [

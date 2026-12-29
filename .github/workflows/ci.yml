@@ -90,6 +90,11 @@ jobs:
           python_bin=$(command -v python)
           "$python_bin" -B tests/full_modes.py "$PWD" "$PWD/_build/full-modes-visual" \
             --stamp "$RUNNER_TEMP/science-stamp.json"
+      - name: Full mode failure, recovery and valid-limit browser edges
+        run: |
+          python_bin=$(command -v python)
+          "$python_bin" -B tests/full_mode_edges.py "$PWD" "$PWD/_build/full-mode-edges-visual" \
+            --stamp "$RUNNER_TEMP/science-stamp.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -104,6 +109,7 @@ jobs:
             _build/triplet-visual/
             _build/combined-visual/
             _build/full-modes-visual/
+            _build/full-mode-edges-visual/
             ${{ runner.temp }}/science-stamp.json
             ${{ runner.temp }}/moon-tree.json
           retention-days: 14

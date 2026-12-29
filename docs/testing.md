@@ -238,9 +238,10 @@ Unsafe attempt to load URL file:///…/index.html from frame with URL file:///�
 
 完整实验模式与四题演示彻底分开。以下验证在合入后的开发树执行，使用合成数据：
 
-- 单元与纯状态回归：`cd <Lab root> && moon fmt --check && moon check --deny-warn && moon test --target js --deny-warn`（当前 57 项）。新增覆盖三图完整协议配置合法性与独立存储键、会话推进到 2 次反转停止、阈值（中心对比度 0.34641016151377545、侧翼间距 2.7386127875258306λ、清晰图像 0.35777087639996635）与单位、JSON/CSV 字段、重启恢复与篡改拒绝、零有效作答返回 `no_valid_responses`。
+- 单元与纯状态回归：`cd <Lab root> && moon fmt --check && moon check --deny-warn && moon test --target js --deny-warn`（当前 62 项）。新增覆盖三图完整协议配置合法性与独立存储键、会话推进到 2 次反转停止、阈值（中心对比度 0.34641016151377545、侧翼间距 2.7386127875258306λ、清晰图像 0.35777087639996635）与单位、JSON/CSV 字段、重启恢复与篡改拒绝、零有效作答返回 `no_valid_responses`。
 - 无头浏览器（WSL Linux Chromium，独立临时上下文）：运行仓库脚本 `python3 -B tests/full_modes.py <Lab 根> <证据目录> [--stamp <science-stamp.json>]`，依次覆盖 1440×900 DPR 1 与 1920×1080 DPR 2 下的四个完整模式：`clear-full`、`center-contrast-full`、`spacing-full`、`control-full`。脚本核对未校准时阶段为「等待校准」且导出禁用、同源入口文本（12 次有效作答或 2 次反转，演示/完整范围不得混用）、全屏校准（合成卡宽 401 CSS px、视距 500 mm，对应 401/802 缓冲像素）、练习不写入检查点、按 7 次合成作答完成到 2 次反转停止、退出全屏、实际下载 JSON/CSV。`tests/full_mode_reference.py` 独立重放抽题、阶梯、阈值/`log10_sd`、缺失原因、校准、`reference_source`、首末对比度、参考对比度、相对增量、侧距与单位、`threshold_deg`、协议 ID、来源字段和每一列 CSV，并对 JSON 与 CSV 的每个可复算字段构造单字段负例，任一改动必须被拒绝；只依靠外部输入确认的来源声明边界见[应用状态](application.md#校准批次与运行门槛)。脚本同时保存两档四模式的 `00-entry.png` 与 `10-result.png`；仓内 `docs/images/full-*.webp` 由 1440×900 DPR 1 的 PNG 以 `magick ... -quality 82` 转换，保留原始截图参数与脚本入口。CI 已加入该步骤并上传 `<证据目录>/{clear-full,center-contrast-full,spacing-full,control-full}/{1440x900-dpr1,1920x1080-dpr2}/` 与 `_build/full-modes-visual/`。
 - 既有四题演示回归（`tests/clear_demo.py`、`tests/triplet-browser.mbtx`）保持原协议 ID、原存储键与原说明文字，仍按原脚本执行。
+- 完整模式故障与边界：`python3 -B tests/full_mode_edges.py <Lab 根> <证据目录> [--stamp <science-stamp.json>]` 在 1440×900 DPR 1 下对四个完整模式分别执行：退出全屏中断→重新打开显示「已中断」→550 mm 重校准重试同一计划（尝试号/epoch 前进）；再次中断后主动停止，得到 `user_stopped`/`no_valid_responses` 与空阈值导出；连续 12 次正确达到有效上限，得到 `ValidTrialLimit`/`insufficient_reversals` 与空阈值；第一题同一作答连按两次只提交一次。脚本保存中断/停止/反转不足截图与下载文件，独立重放校验抽题、阶梯、阈值缺失原因与 JSON/CSV。对应 CI 步骤「Full mode failure, recovery and valid-limit browser edges」，证据上传到 `_build/full-mode-edges-visual/`。
 
 ## 历史隔离组合
 
@@ -357,3 +358,20 @@ magick compare -metric AE "$ROOT/feedback/1x-history.png" docs/images/single-ses
 ~~~
 
 复用同一固定 Science 组合，两档都模拟一次保存失败，并从浏览器当时的焦点用键盘继续。`recovery.json` 记录拒写载荷、成功写入和焦点，`*-recalibrated.png`、`*-save-focused.png` 和 `*-history.png` 保留实际画面。用 Lab `4707aca5ea42e5c2a2c1d06fe2e4d823acee29ea` 重建并改用 `feedback-baseline` 可核对修改前的两处文案及已有键盘路径。
+
+## 跨模式故障与隔离测试矩阵
+
+所有浏览器回归只使用 WSL/Linux 无头 Chromium、隔离临时配置和合成作答，不使用桌面或真实患者数据。
+
+| 路径 / 风险 | 已覆盖 | 主要入口 | 未覆盖或边界 |
+|---|---|---|---|
+| 单图、三图演示（对比度/间距/无侧翼）、清晰演示的同源切换与交叉污染 | 同一来源顺序打开五种协议，两个历史槽独立；练习不落盘；失焦、退出全屏、重校准沿用原计划；刷新后 `PageRestart`；保存失败与键盘重试；应答超时；无效应答后主动停止；会话 a 记录在其它模式操作后保持字节一致 | `tests/clear_demo.py --combined`、`recompute_clear_demo.py --combined`、CI「Clear-image and five-mode recovery browser suite」 | 五模式指演示协议；完整模式另见下两行 |
+| 移图、拥挤中心存在性、拥挤方向识别 | 三种模式各自校准、练习、7 次线性阶梯到反转停止、方向/开口序列、单时段无间隔、失败尝试与超时保留原计划、窗口失焦/重载恢复、独立键与 JSON/CSV 独立重放和 12 类篡改拒绝 | `tests/modes-browser.mbtx`、`tests/recompute_modes_demo.py`、`cmd/web/moving_crowding_wbtest.mbt` | 不覆盖实体失焦或跨标签并发 |
+| 四个完整实验（清晰、中心对比度、侧翼间距、无侧翼对照）正常路径 | 两档视口；未校准时显示「等待校准」且导出禁用；同源入口范围由配置生成；练习/正式隔离；7 次作答到 2 次反转；实际 JSON/CSV 下载；独立重放抽题、阶梯、阈值、`log10_sd`、参考/首末对比度、侧距与单位、`threshold_deg`、缺失语义、来源、全部 CSV 列；JSON/CSV 每个可复算字段单字段负例 | `tests/full_modes.py`、`tests/full_mode_reference.py`、CI「Full adaptive triplet and clear-image browser regression」 | 仅正常反转停止路径；缺失原因等失败路径由下一行覆盖 |
+| 四个完整实验的中断、恢复、零有效、最大有效试次与重复按键 | 首次全屏退出产生无效尝试；重新打开显示「已中断」；550 mm 重校准后重试同一计划，尝试号/epoch 前进；再次退出后主动停止得到 `user_stopped`/`no_valid_responses` 和空阈值导出；连续 12 次正确得到 `ValidTrialLimit`/`insufficient_reversals`；同一应答连按两次只提交一次 | `tests/full_mode_edges.py`、`cmd/web/full_modes_wbtest.mbt`、`cmd/web/persistence_wbtest.mbt` | 仅 1440×900 DPR 1；不作为实体失焦或物理按键去抖测量 |
+| 旧版兼容与只读 | 0.1.0 打开尝试升级、0.2.0/0.3.0/0.4.0 注册表只读入口、旧三图只读导出、原始检查点字节不变、`calibration_epoch` 历史值与 `required_calibration_epoch` 运行门槛分离 | `tests/legacy_registry.mbtx`、`tests/science-upgrade.mbtx`、`cmd/web/persistence_wbtest.mbt`、`science_history_wbtest.mbt` | 完整模式没有 0.5.0 之前的历史版本 |
+| 存储损坏与矛盾检查点 | 计划、布局、校准、协议、源、阶梯转移、尝试序号/标签/选择/步长/会话配置任一矛盾会在恢复时被拒绝并暂停会话，原始 localStorage 不覆盖 | `cmd/web/full_modes_wbtest.mbt`、`persistence_wbtest.mbt`、`science_history_wbtest.mbt`、`triplet_checkpoint_wbtest.mbt`、全套独立 Python 单字段负例 | 恢复校验不证明来源未被伪造；包摘要由构建戳核对 |
+| 键盘、焦点与历史 | Tab/Enter 校准、练习、作答、退出全屏历史焦点可见、下载按钮焦点框和滚动范围、历史展开、两槽切换；未校准/异常状态的可见阶段标签 | `tests/preview.py`、`tests/clear_demo.py`、`tests/modes-browser.mbtx`、`tests/full_modes.py` | 屏幕阅读器真实朗读未验证 |
+| 跨标签并发 | 未实现协调；两个标签共享同源 localStorage 时可能后写覆盖前写 | — | 需要独立的 storage 锁/版本冲突策略与双页浏览器测试，当前保留为风险 |
+
+完整模式验证职责（应用恢复校验、导出独立复算、来源声明边界）见[应用状态](application.md#校准批次与运行门槛)；CLI 复跑步骤见[完整模式脚本](#三图与清晰图像完整实验模式)。每轮证据目录保留截图、下载 JSON/CSV 与脚本输出，CI 以 artifact 上传 `_build/full-modes-visual/`。

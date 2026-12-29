@@ -400,12 +400,12 @@ def verify_staircase_state(state, spec, responses, prefix, cursor, label):
                           f'{label}.session')
 
 
-def verify_calibration(calibration, width, height, dpr):
+def verify_calibration(calibration, width, height, dpr, distance=500.0):
     assert isinstance(calibration, dict), 'attempt calibration missing'
     assert_close(calibration.get('card_mm'), 85.6, 'calibration.card_mm')
     assert_close(calibration.get('card_buffer_px'), 401 * dpr,
                  'calibration.card_buffer_px')
-    assert_close(calibration.get('distance_mm'), 500.0,
+    assert_close(calibration.get('distance_mm'), distance,
                  'calibration.distance_mm')
     assert_close(calibration.get('width_css_px'), width,
                  'calibration.width_css_px')
@@ -951,3 +951,170 @@ def mutate_csv(text, row_index, column, value):
 
 def flip_bool_text(value):
     return 'false' if value == 'true' else 'true'
+
+def validate_zero_valid_json(spec, obj, key, width, height, dpr):
+    package = expected_package(None, key)
+    assert_equal(obj.get('export_version'), 1, 'export_version')
+    assert_equal(obj.get('protocol'), spec['protocol'], 'protocol')
+    checkpoint = obj['checkpoint']
+    trial = checkpoint['trial']
+    assert_equal(checkpoint.get('slot'), 'SessionA', 'checkpoint.slot')
+    assert_equal(checkpoint.get('protocol_version'), spec['protocol_version'],
+                 'checkpoint.protocol_version')
+    attempts = trial['attempts']
+    assert_equal(len(attempts), 2, 'attempts length')
+    assert_equal(trial.get('accepted_responses'), 0, 'accepted_responses')
+    assert trial.get('active') is None and trial.get('next_plan') is None
+    targets = expected_targets(spec['seed'], 1)
+    cursor_before, cursor_after, target = targets[0]
+    config = spec['config']
+    initial = prefix_info(config, simulate(config, []), 0)
+    for index, attempt in enumerate(attempts):
+        assert_equal(attempt.get('id'), index + 1, 'attempt id')
+        assert_equal(attempt.get('plan_id'), 1, 'attempt plan_id')
+        assert_equal(attempt.get('target'), target, 'attempt target')
+        assert_equal(attempt.get('contrast'),
+                     expected_plan_contrast(spec, initial['level']),
+                     'attempt contrast')
+        assert_equal(attempt.get('outcome'), ['Invalid', 'FullscreenExit'],
+                     'attempt outcome')
+        verify_source(attempt.get('source'), package, cursor_before,
+                      cursor_after, f'attempt[{index}].source')
+        verify_plan_snapshot(attempt.get('plan_snapshot'), spec,
+                             initial['level'], target, 0, package,
+                             cursor_before, cursor_after,
+                             f'attempt[{index}].plan_snapshot')
+        verify_staircase_state(attempt.get('staircase_before'), spec, [],
+                               initial, cursor_before,
+                               f'attempt[{index}].staircase_before')
+        assert attempt.get('staircase_after') is None, 'invalid uncommitted state'
+        assert attempt.get('step') is None, 'invalid step recorded'
+        verify_calibration(attempt.get('calibration'), width, height, dpr,
+                           distance=500.0 if index == 0 else 550.0)
+        assert_equal(attempt.get('calibration_epoch'), index + 1,
+                     'calibration_epoch')
+        condition = expected_condition(spec, initial['level'])
+        verify_layout(attempt.get('layout'), spec, condition,
+                      attempt['calibration'], width, height, dpr)
+    assert_json_close(trial.get('plan'), attempts[-1]['plan_snapshot'],
+                      'trial.plan')
+    assert_json_close(trial.get('staircase'), attempts[-1]['staircase_before'],
+                      'trial.staircase')
+    result = obj['result']
+    assert_equal(result.get('stop_reason'), 'user_stopped', 'stop_reason')
+    assert_equal(result.get('threshold_reason'), 'no_valid_responses',
+                 'threshold_reason')
+    assert_equal(result.get('estimate_reason'), 'NoValidResponses',
+                 'estimate_reason')
+    assert result.get('threshold') is None, 'zero-valid threshold must be null'
+    assert result.get('log10_sd') is None, 'zero-valid sd must be null'
+    assert_equal(result.get('valid_count'), 0, 'valid_count')
+    assert_equal(result.get('invalid_count'), 2, 'invalid_count')
+    assert_equal(result.get('threshold_unit'), spec['unit'], 'threshold_unit')
+    assert_equal(result.get('reversal_count'), 0, 'reversal_count')
+    assert_equal(result.get('used_reversal_count'), 0, 'used_reversal_count')
+    assert_equal(result.get('bound_hit_count'), 0, 'bound_hit_count')
+    assert result.get('staircase_stop_reason') is None, (
+        'user-stopped session has no staircase stop reason'
+    )
+    config_matches(result.get('staircase_config'), config)
+    if spec['kind'] == 'clear':
+        assert_equal(result.get('reference_source'), 'fixed_protocol_reference',
+                     'reference_source')
+    else:
+        assert 'reference_source' not in result
+    assert 'threshold_deg' not in result
+    return package
+
+
+def validate_insufficient_json(spec, obj, key, targets, width, height, dpr):
+    package = expected_package(None, key)
+    assert_equal(obj.get('export_version'), 1, 'export_version')
+    assert_equal(obj.get('protocol'), spec['protocol'], 'protocol')
+    checkpoint = obj['checkpoint']
+    trial = checkpoint['trial']
+    assert_equal(checkpoint.get('slot'), 'SessionA', 'checkpoint.slot')
+    assert_equal(checkpoint.get('protocol_version'), spec['protocol_version'],
+                 'checkpoint.protocol_version')
+    attempts = trial['attempts']
+    assert_equal(len(attempts), len(RESPONSES), 'attempts length')
+    expected = expected_targets(spec['seed'], len(RESPONSES))
+    assert_equal([item[2] for item in expected], targets, 'targets')
+    responses = [True] * len(RESPONSES)
+    config = spec['config']
+    sim = simulate(config, responses)
+    estimate = estimate_from_sim(config, responses, sim)
+    assert_equal(sim['stop'], 'ValidTrialLimit', 'replay stop')
+    assert_equal(estimate['reason'], 'InsufficientReversals', 'replay reason')
+    assert estimate['threshold'] is None
+    for index, attempt in enumerate(attempts):
+        cursor_before, cursor_after, target = expected[index]
+        before = prefix_info(config, sim, index)
+        after = prefix_info(config, sim, index + 1)
+        assert_equal(attempt.get('id'), index + 1, 'attempt id')
+        assert_equal(attempt.get('target'), target, 'attempt target')
+        assert_equal(attempt.get('selected'), target, 'attempt selected')
+        assert_equal(attempt.get('outcome'), ['Valid', target],
+                     'attempt outcome')
+        verify_source(attempt.get('source'), package, cursor_before,
+                      cursor_after, f'attempt[{index}].source')
+        verify_plan_snapshot(attempt.get('plan_snapshot'), spec,
+                             before['level'], target, index, package,
+                             cursor_before, cursor_after,
+                             f'attempt[{index}].plan_snapshot')
+        verify_staircase_state(attempt.get('staircase_before'), spec,
+                               responses[:index], before, cursor_before,
+                               f'attempt[{index}].staircase_before')
+        verify_staircase_state(attempt.get('staircase_after'), spec,
+                               responses[:index + 1], after, cursor_after,
+                               f'attempt[{index}].staircase_after')
+        step = sim['steps'][index]
+        assert_close(attempt.get('step'),
+                     after['level'] - before['level'], 'step')
+        assert_equal(attempt.get('session_step'), step['step'], 'session_step')
+        assert_equal(attempt.get('session_moved'), step['moved'], 'moved')
+        assert_equal(attempt.get('session_reversal'), step['reversal'],
+                     'reversal')
+        verify_calibration(attempt.get('calibration'), width, height, dpr)
+        verify_layout(attempt.get('layout'), spec,
+                      expected_condition(spec, before['level']),
+                      attempt['calibration'], width, height, dpr)
+        verify_timing(attempt, f'attempt[{index}]')
+    assert_equal(trial.get('accepted_responses'), len(RESPONSES),
+                 'accepted_responses')
+    assert_equal(trial.get('stage'), 'Complete', 'trial.stage')
+    assert trial.get('active') is None and trial.get('next_plan') is None
+    assert_json_close(trial.get('plan'), attempts[-1]['plan_snapshot'],
+                      'trial.plan')
+    assert_json_close(trial.get('staircase'),
+                      attempts[-1]['staircase_after'], 'trial.staircase')
+    result = obj['result']
+    assert_equal(result.get('stop_reason'), 'valid_trial_limit', 'stop_reason')
+    assert_equal(result.get('threshold_reason'), 'insufficient_reversals',
+                 'threshold_reason')
+    assert_equal(result.get('estimate_reason'), 'InsufficientReversals',
+                 'estimate_reason')
+    assert result.get('threshold') is None
+    assert result.get('log10_sd') is None
+    assert_equal(result.get('valid_count'), len(RESPONSES), 'valid_count')
+    assert_equal(result.get('invalid_count'), 0, 'invalid_count')
+    assert_equal(result.get('threshold_unit'), spec['unit'], 'threshold_unit')
+    assert_equal(result.get('reversal_count'), len(sim['reversals']),
+                 'reversal_count')
+    assert_equal(result.get('used_reversal_count'), estimate['used'],
+                 'used_reversal_count')
+    assert_equal(result.get('bound_hit_count'), sim['bound_hits'],
+                 'bound_hit_count')
+    assert_equal(result.get('staircase_stop_reason'), 'ValidTrialLimit',
+                 'staircase_stop_reason')
+    config_matches(result.get('staircase_config'), config)
+    if spec['kind'] == 'clear':
+        assert_equal(result.get('reference_source'), 'fixed_protocol_reference',
+                     'reference_source')
+    else:
+        assert 'reference_source' not in result
+    assert 'threshold_deg' not in result
+    return package
+
+
+RESPONSES = [True] * 12
