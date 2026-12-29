@@ -32,6 +32,12 @@ fn TrialStorage::legacy_key(self : TrialStorage) -> String {
   if self.mode == ClearImage {
     return "gabor-sight:clear:linear-demo:v1:" + self.slot.name()
   }
+  if self.mode == MovingGabor {
+    return "gabor-sight:moving_gabor:v1:" + self.slot.name()
+  }
+  if self.mode == Crowding {
+    return "gabor-sight:crowding:v1:" + self.slot.name()
+  }
   if self.mode.triplet() is Some(protocol) {
     return "gabor-sight:" +
       protocol.id() +
@@ -72,9 +78,75 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
   }
   if storage.mode == ClearImage {
     guard clear_build_supported(storage.build) else { return false }
+    guard plan.moving is None && plan.crowding is None else { return false }
     return clear_checkpoint_plan(clear_science_for(storage.build), plan)
   }
-  guard plan.clear_stimulus is None else { return false }
+  if storage.mode == MovingGabor {
+    guard plan.moving is Some(condition) &&
+      plan.triplet is None &&
+      plan.clear_stimulus is None &&
+      plan.crowding is None &&
+      plan.contrast == condition.shift_deg &&
+      plan.contrast >= moving_min_deg &&
+      plan.contrast <= moving_max_deg &&
+      plan.gap_ms == 0.0 &&
+      plan.id > 0 &&
+      plan.id <= moving_plan_count &&
+      plan.source.random_states is Some((cursor, _)) &&
+      cursor > 0 &&
+      cursor < 2147483647 &&
+      plan.stimulus_ms.is_finite() &&
+      plan.stimulus_ms > 0 &&
+      plan.response_ms.is_finite() &&
+      plan.response_ms > 0 &&
+      plan.max_frame_ms.is_finite() &&
+      plan.max_frame_ms >= 0 &&
+      plan.max_lateness_ms.is_finite() &&
+      plan.max_lateness_ms >= 0 else {
+      return false
+    }
+    let cursor_state = @two_interval.State::new(cursor) catch {
+      _ => return false
+    }
+    return plan ==
+      moving_plan(plan.id, cursor_state, plan.contrast, build=storage.build)
+  }
+  if storage.mode == Crowding {
+    guard plan.crowding is Some(condition) &&
+      plan.triplet is None &&
+      plan.clear_stimulus is None &&
+      plan.moving is None &&
+      plan.contrast == condition.contrast &&
+      plan.contrast >= crowding_min_contrast &&
+      plan.contrast <= crowding_max_contrast &&
+      plan.id > 0 &&
+      plan.id <= crowding_plan_count &&
+      plan.source.random_states is Some((cursor, _)) &&
+      cursor > 0 &&
+      cursor < 2147483647 &&
+      plan.stimulus_ms.is_finite() &&
+      plan.stimulus_ms > 0 &&
+      plan.gap_ms.is_finite() &&
+      plan.gap_ms > 0 &&
+      plan.response_ms.is_finite() &&
+      plan.response_ms > 0 &&
+      plan.max_frame_ms.is_finite() &&
+      plan.max_frame_ms >= 0 &&
+      plan.max_lateness_ms.is_finite() &&
+      plan.max_lateness_ms >= 0 else {
+      return false
+    }
+    let cursor_state = @two_interval.State::new(cursor) catch {
+      _ => return false
+    }
+    return plan ==
+      crowding_plan(plan.id, cursor_state, plan.contrast, build=storage.build)
+  }
+  guard plan.clear_stimulus is None &&
+    plan.moving is None &&
+    plan.crowding is None else {
+    return false
+  }
   if plan.triplet is Some(condition) {
     guard plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
@@ -165,12 +237,15 @@ fn checkpoint_staircase(
       state.streak >= 0 &&
       state.streak <= 2 &&
       state.contrast >= 0 &&
-      state.contrast <= 1 &&
+      state.contrast <=
+      (if plan.moving is Some(_) { moving_max_deg } else { 1.0 }) &&
       (committed || state.contrast == plan.contrast) &&
       (match state.session {
         Some(_) =>
           plan.triplet is None &&
           plan.clear_stimulus is None &&
+          plan.moving is None &&
+          plan.crowding is None &&
           session_state_valid(state)
         None => true
       }) &&

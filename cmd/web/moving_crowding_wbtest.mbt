@@ -1,0 +1,229 @@
+///|
+fn moving_finish_first(state : Trial, id : Int32) -> Trial {
+  let requested = state.active.unwrap().first_requested_at
+  let presented = trial_transition(
+    state,
+    FramePresented(id, First, requested, requested + 10.0, true),
+  )
+  let due = presented.active.unwrap().first_due_at.unwrap()
+  trial_transition(presented, Boundary(id, FirstEnd, due, due))
+}
+
+///|
+fn moving_answer(trial : Trial, correct : Bool) -> Trial raise {
+  let begun = trial_transition(trial, Begin(Some(1), true, 100))
+  let started = {
+    ..begun,
+    active: Some({ ..begun.active.unwrap(), calibration: Some(modes_cal()), }),
+  }
+  let id = started.active.unwrap().id
+  let answering = moving_finish_first(started, id)
+  assert_true(answering.stage == Answer)
+  assert_true(answering.active.unwrap().gap_started_at is None)
+  assert_true(answering.active.unwrap().second_requested_at is None)
+  let at = answering.active.unwrap().response_started_at.unwrap() + 5.0
+  let target = answering.plan.target
+  let choice = if correct { target } else { opposite_interval(target) }
+  trial_transition(
+    answering,
+    Respond(id, choice, false, false, at),
+    advance=moving_advance,
+  )
+}
+
+///|
+test "moving Gabor uses one interval, four directions and replays transitions" {
+  let training = moving_training(SessionA, science_030_build)
+  assert_true(training.storage.mode == MovingGabor)
+  assert_true(training.storage.key().contains("moving_gabor"))
+  let mut trial = training.fresh
+  let responses = [true, false, true, false]
+  for correct in responses {
+    trial = moving_answer(trial, correct)
+  }
+  assert_eq(trial.accepted_responses, 4)
+  assert_true(trial.next_plan is None)
+  assert_eq(trial.stop_reason(), "plan_exhausted")
+  assert_eq(trial.attempts.length(), 4)
+  let directions = trial.attempts.map(attempt => {
+    attempt.plan_snapshot.unwrap().moving.unwrap().direction
+  })
+  assert_true(directions == [Left, Right, Up, Down])
+  for attempt in trial.attempts {
+    let condition = attempt.plan_snapshot.unwrap().moving.unwrap()
+    assert_true(attempt.staircase_before.unwrap().contrast >= moving_min_deg)
+    assert_true(attempt.staircase_before.unwrap().contrast <= moving_max_deg)
+    assert_true(attempt.target == moving_correct_interval(condition.direction))
+    assert_eq(
+      condition.key_mapping,
+      "left_down_to_left_key;right_up_to_right_key",
+    )
+    assert_true(attempt.first_requested_at <= attempt.responded_at.unwrap())
+  }
+  assert_true(training_checkpoint(training.storage, trial))
+  let json = session_json(SessionA, trial)
+  assert_true(json.contains("\"protocol\": \"moving_gabor_direction_1afc_v1\""))
+  assert_true(json.contains("\"moving_condition\""))
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("moving_direction"))
+  assert_true(csv.contains("key_mapping"))
+  assert_eq(csv.split("\r\n").count(), 6)
+  let raw = modes_record(training.storage, trial)
+  assert_true(restore_trial(training.storage, raw) is Some(_))
+  let first = trial.attempts[0]
+  let forged = {
+    ..trial,
+    attempts: [{ ..first, step: Some(0.5), }, ..trial.attempts[1:]],
+  }
+  assert_true(
+    restore_trial(training.storage, modes_record(training.storage, forged))
+    is None,
+  )
+  let bad_plan = {
+    ..trial,
+    plan: {
+      ..trial.plan,
+      moving: Some({ ..trial.plan.moving.unwrap(), direction: Up, }),
+    },
+  }
+  assert_true(
+    restore_trial(training.storage, modes_record(training.storage, bad_plan))
+    is None,
+  )
+}
+
+///|
+test "moving Gabor supports arrow keys and retry without advancing" {
+  let training = moving_training(SessionB, science_030_build)
+  let started = trial_transition(training.fresh, Begin(Some(1), true, 100))
+  let id = started.active.unwrap().id
+  let answering = moving_finish_first(started, id)
+  let left = trial_key(answering, "ArrowLeft", false, false, 2000)
+  assert_true(left is Some(Respond(1, First, false, false, 2000)))
+  let right = trial_key(answering, "ArrowRight", false, false, 2000)
+  assert_true(right is Some(Respond(1, Second, false, false, 2000)))
+  let interrupted = trial_transition(
+    started,
+    Interrupt(FocusLost, 150),
+    advance=moving_advance,
+  )
+  assert_true(interrupted.stage == Retry)
+  let has_moving = interrupted.plan.moving is Some(_)
+  assert_true(has_moving)
+  let retried = trial_transition(interrupted, Begin(Some(2), true, 300))
+  assert_eq(retried.active.unwrap().plan_id, 1)
+  assert_true(retried.staircase == interrupted.staircase)
+}
+
+///|
+test "crowding array plans, transitions, replay and pixel masks" {
+  let training = crowding_training(SessionA, science_030_build)
+  assert_true(training.storage.mode == Crowding)
+  assert_true(training.storage.key().contains("crowding"))
+  let mut trial = training.fresh
+  for correct in [true, true, false, true] {
+    let begun = trial_transition(trial, Begin(Some(1), true, 100))
+    let started = {
+      ..begun,
+      active: Some({ ..begun.active.unwrap(), calibration: Some(modes_cal()), }),
+    }
+    let id = started.active.unwrap().id
+    let target = started.plan.target
+    let answering = finish_intervals(started, id)
+    let at = answering.active.unwrap().response_started_at.unwrap() + 5.0
+    let choice = if correct { target } else { opposite_interval(target) }
+    trial = trial_transition(
+      answering,
+      Respond(id, choice, false, false, at),
+      advance=crowding_advance,
+    )
+  }
+  assert_eq(trial.accepted_responses, 4)
+  assert_true(trial.next_plan is None)
+  assert_eq(trial.stop_reason(), "plan_exhausted")
+  let openings = trial.attempts.map(attempt => {
+    attempt.plan_snapshot.unwrap().crowding.unwrap().opening
+  })
+  assert_true(openings == [Right, Down, Left, Up])
+  assert_true(training_checkpoint(training.storage, trial))
+  let json = session_json(SessionA, trial)
+  assert_true(json.contains("\"protocol\": \"crowding_letter_array_2ifc_v1\""))
+  assert_true(json.contains("\"crowding_condition\""))
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("crowding_opening"))
+  assert_true(csv.contains("center_spacing_deg"))
+  assert_eq(csv.split("\r\n").count(), 6)
+  assert_true(
+    restore_trial(training.storage, modes_record(training.storage, trial))
+    is Some(_),
+  )
+  let bad_plan = {
+    ..trial,
+    plan: {
+      ..trial.plan,
+      crowding: Some({ ..trial.plan.crowding.unwrap(), opening: Left, }),
+    },
+  }
+  assert_true(
+    restore_trial(training.storage, modes_record(training.storage, bad_plan))
+    is None,
+  )
+  let cal = modes_cal()
+  let plan = crowding_plan(
+    1,
+    try! @two_interval.State::new(1L),
+    0.5,
+    build=science_030_build,
+  )
+  let frames = crowding_frames(cal, plan)
+  assert_true(frames.window.width_px > 0 && frames.window.height_px > 0)
+  assert_true(frames.window.left_px >= 0 && frames.window.top_px >= 0)
+  assert_true(frames.window.left_px + frames.window.width_px <= 1440)
+  assert_true(frames.window.top_px + frames.window.height_px <= 900)
+  assert_eq(frames.background_gray8, 188)
+  assert_true(frames.absent != frames.present)
+  let display = try! trial_geometry(cal)
+  let right = crowding_opening(Right)
+  let (center_mask, center_cell) = crowding_pixel_mask(
+    display,
+    cal,
+    plan.crowding.unwrap(),
+    right,
+    720.0,
+    450.0,
+  )
+  assert_true(center_mask && center_cell)
+  let (outer_mask, outer_cell) = crowding_pixel_mask(
+    display,
+    cal,
+    plan.crowding.unwrap(),
+    right,
+    780.0,
+    450.0,
+  )
+  assert_true(outer_mask && !outer_cell)
+}
+
+///|
+fn modes_cal() -> AttemptCalibration {
+  {
+    card_mm: 85.6,
+    card_buffer_px: 401,
+    distance_mm: 500,
+    width_css_px: 1440,
+    height_css_px: 900,
+    width_buffer_px: 1440,
+    height_buffer_px: 900,
+  }
+}
+
+///|
+fn modes_record(storage : TrialStorage, trial : Trial) -> String {
+  let record : SavedTrial = {
+    version: 1,
+    slot: storage.slot,
+    protocol_version: storage.mode.triplet().map(_ => triplet_protocol_version),
+    trial,
+  }
+  @json.to_json(record).stringify()
+}

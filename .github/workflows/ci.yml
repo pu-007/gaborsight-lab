@@ -21,7 +21,7 @@ jobs:
           moon check --deny-warn
           moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
-      - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx tests/legacy_registry.mbtx scripts/science-stamp.mbtx
+      - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx tests/legacy_registry.mbtx tests/modes-browser.mbtx scripts/science-stamp.mbtx
       - run: moon fmt --check scripts/release.mbtx
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
@@ -42,6 +42,11 @@ jobs:
           "$python_bin" -B tests/recompute_single_session.py \
             "$evidence/1440x900-dpr1" "$evidence/1920x1080-dpr2" \
             --stamp "$RUNNER_TEMP/science-stamp.json" --mutations
+      - name: Moving-Gabor and crowding browser regression
+        run: |
+          chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          python_bin=$(command -v python)
+          moonx tests/modes-browser.mbtx "$PWD" "$PWD/_build/modes-visual" "$python_bin" "$chromium" "$RUNNER_TEMP/science-stamp.json"
       - name: Legacy Science 0.1.0 checkpoint fixtures and upgrade
         run: |
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
@@ -81,6 +86,7 @@ jobs:
           path: |
             _build/visual/
             _build/training-visual/
+            _build/modes-visual/
             _build/legacy-visual/
             _build/upgrade-visual/
             _build/registry-020-visual/

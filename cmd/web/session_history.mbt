@@ -70,6 +70,8 @@ fn stop_control(emit : @cmd.Emit[SessionMsg]) -> @rabbita.Html {
 fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   let frequency = trial.frequency_cpd.unwrap()
   let clear = trial.plan.clear_stimulus is Some(_)
+  let moving = trial.plan.moving is Some(_)
+  let crowding = trial.plan.crowding is Some(_)
   let valid = trial.accepted_responses
   let invalid = trial.attempts.length() - valid
   let stop = match trial.stop_reason() {
@@ -93,13 +95,24 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
         "阈值缺失：该协议尚未启用估计器。"
       }
   }
-  let mode = trial.plan.triplet
+  let mode = if moving {
+    "移图"
+  } else if crowding {
+    "拥挤"
+  } else {
+    trial.plan.triplet
     .map(condition => condition.protocol.label())
     .unwrap_or(if clear { "清晰图像演示" } else { "单图" })
+  }
+  let heading = if moving || crowding {
+    "\{mode}结果"
+  } else {
+    "\{mode}结果 · \{frequency} cpd"
+  }
   @html.div(
     id=if focusable { "session-result" } else { "trial-result" },
     [
-      @html.h2("\{mode}结果 · \{frequency} cpd"),
+      @html.h2(heading),
       ..if clear {
         [
           @html.p(
@@ -133,6 +146,8 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
 ///|
 fn session_json(slot : SessionSlot, trial : Trial) -> String {
   let clear = trial.plan.clear_stimulus is Some(_)
+  let moving = trial.plan.moving
+  let crowding = trial.plan.crowding
   let protocol = trial.plan.triplet.map(condition => condition.protocol)
   let protocol_version = protocol.map(_ => triplet_protocol_version)
   let record : SavedTrial = { version: 1, slot, trial, protocol_version, }
@@ -178,6 +193,21 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
       "window_height_buffer_px": 512,
     }
   }
+  match moving {
+    Some(condition) => {
+      result["moving_condition"] = @json.to_json(condition)
+      result["adjustment_unit"] = @json.to_json("deg")
+      result["threshold_unit"] = @json.to_json("deg")
+    }
+    None => ()
+  }
+  match crowding {
+    Some(condition) => {
+      result["crowding_condition"] = @json.to_json(condition)
+      result["threshold_unit"] = @json.to_json("michelson_ratio")
+    }
+    None => ()
+  }
   match session_estimate(trial) {
     Some(estimate) => {
       result["threshold"] = optional_double_json(estimate.threshold)
@@ -203,11 +233,22 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
     }
     None => ()
   }
+  let protocol_name = protocol
+    .map(TripletProtocol::id)
+    .unwrap_or(
+      if moving is Some(_) {
+        moving_protocol_id
+      } else if crowding is Some(_) {
+        crowding_protocol_id
+      } else if clear {
+        clear_protocol_id
+      } else {
+        "single_target_2ifc"
+      },
+    )
   let value : Json = {
     "export_version": 1,
-    "protocol": protocol
-    .map(TripletProtocol::id)
-    .unwrap_or(if clear { clear_protocol_id } else { "single_target_2ifc" }),
+    "protocol": protocol_name,
     "checkpoint": @json.to_json(record),
     "result": @json.to_json(result),
   }
@@ -261,6 +302,8 @@ fn append_calibration(
 ///|
 fn session_csv(slot : SessionSlot, trial : Trial) -> String {
   let clear = trial.plan.clear_stimulus is Some(_)
+  let moving = trial.plan.moving is Some(_)
+  let crowding = trial.plan.crowding is Some(_)
   let header = [
     "session", "plan", "attempt", "status", "invalid_reason", "target", "selected",
     "science_revision", "algorithm_version", "draw_before", "draw_after", "cursor_before",
@@ -295,6 +338,18 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     header.append([
       "protocol", "reference_source", "reference_contrast", "first_contrast", "second_contrast",
       "relative_increment_definition", "linear_increment_step", "max_valid_trials",
+    ])
+  }
+  if moving {
+    header.append([
+      "protocol", "moving_direction", "shift_deg", "shift_axis", "flank_arrangement",
+      "carrier_direction_deg", "gap_deg", "key_mapping",
+    ])
+  }
+  if crowding {
+    header.append([
+      "protocol", "crowding_opening", "letter_size_deg", "gap_ratio", "center_spacing_deg",
+      "edge_gap_deg", "grid_n", "crowding_contrast",
     ])
   }
   let session_pack = trial.staircase
@@ -368,6 +423,31 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
         "0.1",
         single_plan_count.to_string(),
       ])
+    }
+    match attempt.plan_snapshot {
+      Some({ moving: Some(condition), .. }) =>
+        cells.append([
+          moving_protocol_id,
+          moving_direction_name(condition.direction),
+          condition.shift_deg.to_string(),
+          condition.axis,
+          condition.flank_arrangement,
+          condition.carrier_direction_deg.to_string(),
+          condition.gap_deg.to_string(),
+          condition.key_mapping,
+        ])
+      Some({ crowding: Some(condition), .. }) =>
+        cells.append([
+          crowding_protocol_id,
+          crowding_opening_name(condition.opening),
+          condition.letter_size_deg.to_string(),
+          condition.gap_ratio.to_string(),
+          condition.center_spacing_deg.to_string(),
+          condition.edge_gap_deg.to_string(),
+          condition.grid_n.to_string(),
+          condition.contrast.to_string(),
+        ])
+      _ => ()
     }
     if session_pack {
       match session_est {

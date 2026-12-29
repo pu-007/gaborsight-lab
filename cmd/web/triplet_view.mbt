@@ -12,6 +12,8 @@ fn TrainingMode::href(self : TrainingMode, slot : SessionSlot) -> String {
     Triplet(protocol) => protocol.href(slot)
     ClearImage => "?mode=clear&session=" + slot.name()
     SingleTarget => "?mode=single&session=" + slot.name()
+    MovingGabor => "?mode=moving&session=" + slot.name()
+    Crowding => "?mode=crowding&session=" + slot.name()
   }
 }
 
@@ -37,6 +39,16 @@ fn training_links() -> @rabbita.Html {
         } else {
           "清晰图像演示（依赖未核验）"
         },
+      ),
+      @html.a(
+        href=TrainingMode::MovingGabor.href(SessionA),
+        escape=true,
+        "进入移图训练",
+      ),
+      @html.a(
+        href=TrainingMode::Crowding.href(SessionA),
+        escape=true,
+        "进入拥挤训练",
       ),
     ],
   )

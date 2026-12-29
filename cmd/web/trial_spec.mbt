@@ -68,6 +68,58 @@ priv struct ClearStimulus {
 }
 
 ///|
+#derive(Eq, ToJson, FromJson)
+priv enum MovingDirection {
+  Left
+  Right
+  Up
+  Down
+}
+
+///|
+#derive(Eq, ToJson, FromJson)
+priv struct MovingCondition {
+  direction : MovingDirection
+  shift_deg : Double
+  gap_deg : Double
+  frequency_cpd : Double
+  sigma_u_deg : Double
+  sigma_v_deg : Double
+  contrast : Double
+  phase_deg : Double
+  support_radius_deg : Double
+  axis : String
+  flank_arrangement : String
+  carrier_direction_deg : Double
+  key_mapping : String
+  background_linear : Double
+  quantization : String
+}
+
+///|
+#derive(Eq, ToJson, FromJson)
+priv enum CrowdingOpening {
+  Right
+  Down
+  Left
+  Up
+}
+
+///|
+#derive(Eq, ToJson, FromJson)
+priv struct CrowdingCondition {
+  opening : CrowdingOpening
+  letter_size_deg : Double
+  gap_ratio : Double
+  center_spacing_deg : Double
+  edge_gap_deg : Double
+  grid_n : Int32
+  contrast : Double
+  background_linear : Double
+  quantization : String
+}
+
+///|
 /// One plan is retained across attempts.
 #derive(Eq, ToJson, FromJson)
 priv struct TrialPlan {
@@ -77,6 +129,8 @@ priv struct TrialPlan {
   contrast : Double
   triplet : TripletCondition?
   clear_stimulus : ClearStimulus?
+  moving : MovingCondition?
+  crowding : CrowdingCondition?
   stimulus_ms : Double
   gap_ms : Double
   response_ms : Double

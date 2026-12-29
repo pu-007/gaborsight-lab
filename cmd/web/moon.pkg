@@ -6,6 +6,7 @@ import {
   "pu-007/gaborsight-science/quantization",
   "pu-007/gaborsight-science/staircase",
   "pu-007/gaborsight-science/two_interval",
+  "pu-007/gaborsight-science/tumbling_e",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",
   "moonbit-community/rabbita/cmd",

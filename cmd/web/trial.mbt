@@ -12,6 +12,8 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
     contrast: 0.4,
     triplet: None,
     clear_stimulus: None,
+    moving: None,
+    crowding: None,
     stimulus_ms: 500,
     gap_ms: 200,
     response_ms: 1500,
@@ -229,15 +231,24 @@ fn trial_transition(
         return invalid_attempt(state, LateBoundary, actual_at)
       }
       match clock {
-        FirstEnd => {
-          let gap_due_at = actual_at + state.plan.gap_ms
-          let attempt = {
-            ..attempt,
-            gap_started_at: Some(actual_at),
-            gap_due_at: Some(gap_due_at),
+        FirstEnd =>
+          if state.plan.moving is Some(_) {
+            let deadline = actual_at + state.plan.response_ms
+            let attempt = {
+              ..attempt,
+              response_started_at: Some(actual_at),
+              response_deadline_at: Some(deadline),
+            }
+            { ..state, stage: Answer, active: Some(attempt), }
+          } else {
+            let gap_due_at = actual_at + state.plan.gap_ms
+            let attempt = {
+              ..attempt,
+              gap_started_at: Some(actual_at),
+              gap_due_at: Some(gap_due_at),
+            }
+            { ..state, stage: Gap, active: Some(attempt), }
           }
-          { ..state, stage: Gap, active: Some(attempt), }
-        }
         GapEnd => {
           let attempt = { ..attempt, second_requested_at: Some(actual_at), }
           { ..state, stage: Rendering(Second), active: Some(attempt), }
@@ -335,8 +346,10 @@ fn trial_key(
   let selected = match key {
     "1" => First
     "2" => Second
-    "ArrowLeft" if state.plan.clear_stimulus is Some(_) => First
-    "ArrowRight" if state.plan.clear_stimulus is Some(_) => Second
+    "ArrowLeft" if state.plan.clear_stimulus is Some(_) ||
+      state.plan.moving is Some(_) => First
+    "ArrowRight" if state.plan.clear_stimulus is Some(_) ||
+      state.plan.moving is Some(_) => Second
     _ => return None
   }
   Some(Respond(attempt.id, selected, repeat, composing, at))

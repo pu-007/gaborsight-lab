@@ -24,6 +24,40 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
         (plan, state, correct) => clear_advance(science, plan, state, correct),
       )
     }
+    MovingGabor => {
+      guard storage.build == science_030_build else { return false }
+      (
+        moving_initial(storage.slot),
+        (id, state) => {
+          Some(
+            moving_plan(
+              id,
+              try! @two_interval.State::new(state.cursor),
+              state.contrast,
+              build=storage.build,
+            ),
+          )
+        },
+        moving_advance,
+      )
+    }
+    Crowding => {
+      guard storage.build == science_030_build else { return false }
+      (
+        crowding_initial(storage.slot),
+        (id, state) => {
+          Some(
+            crowding_plan(
+              id,
+              try! @two_interval.State::new(state.cursor),
+              state.contrast,
+              build=storage.build,
+            ),
+          )
+        },
+        crowding_advance,
+      )
+    }
     Triplet(protocol) =>
       (
         triplet_initial(protocol, storage.slot),

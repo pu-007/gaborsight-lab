@@ -27,6 +27,7 @@ moonx tests/single-demo.mbtx "$PWD" "$events/single" "$python_bin" "$chromium_bi
 "$python_bin" -B tests/recompute_single_session.py \
   "$events/single/1440x900-dpr1" "$events/single/1920x1080-dpr2" \
   --stamp "$stamp" --mutations
+moonx tests/modes-browser.mbtx "$PWD" "$events/modes" "$python_bin" "$chromium_bin" "$stamp"
 moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromium_bin" \
   "$events/single/1440x900-dpr1/a.json" "$stamp"
 moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
@@ -133,6 +134,10 @@ moonx tests/single-demo.mbtx "$PWD" "$evidence" "$PYTHON" "$CHROMIUM" "$stamp"
 每档对真实下载逐条复算。固定合成输入给出每次尝试的 7 个校准字段与 epoch，对 JSON 和 CSV 分别比对；两份同时改成相同值也会被拒绝。每档 9 次尝试（会话 a 8 次、b 1 次）× 8 个字段 × 3 种改法，共 216 个反例；另核对会话状态与转移字段的拒绝路径。合法重校准保留首次两次尝试的 500 mm 及原卡宽，后续六次使用 550 mm 和新卡宽。脚本还复算抽题、Science 阶梯会话、有效数、停止理由、阈值与缺失原因、无效尝试与响应窗。这是固定合成回归，任意真实会话的校准真值需要独立记录。
 
 检查每档的 `a-focus-csv.png`，展开八条尝试后 CSV 的橙色焦点框须完整。用 `03-formal-first.png` 查看中央条纹、用 `05-retry.png` 查看重新校准和重试提示。DPR 2 下 `frames.json` 记录 3840×2160 缓冲与位于 (1664, 824) 的 512×512 局部帧，首题中心读回 218，空段、间隔和两处外缘读回 188。另有 MoonBit 测试覆盖 2×2 的四点、背景、局部面积上限及欠采样。
+
+## 移图与拥挤回归
+
+`tests/modes-browser.mbtx` 在 1440×900 DPR 1 与 1920×1080 DPR 2 下分别检查移图和拥挤两个页面：校准后完成练习与四题正式尝试，读取 Canvas 局部帧确认存在非背景像素，并核对移图的方向序列（Left/Right/Up/Down）、单时段无间隔和第二时段时间字段缺席，以及拥挤的开口序列（Right/Down/Left/Up）。真实下载的 JSON/CSV 必须包含 `moving_gabor_direction_1afc_v1` / `crowding_letter_array_2ifc_v1`、条件字段、按键映射与相应列名，`stop_reason=plan_exhausted`、`threshold_reason=estimator_unavailable`。`cmd/web/moving_crowding_wbtest.mbt` 另外覆盖计划生成、单时段状态机、箭头键映射、无效重试、重放与篡改拒绝、拥挤帧像素掩码与 5×5 窗口边界。两种模式当前是四题线性演示，尚未实现阈值估计或方向识别协议。
 
 窄屏预览由 `python tests/preview.py` 覆盖。训练渲染要求缓冲双轴至少 512 像素，360×820 DPR 1 下练习提示未开始并且未写入记录。浏览器记录软件时间和画布字节。未验实体观看条件、发光时间、光度、屏幕阅读器或跨标签竞争。按 MoonBit 证明技能评估，递增编号、校准批次和一次提交属于纯规则，可用契约建模。Lab JS 包当前无非空证明目标，以上结论来自状态测试和浏览器回归。
 

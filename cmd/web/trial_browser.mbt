@@ -457,6 +457,8 @@ fn session_update(
         Triplet(protocol) => protocol.id() + "-"
         ClearImage => "clear-demo-"
         SingleTarget => ""
+        MovingGabor => "moving-"
+        Crowding => "crowding-"
       }
       let filename = "gabor-sight-" +
         label +
@@ -644,12 +646,28 @@ fn trial_controls(
 ) -> @rabbita.Html {
   let formal = session.trial
   let clear = formal.plan.clear_stimulus is Some(_)
+  let moving = formal.plan.moving is Some(_)
+  let crowding = formal.plan.crowding is Some(_)
   let protocol = formal.plan.triplet.map(condition => condition.protocol)
   let adjustment = protocol
     .map(TripletProtocol::adjustment_label)
-    .unwrap_or(if clear { "相对增量 Δ" } else { "对比度" })
+    .unwrap_or(
+      if clear {
+        "相对增量 Δ"
+      } else if moving {
+        "偏移幅值"
+      } else if crowding {
+        "中心对比度"
+      } else {
+        "对比度"
+      },
+    )
   let task = if clear {
     "清晰图像"
+  } else if moving {
+    "移图"
+  } else if crowding {
+    "拥挤"
   } else {
     match protocol {
       Some(CenterContrast | FlankerSpacing) => "三图"
@@ -672,11 +690,20 @@ fn trial_controls(
         None => state.notice
       }
     Retry => state.notice
-    Rendering(First) | Showing(First) => "时段 01"
+    Rendering(First) | Showing(First) =>
+      if moving {
+        "移图"
+      } else {
+        "时段 01"
+      }
     Gap => "间隔"
     Rendering(Second) | Showing(Second) => "时段 02"
     Answer =>
-      if clear {
+      if moving {
+        "中间视标偏移方向？左／下按 ← 或 1，右／上按 → 或 2。"
+      } else if crowding {
+        "按 1 选择中心格有 E 的时段 01，按 2 选择时段 02。"
+      } else if clear {
         "哪段对比度更高？第一段按 ← 或鼠标左键，第二段按 → 或鼠标右键。"
       } else {
         "按 1 选择时段 01，按 2 选择时段 02。"
@@ -685,6 +712,15 @@ fn trial_controls(
       match state.attempts.last() {
         Some({ id, plan_id, outcome: Valid(selected), step, .. }) => {
           let interval = if selected == First { "01" } else { "02" }
+          let choice = if moving {
+            if selected == First {
+              "左键"
+            } else {
+              "右键"
+            }
+          } else {
+            "时段 " + interval
+          }
           let result = if formal.frequency_cpd is Some(_) {
             let correct = if selected == state.plan.target {
               "正确"
@@ -692,12 +728,12 @@ fn trial_controls(
               "错误"
             }
             if practice {
-              "练习完成。选择时段 \{interval}，作答\{correct}。"
+              "练习完成。选择\{choice}，作答\{correct}。"
             } else {
-              "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}，作答\{correct}。"
+              "已记录一次选择。第 \{id} 次尝试，选择\{choice}，作答\{correct}。"
             }
           } else {
-            "已记录一次选择。第 \{id} 次尝试，选择时段 \{interval}。"
+            "已记录一次选择。第 \{id} 次尝试，选择\{choice}。"
           }
           match step {
             None => result
