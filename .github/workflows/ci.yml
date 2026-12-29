@@ -85,6 +85,11 @@ jobs:
             "$PWD/_build/combined-visual/1440x900-dpr1" "$PWD/_build/combined-visual/1920x1080-dpr2" \
             --combined --stamp "$RUNNER_TEMP/science-stamp.json"
           "$python_bin" -B tests/evidence_manifest.py "$PWD/_build/combined-visual"
+      - name: Full adaptive triplet and clear-image browser regression
+        run: |
+          python_bin=$(command -v python)
+          "$python_bin" -B tests/full_modes.py "$PWD" "$PWD/_build/full-modes-visual" \
+            --stamp "$RUNNER_TEMP/science-stamp.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -98,6 +103,7 @@ jobs:
             _build/registry-020-visual/
             _build/triplet-visual/
             _build/combined-visual/
+            _build/full-modes-visual/
             ${{ runner.temp }}/science-stamp.json
             ${{ runner.temp }}/moon-tree.json
           retention-days: 14

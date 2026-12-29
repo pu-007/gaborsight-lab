@@ -239,7 +239,7 @@ Unsafe attempt to load URL file:///…/index.html from frame with URL file:///�
 完整实验模式与四题演示彻底分开。以下验证在合入后的开发树执行，使用合成数据：
 
 - 单元与纯状态回归：`cd <Lab root> && moon fmt --check && moon check --deny-warn && moon test --target js --deny-warn`（当前 57 项）。新增覆盖三图完整协议配置合法性与独立存储键、会话推进到 2 次反转停止、阈值（中心对比度 0.34641016151377545、侧翼间距 2.7386127875258306λ、清晰图像 0.35777087639996635）与单位、JSON/CSV 字段、重启恢复与篡改拒绝、零有效作答返回 `no_valid_responses`。
-- 无头浏览器（WSL Linux Chromium，独立临时上下文）：打开 `/?mode=clear-full&session=a` 与 `/?mode=triplet&protocol=spacing-full&session=a`，核对同源入口文本（12 次有效作答或 2 次反转、相对对比度增量 / 侧翼中心距）、全屏校准（合成卡宽 401 CSS px、视距 500 mm）、练习不写入检查点、首次正式作答写入 `gabor-sight:clear:full:v1:a:registry:<SHA>` 与 `gabor-sight:triplet_flanker_spacing_2ifc_full_v1:v1:a:registry:<SHA>`，并核对阶梯配置与刺激条件字段。
+- 无头浏览器（WSL Linux Chromium，独立临时上下文）：运行仓库脚本 `python3 -B tests/full_modes.py <Lab 根> <证据目录> [--stamp <science-stamp.json>]`。脚本打开 `/?mode=clear-full&session=a` 与 `/?mode=triplet&protocol=spacing-full&session=a`，核对同源入口文本（12 次有效作答或 2 次反转、相对对比度增量 / 侧翼中心距）、全屏校准（合成卡宽 401 CSS px、视距 500 mm）、练习不写入检查点、按 7 次合成作答完成到 2 次反转停止、退出全屏、实际下载 JSON/CSV，并用独立 Python 重算阶梯、阈值、`log10_sd`、单位、校准与 CSV 行；修改阈值或估计原因的反例必须被拒绝。脚本同时保存两模式的 `00-entry.png` 与 `10-result.png`；仓内 `docs/images/full-*.webp` 由这些 PNG 以 `magick ... -quality 82` 转换，保留原始截图参数与脚本入口。CI 已加入该步骤并上传 `<证据目录>/{clear-full,spacing-full}/` 与 `_build/full-modes-visual/`。
 - 既有四题演示回归（`tests/clear_demo.py`、`tests/triplet-browser.mbtx`）保持原协议 ID、原存储键与原说明文字，仍按原脚本执行。
 
 ## 历史隔离组合

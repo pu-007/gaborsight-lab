@@ -36,7 +36,9 @@ Vue `4f2a801` 的 `single:clear` 路径默认 30 题。参考值默认 0.4，有
 - 存储键：`gabor-sight:clear:full:v1:<a 或 b>:registry:<ZIP SHA-256>`。练习独立、不落盘；重启、失焦、全屏退出、超时和保存失败沿用演示的恢复与重试规则；打开检查点在新校准后重试，不改阶梯。
 - 导出：JSON `protocol` 为 `clear_image_2ifc_full_v1`，含 `staircase_variable`、`reference_source`、`max_valid_trials`、`step_domain`、逐尝试阶梯转移与估计字段；CSV 使用 `relative_increment` 列与 `staircase_config_json`，不再写演示的 `linear_increment_step` 列（列集与演示不同）。
 - 与演示隔离：演示协议 `clear_image_2ifc_linear_demo_v1`、存储键 `gabor-sight:clear:linear-demo:v1:<a 或 b>:registry:<ZIP SHA-256>`、四题固定线性规则与 `estimator_unavailable` 语义保持不变；两类记录不能互相恢复或混算。
-- 测试：`moon test cmd/web --target js --deny-warn` 覆盖完整配置合法性、阈值计算、导出字段、恢复与篡改拒绝、零有效作答；WSL 无头 Chromium 验证同源入口说明、校准、练习、首次正式作答与 `gabor-sight:clear:full:v1:a:registry:<SHA>` 检查点写入。
+- 测试：`moon test cmd/web --target js --deny-warn` 覆盖完整配置合法性、阈值计算、导出字段、恢复与篡改拒绝、零有效作答；WSL 无头 Chromium 运行 `python3 -B tests/full_modes.py <Lab 根> <证据目录> [--stamp <science-stamp.json>]`，验证同源入口说明、校准、练习不落盘、按 7 次合成作答停止到 2 次反转、实际下载 JSON/CSV、独立 Python 复算和篡改拒绝，并保存 `00-entry.png` / `10-result.png`。文档使用该脚本生成的 1440×900 DPR 1 合成截图（WebP，质量 82）：
+
+![清晰图像完整实验结果页，显示阈值估计 0.357771（相对增量 Δ）与 7 条历史。](images/full-clear-result.webp)
 
 ## 记录和复算
 

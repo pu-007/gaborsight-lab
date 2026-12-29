@@ -77,7 +77,11 @@ fn main {
 - 记录：每次有效作答保存 `Session` 配置、应答序列、`session_step`、`transition_moved`、`transition_reversal`、停止原因和估计。阈值取所用反转水平的 log10 几何均值，`log10_sd` 为样本标准差；估计前要求会话已停止且至少使用 2 次反转，并检查边界命中占比。
 - 存储键：`gabor-sight:<完整协议 ID>:v1:<a 或 b>:registry:<ZIP SHA-256>`，与演示键和彼此独立。校验时重放每个计划、布局、校准与阶梯转移；切换协议或槽、篡改步长或计划均拒绝恢复。
 - 导出：JSON 的 `protocol` 为完整协议 ID，`result.threshold_unit` 按协议给出 `michelson_ratio` 或 `lambda`；侧翼间距另输出 `threshold_deg`。CSV 追加同样的阶梯与估计列，`staircase_config_json` 保留可独立复算的配置。零有效作答返回 `no_valid_responses`，不会写出数值阈值。
-- 测试：`moon test cmd/web --target js --deny-warn` 覆盖完整模式的独立键、会话推进与反转停止、阈值/单位、导出字段、重启恢复、篡改拒绝和零有效作答缺失；WSL 无头 Chromium 另验证同源入口、文本说明、校准、练习与首次正式作答写入独立存储键。四题演示的旧协议、存储键和行为保持不变。
+- 测试：`moon test cmd/web --target js --deny-warn` 覆盖完整模式的独立键、会话推进与反转停止、阈值/单位、导出字段、重启恢复、篡改拒绝和零有效作答缺失；WSL 无头 Chromium 另运行 `python3 -B tests/full_modes.py <Lab 根> <证据目录> [--stamp <science-stamp.json>]`，验证同源入口、文本说明、校准、练习、7 次合成作答到反转停止、实际下载 JSON/CSV、独立复算与篡改拒绝，并保存截图。文档使用该脚本生成的 1440×900 DPR 1 合成截图（WebP，质量 82）：
+
+![三图完整实验（固定对比度调间距）结果页，显示阈值估计 2.738613λ 与 7 条历史。](images/full-spacing-result.webp)
+
+四题演示的旧协议、存储键和行为保持不变。
 
 ## 正式依赖与浏览器复跑
 

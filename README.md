@@ -105,7 +105,15 @@ python3 -m http.server 4178 --bind 127.0.0.1
 | 单图实验 · 三图匹配对照 | `triplet_unflanked_control_2ifc_full_v1` | 同中心对比度线性配置 | `michelson_ratio` |
 | 清晰图像实验 | `clear_image_2ifc_full_v1` | 几何，起始 Δ 0.4，范围 0.02–1.0，乘数 0.8 与 1.25，反转目标 2，有效上限 12 | `relative_increment` |
 
+![清晰图像完整实验结果页：有效 7 次，达到 2 次反转停止，阈值估计 0.357771（相对增量 Δ），下方是 7 条会话历史与导出按钮。](docs/images/full-clear-result.webp)
+
+*清晰图像完整实验的真实无头截图（1440×900，DPR 1，合成校准 401 CSS px / 500 mm；7 次合成作答顺序为 对、对、对、错、对、对、对；脚本 `tests/full_modes.py` 由 `--quality 82` WebP 转换，见[完整模式测试](docs/testing.md#三图与清晰图像完整实验模式)。)*
+
 完整模式从首页进入后使用同一校准、练习、作答、恢复、历史和 JSON/CSV 导出路径；练习不写入记录。导出包含可重放的 `staircase_config` 与阈值、`log10_sd`、反转数及缺失原因；零有效作答返回 `no_valid_responses`，不会生成数值阈值。原四题演示仍使用原协议 ID、四题固定规则与无阈值字段，可对照 [三图协议](docs/three-target.md) 和[清晰图像](docs/clear-image.md)。[完整模式记录与测试](docs/testing.md#三图与清晰图像完整实验模式)
+
+![三图完整实验（固定对比度调间距）结果页：有效 7 次，达到 2 次反转停止，阈值估计 2.738613λ。](docs/images/full-spacing-result.webp)
+
+*三图固定对比度调间距完整实验的合成结果截图（同一脚本与视口；JSON 同时给出 `threshold_deg`，CSV 含协议列与 `staircase_config_json`）。[三图协议](docs/three-target.md#完整实验模式与演示分开)*
 
 ## 移图与拥挤演示
 
