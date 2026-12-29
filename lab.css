@@ -11,7 +11,7 @@ button { border-radius: 8px; font: inherit; font-weight: 550; color: #164643; bo
 button:hover { background: #deece7; }
 button:focus-visible { outline: 3px solid #b5582d; outline-offset: 3px; }
 #session-result:focus { outline: 3px solid #b5582d; outline-offset: 3px; }
-button:disabled { background: #164643; border-color: #164643; color: white; cursor: default; }
+button:disabled { background: #dbe5e0; border-color: #b8cbc5; color: #6b7f7a; cursor: not-allowed; }
 .options, section { display: flex; gap: .6rem; }
 section { margin: 1.4rem 0; gap: clamp(.5rem, 2vw, 1.4rem); }
 article { flex: 1; padding: clamp(.55rem, 2vw, 1.4rem); border: 1px solid #cedad5; background: #fff; border-radius: 14px; }
