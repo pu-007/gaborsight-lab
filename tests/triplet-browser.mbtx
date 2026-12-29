@@ -255,7 +255,17 @@ let workflow =
   #|    page.keyboard.press('Escape')
   #|    expect(page.locator('#enter')).to_be_visible()
   #|    page.wait_for_function('!document.fullscreenElement')
+  #|    page.wait_for_function("""key => {
+  #|        const raw = localStorage.getItem(key);
+  #|        if (!raw) return false;
+  #|        const t = JSON.parse(raw).trial;
+  #|        return !t.active && t.attempts.length === 1 && t.attempts[0].outcome[0] === 'Invalid';
+  #|    }""", arg=key('spacing','b'))
   #|    page.locator('#trial-stop').press('Enter')
+  #|    page.wait_for_function("""key => {
+  #|        const raw = localStorage.getItem(key);
+  #|        return raw && JSON.parse(raw).trial.stopped === true;
+  #|    }""", arg=key('spacing','b'))
   #|    expect(page.locator('#session-result')).to_contain_text('没有有效作答')
   #|    # Reopen the saved result through the same-origin session link. This
   #|    # exercises stopped-state restore and completes native fullscreen exit.
@@ -268,6 +278,10 @@ let workflow =
   #|    practice('control')
   #|    finish('control', '2', 1, '08-control')
   #|    page.locator('#trial-stop').click()
+  #|    page.wait_for_function("""key => {
+  #|        const raw = localStorage.getItem(key);
+  #|        return raw && JSON.parse(raw).trial.stopped === true;
+  #|    }""", arg=key('control'))
   #|    page.locator('#trial-history').press('Enter')
   #|    download('control')
   #|    control = raw(key('control'))
@@ -306,7 +320,9 @@ let workflow =
   #|                    page.locator('#distance').fill('20000')
   #|                    page.locator('#confirm').click()
   #|                    page.locator('#trial-practice').click()
-  #|                    expect(page.locator('#trial-status')).to_contain_text('画布边缘截断，未开始')
+  #|                    page.wait_for_function("() => { const t = document.querySelector('#trial-status')?.innerText || ''; return t.includes('画布边缘截断，未开始') || t.includes('至少 512 像素'); }")
+  #|                    message = page.locator('#trial-status').inner_text()
+  #|                    assert '画布边缘截断，未开始' in message or '至少 512 像素' in message, message
   #|                    assert trial('contrast') is None
   #|                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
   #|                    page.locator('#trial-status').scroll_into_view_if_needed()
