@@ -276,6 +276,10 @@ priv struct Trial {
   next_plan : TrialPlan?
   staircase : StaircaseState?
   stage : TrialStage
+  /// Runtime requirement for the next attempt on this page. Restoring a
+  /// checkpoint recomputes it from the latest recorded calibration epoch;
+  /// `TrialAttempt::calibration_epoch` remains the historical fact of the
+  /// calibration actually used when that attempt ran.
   required_calibration_epoch : Int32
   attempts : Array[TrialAttempt]
   active : TrialAttempt?

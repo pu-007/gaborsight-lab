@@ -120,48 +120,129 @@ fn clear_full_protocol_copy() -> ProtocolCopy {
 }
 
 ///|
-fn triplet_demo_protocol_copy(protocol : TripletProtocol) -> ProtocolCopy {
-  let count_text = "每个会话最多 " +
-    single_plan_count.to_string() +
-    " 次有效作答（演示协议）。"
-  {
-    instructions: (match protocol {
-      CenterContrast | CenterContrastFull =>
-        "两段都有同一对侧翼，中心到单翼为 3σ（0.6°）。中心对比度从 0.4 开始，每步 0.1，范围 0.1–0.6。" +
-        count_text
-      FlankerSpacing | FlankerSpacingFull =>
-        "两段都有同一对侧翼，中心对比度 0.4，侧翼各为 0.2。中心到单翼的距离从 3λ（0.5°）开始，每步 0.5λ，范围 2–6λ。" +
-        count_text
-      UnflankedControl | UnflankedControlFull =>
-        "单独呈现与固定间距协议匹配的中心目标。中心对比度从 0.4 开始，每步 0.1，范围 0.1–0.6。" +
-        count_text
-    }) +
-    "连续答对三次降低调节量，答错一次提高调节量。每次调整后重新计连对。",
+/// Demo configurations keep the four-plan presentation range separate from
+/// the full Science session configurations. Both sets of copy derive from
+/// these records and the protocol condition builder, so copy cannot drift
+/// away from the staircase that is actually run.
+fn triplet_demo_config_record(
+  protocol : TripletProtocol,
+) -> SessionConfigRecord {
+  if protocol.is_spacing() {
+    {
+      start_level: 3.0,
+      min_level: 2.0,
+      max_level: 6.0,
+      step_domain: Some("linear"),
+      decrease_ratio: None,
+      increase_ratio: None,
+      decrease_step: Some(0.5),
+      increase_step: Some(0.5),
+      target_reversals: 2,
+      max_valid_trials: single_plan_count,
+      discard_initial_reversals: 0,
+      min_used_reversals: 2,
+    }
+  } else {
+    {
+      start_level: 0.4,
+      min_level: 0.1,
+      max_level: 0.6,
+      step_domain: Some("linear"),
+      decrease_ratio: None,
+      increase_ratio: None,
+      decrease_step: Some(0.1),
+      increase_step: Some(0.1),
+      target_reversals: 2,
+      max_valid_trials: single_plan_count,
+      discard_initial_reversals: 0,
+      min_used_reversals: 2,
+    }
   }
 }
 
 ///|
-fn triplet_protocol_copy(protocol : TripletProtocol) -> ProtocolCopy {
-  guard protocol.is_full() else { return triplet_demo_protocol_copy(protocol) }
-  let config = triplet_session_config_record(protocol)
-  let condition = match protocol {
-    CenterContrast | CenterContrastFull =>
-      "两段都有同一对侧翼，中心到单翼为 3σ（0.6°）。"
-    FlankerSpacing | FlankerSpacingFull =>
-      "两段都有同一对侧翼，中心对比度 0.4，侧翼各为 0.2。"
-    UnflankedControl | UnflankedControlFull =>
-      "单独呈现与固定间距协议匹配的中心目标。"
-  }
-  let level_name = if protocol.is_spacing() {
-    "侧翼中心距（λ，导出同时给出换算后的度）"
+fn triplet_condition_copy(
+  protocol : TripletProtocol,
+  config : SessionConfigRecord,
+) -> String {
+  let spacing_input = if protocol.is_spacing() {
+    Some(config.start_level)
   } else {
-    "中心对比度（Michelson）"
+    None
+  }
+  let condition = triplet_condition(protocol, spacing_input)
+  match (protocol, condition.spacing) {
+    (CenterContrast | CenterContrastFull, Some(spacing)) =>
+      "两段都有同一对侧翼，中心到单翼为 3σ（" +
+      spacing.center_to_flanker_deg.to_string() +
+      "°）。"
+    (FlankerSpacing | FlankerSpacingFull, Some(_)) =>
+      "两段都有同一对侧翼，中心对比度 " +
+      triplet_fixed_center_contrast.to_string() +
+      "，侧翼各为 " +
+      condition.flank_contrast.unwrap_or(triplet_flank_contrast).to_string() +
+      "。"
+    (UnflankedControl | UnflankedControlFull, _) =>
+      "单独呈现与固定间距协议匹配的中心目标。"
+    _ => "两段都有同一对侧翼。"
+  }
+}
+
+///|
+fn triplet_level_copy(
+  protocol : TripletProtocol,
+  config : SessionConfigRecord,
+) -> String {
+  let value = fn(number : Double) {
+    if protocol.is_spacing() {
+      number.to_string() + "λ"
+    } else {
+      number.to_string()
+    }
+  }
+  let name = if protocol.is_spacing() {
+    "侧翼中心距"
+  } else {
+    "中心对比度"
+  }
+  let step = match
+    (config_domain_name(config), config.decrease_step, config.increase_step) {
+    ("linear", Some(decrease), Some(increase)) if decrease == increase =>
+      value(decrease)
+    ("linear", Some(decrease), Some(increase)) =>
+      value(decrease) + "（下降）或 " + value(increase) + "（上升）"
+    _ => protocol_step_text(config)
+  }
+  name +
+  "从 " +
+  value(config.start_level) +
+  " 开始，连续答对三次降低调节量，答错一次提高调节量；每步 " +
+  step +
+  "，范围 " +
+  value(config.min_level) +
+  "–" +
+  value(config.max_level)
+}
+
+///|
+fn triplet_protocol_copy(protocol : TripletProtocol) -> ProtocolCopy {
+  let full = protocol.is_full()
+  let config = if full {
+    triplet_session_config_record(protocol)
+  } else {
+    triplet_demo_config_record(protocol)
+  }
+  let limit = if full {
+    protocol_limit_text(config) + "。"
+  } else {
+    "每个会话最多 " +
+    config.max_valid_trials.to_string() +
+    " 次有效作答（演示协议）。"
   }
   {
-    instructions: condition +
-    protocol_limit_text(config) +
-    "。" +
-    protocol_level_text(config, level_name) +
-    "。",
+    instructions: triplet_condition_copy(protocol, config) +
+    limit +
+    triplet_level_copy(protocol, config) +
+    "。每次调整后重新计连对。",
   }
 }

@@ -245,6 +245,17 @@ fn LabSession::practice_required(self : LabSession) -> Bool {
 }
 
 ///|
+fn LabSession::calibrated(self : LabSession) -> Bool {
+  self.calibration.confirmed is Some(_) &&
+  self.epoch >= self.trial.required_calibration_epoch
+}
+
+///|
+fn LabSession::phase(self : LabSession) -> SessionPhase {
+  session_phase(self.trial, self.calibrated(), self.practice_required())
+}
+
+///|
 fn session_trial_update(
   state : LabSession,
   trial : Trial,
@@ -682,6 +693,7 @@ fn trial_controls(
     }
   }
   let practice = session.can_practice()
+  let phase = session.phase()
   let state = if practice { session.practice.unwrap() } else { formal }
   let confirmed = session.calibration.confirmed is Some(_)
   let can_start = confirmed &&
@@ -689,7 +701,12 @@ fn trial_controls(
     session.pending_save is None &&
     !session.practice_active()
   let label = match state.stage {
-    Ready => state.notice
+    Ready =>
+      if state.notice.is_empty() {
+        phase.description()
+      } else {
+        state.notice
+      }
     Retry if can_start =>
       // Checkpoints saved before recalibration retain the original instruction.
       match state.notice.strip_suffix("请重新校准后重试原计划。") {
@@ -815,6 +832,12 @@ fn trial_controls(
   }
   @html.div(
     [
+      @html.small(
+        id="trial-phase",
+        class="session-phase",
+        attrs=@html.Attrs::build().role("status"),
+        phase.label(),
+      ),
       @html.div(
         id="trial-status",
         class=if clear && state.stage == Answer { "clear-answer" } else { "" },
@@ -831,7 +854,7 @@ fn trial_controls(
         formal.active is None &&
         formal.stop_reason() != "" {
         [
-          result_view(formal),
+          result_view(formal, phase~),
           @html.button(
             id="trial-history",
             on_click=emit(Calibrate(Request(false))),

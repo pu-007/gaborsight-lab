@@ -296,3 +296,270 @@ test "zero valid attempts leave the clear full threshold missing" {
   let json = session_json(SessionB, stopped)
   assert_true(json.contains("\"threshold\": null"))
 }
+
+///|
+test "clear full export derives contrasts and keeps provenance out of the checkpoint" {
+  guard clear_full_training(SessionA) is Some(training) else { return }
+  let trial = play_session(
+    training.fresh,
+    [true, true, true, false, true, true, true],
+    training.advance,
+  )
+  let parsed : Json = @json.parse(session_json(SessionA, trial))
+  guard parsed
+    is {
+      "protocol": String(protocol),
+      "result": {
+        "reference_source": String(reference_source),
+        "relative_increment_definition": String(definition),
+        "staircase_variable": String(variable),
+        "max_valid_trials": Number(max_trials, ..),
+        "step_domain": String(domain),
+        "threshold": Number(threshold, ..),
+        "threshold_reason": String(threshold_reason),
+        "threshold_unit": String(unit),
+        "staircase_algorithm_version": String(algorithm),
+        "staircase_stop_reason": String(stop),
+        "staircase_config": config_json,
+        ..
+      },
+      "checkpoint": { "trial": { "attempts": Array(attempts), .. }, .. },
+      ..
+    } else {
+    fail("unexpected clear full export shape")
+  }
+  assert_eq(protocol, "clear_image_2ifc_full_v1")
+  assert_eq(reference_source, "fixed_protocol_reference")
+  assert_eq(definition, clear_increment_definition)
+  assert_eq(variable, "relative_increment")
+  assert_eq(max_trials.to_int(), 12)
+  assert_eq(domain, "geometric")
+  assert_eq(threshold_reason, "estimated")
+  assert_eq(unit, "relative_increment")
+  assert_eq(algorithm, @staircase.algorithm_version)
+  assert_eq(stop, "ReversalTarget")
+  assert_true((threshold - 0.128.sqrt()).abs() < 1.0e-12)
+  guard config_json
+    is {
+      "start_level": Number(start, ..),
+      "min_level": Number(minimum, ..),
+      "max_level": Number(maximum, ..),
+      "target_reversals": Number(reversals, ..),
+      "max_valid_trials": Number(limit, ..),
+      ..
+    } else {
+    fail("staircase config missing")
+  }
+  assert_eq(start, 0.4)
+  assert_eq(minimum, 0.02)
+  assert_eq(maximum, 1.0)
+  assert_eq(reversals.to_int(), 2)
+  assert_eq(limit.to_int(), 12)
+  for attempt in attempts {
+    guard attempt
+      is {
+        "target": String(target),
+        "staircase_before": { "contrast": Number(level, ..), .. },
+        "plan_snapshot": {
+          "contrast": Number(plan_level, ..),
+          "clear_stimulus": {
+            "reference_contrast": Number(reference, ..),
+            "first_contrast": Number(first, ..),
+            "second_contrast": Number(second, ..),
+            ..
+          },
+          ..
+        },
+        ..
+      } else {
+      fail("attempt snapshot missing clear stimulus")
+    }
+    assert_eq(reference, 0.4)
+    assert_eq(plan_level, level)
+    let high = 0.4 * (1.0 + level)
+    let low = 0.4 / (1.0 + level)
+    if target == "First" {
+      assert_true((first - high).abs() < 1.0e-12)
+      assert_true((second - low).abs() < 1.0e-12)
+    } else {
+      assert_true((first - low).abs() < 1.0e-12)
+      assert_true((second - high).abs() < 1.0e-12)
+    }
+  }
+  let raw = history_record(training.storage, trial)
+  assert_false(raw.contains("reference_source"))
+  assert_false(raw.contains("\"threshold\""))
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("fixed_protocol_reference"))
+  assert_true(csv.contains("first_contrast"))
+  assert_true(csv.contains("second_contrast"))
+}
+
+///|
+test "spacing full export keeps spacing inputs, unit and degree conversion" {
+  let initial = triplet_session_initial(FlankerSpacingFull, SessionA)
+  let plan = triplet_plan(
+    FlankerSpacingFull,
+    1,
+    initial,
+    build=science_050_build,
+  )
+  let fresh = trial_state(plan, staircase=initial, frequency_cpd=6)
+  let trial = play_session(
+    fresh,
+    [true, true, true, false, true, true, true],
+    triplet_session_advance,
+  )
+  let parsed : Json = @json.parse(session_json(SessionA, trial))
+  guard parsed
+    is {
+      "protocol": String(protocol),
+      "result": {
+        "threshold": Number(threshold, ..),
+        "threshold_deg": Number(threshold_deg, ..),
+        "threshold_unit": String(unit),
+        "log10_sd": Number(sd, ..),
+        "threshold_reason": String(reason),
+        "staircase_config": {
+          "start_level": Number(start, ..),
+          "max_level": Number(maximum, ..),
+          "decrease_step": Number(step, ..),
+          ..
+        },
+        ..
+      },
+      "checkpoint": { "trial": { "attempts": Array(attempts), .. }, .. },
+      ..
+    } else {
+    fail("unexpected spacing full export shape")
+  }
+  assert_eq(protocol, "triplet_flanker_spacing_2ifc_full_v1")
+  assert_eq(unit, "lambda")
+  assert_eq(reason, "estimated")
+  assert_close_double(start, 3.0)
+  assert_close_double(maximum, 8.0)
+  assert_close_double(step, 0.5)
+  assert_true((threshold - 2.7386127875258306).abs() < 1.0e-12)
+  assert_true((threshold_deg - threshold / 6.0).abs() < 1.0e-12)
+  assert_true(sd.is_finite())
+  for attempt in attempts {
+    guard attempt
+      is {
+        "staircase_before": { "spacing_lambda": Number(before, ..), .. },
+        "staircase_after": { "spacing_lambda": Number(after, ..), .. },
+        "plan_snapshot": {
+          "contrast": Number(plan_contrast, ..),
+          "triplet": {
+            "protocol": String(condition_protocol),
+            "spacing": {
+              "value": Number(value, ..),
+              "unit": String(spacing_unit),
+              "center_to_flanker_deg": Number(center, ..),
+              "flanker_span_deg": Number(span, ..),
+              ..
+            },
+            "flank_contrast": Number(flank, ..),
+            ..
+          },
+          ..
+        },
+        ..
+      } else {
+      fail("attempt snapshot missing spacing")
+    }
+    assert_eq(condition_protocol, "FlankerSpacingFull")
+    assert_eq(spacing_unit, "lambda")
+    assert_close_double(value, before)
+    assert_close_double(center, before / 6.0)
+    assert_close_double(span, 2.0 * center)
+    assert_close_double(flank, 0.2)
+    assert_close_double(plan_contrast, 0.4)
+    assert_true(after >= 2.0 && after <= 8.0)
+  }
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("spacing_before_lambda"))
+  assert_true(csv.contains("threshold_deg") == false)
+  assert_true(csv.contains(",2.738612"))
+}
+
+///|
+test "full mode missing threshold reasons remain explicit" {
+  let initial = triplet_session_initial(FlankerSpacingFull, SessionA)
+  let plan = triplet_plan(
+    FlankerSpacingFull,
+    1,
+    initial,
+    build=science_050_build,
+  )
+  let fresh = trial_state(plan, staircase=initial, frequency_cpd=6)
+  let trial = play_session(
+    fresh,
+    [true, true, true, true, true, true, true, true, true, true, true, true],
+    triplet_session_advance,
+  )
+  assert_eq(trial.stop_reason(), "valid_trial_limit")
+  let estimate = session_estimate(trial).unwrap()
+  assert_eq(estimate.reason, @staircase.InsufficientReversals)
+  assert_true(estimate.threshold is None)
+  assert_eq(trial.threshold_reason(), "insufficient_reversals")
+  let json = session_json(SessionA, trial)
+  assert_true(json.contains("\"threshold\": null"))
+  assert_true(json.contains("insufficient_reversals"))
+  assert_true(json.contains("InsufficientReversals"))
+  assert_false(json.contains("\"threshold_deg\""))
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("insufficient_reversals"))
+  assert_false(csv.contains("threshold_deg"))
+
+  let center_initial = triplet_session_initial(CenterContrastFull, SessionA)
+  let center_plan = triplet_plan(
+    CenterContrastFull,
+    1,
+    center_initial,
+    build=science_050_build,
+  )
+  let center_fresh = trial_state(
+    center_plan,
+    staircase=center_initial,
+    frequency_cpd=6,
+  )
+  let started = trial_transition(center_fresh, Begin(Some(1), true, 100))
+  let interrupted = trial_transition(started, Interrupt(FullscreenExit, 200))
+  let stopped = interrupted.stop()
+  assert_eq(stopped.threshold_reason(), "no_valid_responses")
+  let zero_json = session_json(SessionA, stopped)
+  assert_true(zero_json.contains("\"threshold\": null"))
+  assert_true(zero_json.contains("no_valid_responses"))
+  assert_true(zero_json.contains("NoValidResponses"))
+}
+
+///|
+test "session phase labels cover calibration, interruption, recovery and finish" {
+  let plan = triplet_plan(
+    CenterContrastFull,
+    1,
+    triplet_session_initial(CenterContrastFull, SessionA),
+    build=science_050_build,
+  )
+  let fresh = trial_state(plan, frequency_cpd=6)
+  assert_eq(session_phase(fresh, false, false).label(), "等待校准")
+  assert_eq(session_phase(fresh, true, true).label(), "等待练习")
+  assert_eq(session_phase(fresh, true, false).label(), "尚未开始")
+  let active = trial_transition(fresh, Begin(Some(1), true, 100))
+  assert_eq(session_phase(active, true, false).label(), "正式训练中")
+  let interrupted = trial_transition(active, Interrupt(FocusLost, 200))
+  assert_eq(session_phase(interrupted, true, false).label(), "已中断")
+  let restarted = trial_transition(active, Interrupt(PageRestart, 200))
+  assert_eq(session_phase(restarted, true, false).label(), "等待恢复")
+  let finished = { ..fresh, stopped: Some(true), }
+  assert_eq(session_phase(finished, true, false).label(), "已结束")
+  assert_eq(
+    session_phase(fresh, false, false, read_only=true).label(),
+    "历史只读",
+  )
+}
+
+///|
+fn assert_close_double(actual : Double, expected : Double) -> Unit raise {
+  assert_true((actual - expected).abs() < 1.0e-12)
+}

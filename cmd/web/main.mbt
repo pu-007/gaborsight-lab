@@ -36,6 +36,7 @@ fn lab(
   let initial : Preview = { protocol: Detection, target_first: true, }
   let training_page = training is Some(_)
   let clear_ready = (clear_requested || clear_full_requested) && training_page
+  let clear_demo = clear_requested && training_page
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
   let storage = training.map(fn(config) { config.storage })
   let has_legacy = match storage {
@@ -134,7 +135,7 @@ fn lab(
         adjust,
         extra?,
         training_page~,
-        clear_ready~,
+        clear_ready=clear_demo,
         attrs~,
       )
     }
@@ -404,7 +405,7 @@ fn lab(
                 []
               },
               ..if session.storage_blocked ||
-                (clear_ready && session.trial.attempts.is_empty()) {
+                (clear_demo && session.trial.attempts.is_empty()) {
                 []
               } else {
                 [
@@ -413,7 +414,11 @@ fn lab(
                   } else {
                     []
                   },
-                  session_history(session.trial, dispatch),
+                  session_history(
+                    session.trial,
+                    dispatch,
+                    phase=session.phase(),
+                  ),
                 ]
               },
             ]

@@ -32,6 +32,90 @@ fn AttemptOutcome::reason(self : AttemptOutcome) -> String {
 }
 
 ///|
+/// One explicit public state for the page. Runtime calibration requirements
+/// belong to this page; historical attempts keep their recorded epochs.
+priv enum SessionPhase {
+  SessionNotStarted
+  AwaitingCalibration
+  AwaitingPractice
+  FormalRunning
+  Interrupted
+  AwaitingRecovery
+  Finished
+  HistoryReadOnly
+}
+
+///|
+fn SessionPhase::label(self : SessionPhase) -> String {
+  match self {
+    SessionNotStarted => "尚未开始"
+    AwaitingCalibration => "等待校准"
+    AwaitingPractice => "等待练习"
+    FormalRunning => "正式训练中"
+    Interrupted => "已中断"
+    AwaitingRecovery => "等待恢复"
+    Finished => "已结束"
+    HistoryReadOnly => "历史只读"
+  }
+}
+
+///|
+fn SessionPhase::description(self : SessionPhase) -> String {
+  match self {
+    SessionNotStarted =>
+      "尚未开始：完成校准与练习后开始正式训练。"
+    AwaitingCalibration =>
+      "等待校准：请完成本次全屏校准后继续。"
+    AwaitingPractice =>
+      "等待练习：先完成练习题，再开始正式训练。"
+    FormalRunning =>
+      "正式训练中：已保存的作答保存在本浏览器。"
+    Interrupted =>
+      "已中断：上一次尝试无效，重新校准后可重试原计划。"
+    AwaitingRecovery =>
+      "等待恢复：页面关闭或刷新时存在开放尝试，重新校准后可重试原计划。"
+    Finished => "已结束：会话已按停止规则结束。"
+    HistoryReadOnly =>
+      "历史只读：早期来源记录可查阅和导出，不能在本构建续跑。"
+  }
+}
+
+///|
+fn session_phase(
+  trial : Trial,
+  calibrated : Bool,
+  practice_required : Bool,
+  read_only~ : Bool = false,
+) -> SessionPhase {
+  if read_only {
+    return HistoryReadOnly
+  }
+  if trial.active is Some(_) {
+    return FormalRunning
+  }
+  if trial.stopped == Some(true) ||
+    (trial.stage == Complete && trial.next_plan is None) {
+    return Finished
+  }
+  if trial.stage == Retry {
+    match trial.attempts.last() {
+      Some({ outcome: Invalid(PageRestart), .. }) => return AwaitingRecovery
+      _ => return Interrupted
+    }
+  }
+  if !calibrated {
+    return AwaitingCalibration
+  }
+  if trial.stage == Ready && practice_required {
+    return AwaitingPractice
+  }
+  if trial.stage == Complete && trial.next_plan is Some(_) {
+    return FormalRunning
+  }
+  SessionNotStarted
+}
+
+///|
 fn Trial::stop_reason(self : Trial) -> String {
   if self.stopped == Some(true) {
     "user_stopped"
@@ -89,7 +173,11 @@ fn trial_threshold_unit(trial : Trial) -> String {
 }
 
 ///|
-fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
+fn result_view(
+  trial : Trial,
+  phase~ : SessionPhase = SessionNotStarted,
+  focusable~ : Bool = false,
+) -> @rabbita.Html {
   let frequency = trial.frequency_cpd.unwrap_or(0.0)
   let clear = trial.plan.clear_stimulus is Some(_)
   let clear_full = trial_is_clear_full(trial)
@@ -103,7 +191,7 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
     "reversal_target" => "已达到反转次数，会话停止。"
     "valid_trial_limit" => "已达到有效试次上限。"
     "plan_exhausted" => "已完成本会话的全部计划。"
-    _ => "会话进行中。"
+    _ => phase.description()
   }
   let estimate = session_estimate(trial)
   let unit = match trial.plan.triplet {
@@ -664,6 +752,7 @@ extern "js" fn download_history(
 fn session_history(
   trial : Trial,
   emit : @cmd.Emit[SessionMsg],
+  phase~ : SessionPhase = SessionNotStarted,
 ) -> @rabbita.Html {
   let valid = trial.accepted_responses
   let invalid = trial.attempts.length() - valid
@@ -770,8 +859,14 @@ fn session_history(
   @html.div(
     id="session-history",
     [
+      @html.p(
+        id="session-phase-status",
+        class="session-phase",
+        attrs=@html.Attrs::build().role("status"),
+        phase.label(),
+      ),
       ..if trial.formal_session() {
-        [result_view(trial, focusable=true)]
+        [result_view(trial, phase~, focusable=true)]
       } else {
         []
       },
@@ -807,6 +902,16 @@ fn session_history(
           "导出 CSV",
         ),
       ]),
+      ..if !can_export {
+        [
+          @html.p(
+            id="export-unavailable",
+            "尚无已保存的尝试；完成一次尝试后可导出。",
+          ),
+        ]
+      } else {
+        []
+      },
     ],
   )
 }

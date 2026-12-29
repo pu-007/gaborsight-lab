@@ -94,15 +94,27 @@ test "history accepts fractional buffer card widths and a new calibration epoch"
       calibration_epoch: 2,
     }),
   }
-  let restored = restore_trial(
-    training.storage,
-    history_record(training.storage, later),
-  ).unwrap()
+  let raw = history_record(training.storage, later)
+  let restored = restore_trial(training.storage, raw).unwrap()
   assert_true(
     restored.plan == second.plan && restored.staircase == second.staircase,
   )
+  // The page requirement advances for the next attempt, while the recorded
+  // calibration facts of completed and interrupted attempts stay unchanged.
   assert_eq(restored.required_calibration_epoch, 3)
   assert_true(restored.attempts[1].outcome == Invalid(PageRestart))
+  assert_eq(restored.attempts[0].calibration_epoch, 1)
+  assert_eq(restored.attempts[1].calibration_epoch, 2)
+  assert_true(restored.attempts[0].calibration == Some(history_cal))
+  assert_true(restored.attempts[1].calibration == Some(changed))
+  let restored_again = restore_trial(training.storage, raw).unwrap()
+  assert_eq(restored_again.required_calibration_epoch, 3)
+  assert_true(restored_again.attempts == restored.attempts)
+  assert_true(
+    session_json(training.storage.slot, restored).contains(
+      "\"calibration_epoch\": 2",
+    ),
+  )
 }
 
 ///|

@@ -55,7 +55,7 @@ fn legacy_history(storage : TrialStorage) -> @rabbita.Val[@rabbita.Html] {
                 on_click=emit(ExportOriginal),
                 "下载原始检查点",
               ),
-              session_history(trial, emit),
+              session_history(trial, emit, phase=HistoryReadOnly),
             ]
           None =>
             [

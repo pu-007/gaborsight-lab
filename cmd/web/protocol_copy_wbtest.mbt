@@ -42,7 +42,7 @@ test "fixed demonstration protocols keep their four-trial copy" {
   assert_true(clear.contains("最多 4 次有效作答（演示协议）"))
   assert_true(clear.contains("固定参考 0.4"))
   for protocol in [CenterContrast, FlankerSpacing, UnflankedControl] {
-    let copy = triplet_demo_protocol_copy(protocol).instructions
+    let copy = triplet_protocol_copy(protocol).instructions
     assert_true(copy.contains("最多 4 次有效作答（演示协议）"))
     assert_true(copy.contains("连续答对三次降低调节量"))
   }
@@ -67,4 +67,64 @@ test "protocol copy derives limits and step wording from a config" {
   let text = protocol_level_text(linear, "偏移幅值（°）")
   assert_true(text.contains("从 1 开始"))
   assert_true(text.contains("范围 0.2–1.5"))
+}
+
+///|
+test "triplet copy derives ranges from demo and full protocol configs" {
+  let cases = [
+    (
+      CenterContrast,
+      "0.1–0.6",
+      "每步 0.1",
+      "4 次有效作答（演示协议）",
+    ),
+    (
+      CenterContrastFull,
+      "0.1–0.9",
+      "每步 0.1",
+      "12 次有效作答或达到 2 次反转",
+    ),
+    (
+      FlankerSpacing,
+      "2λ–6λ",
+      "每步 0.5λ",
+      "4 次有效作答（演示协议）",
+    ),
+    (
+      FlankerSpacingFull,
+      "2λ–8λ",
+      "每步 0.5λ",
+      "12 次有效作答或达到 2 次反转",
+    ),
+    (
+      UnflankedControl,
+      "0.1–0.6",
+      "每步 0.1",
+      "4 次有效作答（演示协议）",
+    ),
+    (
+      UnflankedControlFull,
+      "0.1–0.9",
+      "每步 0.1",
+      "12 次有效作答或达到 2 次反转",
+    ),
+  ]
+  for (protocol, range, step, limit) in cases {
+    let copy = triplet_protocol_copy(protocol).instructions
+    assert_true(copy.contains(range))
+    assert_true(copy.contains(step))
+    assert_true(copy.contains(limit))
+    if protocol.is_full() {
+      assert_true(!copy.contains("演示协议"))
+      if protocol.is_spacing() {
+        assert_true(!copy.contains("2λ–6λ"))
+      } else {
+        assert_true(!copy.contains("0.1–0.6"))
+      }
+    } else if protocol.is_spacing() {
+      assert_true(!copy.contains("2λ–8λ"))
+    } else {
+      assert_true(!copy.contains("0.1–0.9"))
+    }
+  }
 }

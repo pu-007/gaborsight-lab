@@ -2,6 +2,20 @@
 let triplet_protocol_version = 1
 
 ///|
+/// Fixed stimulus values shared by the three-Gabor conditions. Copy derives
+/// its displayed contrast and frequency from these same values.
+let triplet_fixed_center_contrast = 0.4
+
+///|
+let triplet_flank_contrast = 0.2
+
+///|
+let triplet_frequency_cpd = 6.0
+
+///|
+let triplet_sigma_deg = 0.2
+
+///|
 fn TripletProtocol::id(self : TripletProtocol) -> String {
   match self {
     CenterContrast => "triplet_center_contrast_2ifc"
@@ -79,8 +93,8 @@ fn triplet_condition(
   protocol : TripletProtocol,
   lambda : Double?,
 ) -> TripletCondition {
-  let frequency_cpd = 6.0
-  let sigma_u_deg = 0.2
+  let frequency_cpd = triplet_frequency_cpd
+  let sigma_u_deg = triplet_sigma_deg
   let spacing = match protocol {
     UnflankedControl | UnflankedControlFull => None
     CenterContrast | CenterContrastFull | FlankerSpacing | FlankerSpacingFull => {
@@ -107,12 +121,12 @@ fn triplet_condition(
     spacing,
     frequency_cpd,
     sigma_u_deg,
-    sigma_v_deg: 0.2,
+    sigma_v_deg: triplet_sigma_deg,
     direction_deg: 0,
     phase_deg: 0,
     support_radius_deg: 0.75,
     axis: "horizontal",
-    flank_contrast: spacing.map(_ => 0.2),
+    flank_contrast: spacing.map(_ => triplet_flank_contrast),
     background_linear: 0.5,
     quantization: "nearest",
   }
@@ -187,7 +201,13 @@ fn triplet_initial(
 ) -> StaircaseState {
   let cursor = if slot == SessionA { 2147483646L } else { 1L }
   let spacing_lambda = if protocol.is_spacing() { Some(3.0) } else { None }
-  { cursor, streak: 0, contrast: 0.4, spacing_lambda, session: None, }
+  {
+    cursor,
+    streak: 0,
+    contrast: triplet_fixed_center_contrast,
+    spacing_lambda,
+    session: None,
+  }
 }
 
 ///|
@@ -237,7 +257,7 @@ fn triplet_session_initial(
   if protocol.is_spacing() {
     {
       ..base,
-      contrast: 0.4,
+      contrast: triplet_fixed_center_contrast,
       spacing_lambda: Some(config.start_level),
       session: Some(new_session_record(config)),
     }
@@ -292,7 +312,7 @@ fn triplet_session_advance(
     {
       cursor,
       streak: next_streak,
-      contrast: 0.4,
+      contrast: triplet_fixed_center_contrast,
       spacing_lambda: Some(transition.level_after),
       session: Some(after_session),
     }
