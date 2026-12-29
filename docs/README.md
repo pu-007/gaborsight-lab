@@ -7,7 +7,8 @@
 3. 阅读[应用状态和适配器](application.md)与[五种模式与记录要求](training.md#五种训练模式与长期记录)。修改 [Rabbita 视图](../cmd/web/main.mbt) 或[预览状态](../cmd/web/preview.mbt)时按[交互与视觉验收](testing.md)执行。
 4. [三图两种协议及 Science 接口交接](three-target.md)。
 5. [清晰图像演示与完整实验](clear-image.md) · [注册表构建与五模式验收](testing.md#注册表构建与五模式验收) · [完整实验模式测试](testing.md#三图与清晰图像完整实验模式)。
-6. [检查候选源码包、回查已发布版本或执行发布](release.md)。
+6. [实验配置、训练预设与参数契约](experiment-configuration.md)。
+7. [检查候选源码包、回查已发布版本或执行发布](release.md)。
 
 ## 复现预览截图
 
