@@ -71,7 +71,7 @@ def activate(page, selector):
     page.keyboard.press('Enter')
 
 
-def calibrate(page):
+def calibrate(page, buffer_px):
     activate(page, '#enter')
     expect(page.locator('#card-width')).to_be_focused()
     page.wait_for_function('document.hasFocus() && !!document.fullscreenElement')
@@ -85,7 +85,8 @@ def calibrate(page):
     page.keyboard.press('Tab')
     expect(page.locator('#confirm')).to_be_focused()
     page.keyboard.press('Enter')
-    expect(page.locator('#result')).to_contain_text('401 缓冲像素，视距 500 mm')
+    expect(page.locator('#result')).to_contain_text(
+        f'{buffer_px} 缓冲像素，视距 500 mm')
 
 
 def phase(page, name):
@@ -338,7 +339,7 @@ def verify_spacing_json(obj, plan_targets):
     assert obj['checkpoint']['protocol_version'] == 1
 
 
-def verify_csv(text, mode, attempts):
+def verify_csv(text, mode, attempts, buffer_px):
     spec = MODES[mode]
     rows = list(csv.DictReader(io.StringIO(text)))
     assert len(rows) == len(attempts), (len(rows), len(attempts))
@@ -347,7 +348,7 @@ def verify_csv(text, mode, attempts):
         assert row['status'] == 'valid'
         assert row['session'] == 'a'
         assert row['distance_mm'] == '500'
-        assert row['card_buffer_px'] == '401'
+        assert row['card_buffer_px'] == str(buffer_px)
         assert row['session_step'] == attempt['session_step']
         assert row['transition_moved'] == ('true' if attempt['session_moved'] else 'false')
         assert row['transition_reversal'] == (
@@ -378,10 +379,12 @@ def rejected(action):
     raise AssertionError('tampered download was accepted')
 
 
-def run_mode(browser, origin, dest, mode, stamp):
+def run_mode(browser, origin, dest, mode, stamp, width, height, dpr):
     spec = MODES[mode]
-    context = browser.new_context(viewport={'width': 1440, 'height': 900},
-                                  device_scale_factor=1)
+    buffer_px = 401 * dpr
+    dest.mkdir(parents=True)
+    context = browser.new_context(viewport={'width': width, 'height': height},
+                                  device_scale_factor=dpr)
     page = context.new_page()
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc)))
@@ -392,7 +395,7 @@ def run_mode(browser, origin, dest, mode, stamp):
         page.goto(origin + '/' + url)
         expect(page.locator('p').first).to_contain_text('12 次有效作答或达到 2 次反转')
         shot(page, dest, '00-entry.png')
-        calibrate(page)
+        calibrate(page, buffer_px)
         practice(page, mode)
         plan_targets, key = formal(page, mode, dest)
         if stamp:
@@ -405,7 +408,8 @@ def run_mode(browser, origin, dest, mode, stamp):
             verify_clear_json(obj, plan_targets)
         else:
             verify_spacing_json(obj, plan_targets)
-        verify_csv(csv_path.read_text(), mode, obj['checkpoint']['trial']['attempts'])
+        verify_csv(csv_path.read_text(), mode, obj['checkpoint']['trial']['attempts'],
+                   buffer_px)
         # Tampering with a recorded threshold or protocol must be rejected.
         bad = json.loads(json_path.read_text())
         bad['result']['threshold'] = bad['result']['threshold'] + 0.0001
@@ -415,7 +419,7 @@ def run_mode(browser, origin, dest, mode, stamp):
             rejected(lambda: verify_spacing_json(bad, plan_targets))
         bad_csv = csv_path.read_text().replace(',Estimated,', ',NoValidResponses,', 1)
         rejected(lambda: verify_csv(
-            bad_csv, mode, obj['checkpoint']['trial']['attempts']))
+            bad_csv, mode, obj['checkpoint']['trial']['attempts'], buffer_px))
         assert not errors, errors
     finally:
         context.close()
@@ -435,11 +439,12 @@ def main():
     origin = f'http://127.0.0.1:{server.server_port}'
     try:
         with headless_browser() as browser:
-            for mode in MODES:
-                case = args.destination / mode
-                case.mkdir()
-                run_mode(browser, origin, case, mode, stamp)
-                print(f'{mode}: ok', flush=True)
+            for width, height, dpr in [(1440, 900, 1), (1920, 1080, 2)]:
+                for mode in MODES:
+                    label = f'{width}x{height}-dpr{dpr}'
+                    case = args.destination / mode / label
+                    run_mode(browser, origin, case, mode, stamp, width, height, dpr)
+                    print(f'{mode} {label}: ok', flush=True)
     finally:
         server.shutdown()
         server.server_close()
