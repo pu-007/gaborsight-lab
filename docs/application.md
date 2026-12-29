@@ -4,7 +4,7 @@
 
 默认入口提供并列示意和全屏校准。从首页进入[单图训练](../README.md#单图训练)后，在同一画布按时序呈现 Mooncakes Science 0.3.0 生成的刺激。长期设计见[五模式与训练数据](training.md)。
 
-[注册表构建](testing.md#注册表构建与五模式验收)沿用同一试次宿主。两套三图协议和匹配对照各自存储，渲染器回写每次尝试的实际局部布局。[清晰图像演示](clear-image.md)独立保存参考、相对增量和两段名义对比度。普通构建解析 Science 0.3.0 并核对来源戳后，从首页启用单图、三图、清晰图像、移图与拥挤训练；单图阶梯使用 Science 会话与估计器，其余模式保留四题线性演示阶梯。移图使用单时段和三个 Gabor（两侧参考固定，中心按方向偏移），拥挤使用两时段 5×5 Tumbling E 阵列（中心格按目标出现在一个时段）；两模式分别使用独立存储键 `gabor-sight:moving_gabor:v1:<slot>:registry:<ZIP SHA-256>` 与 `gabor-sight:crowding:v1:<slot>:registry:<ZIP SHA-256>`，JSON/CSV 保存 `moving_condition`/`crowding_condition` 及各条件和按键映射列，阈值尚未启用估计器。旧固定源码组合见[历史记录](three-target.md#正式依赖与浏览器复跑)。
+[注册表构建](testing.md#注册表构建与五模式验收)沿用同一试次宿主。两套三图协议和匹配对照各自存储，渲染器回写每次尝试的实际局部布局。[清晰图像演示](clear-image.md)独立保存参考、相对增量和两段名义对比度。普通构建解析 Science 0.3.0 并核对来源戳后，从首页启用单图、三图、清晰图像、移图与拥挤训练；单图阶梯使用 Science 会话与估计器，其余模式保留四题线性演示阶梯。移图使用单时段和三个 Gabor（两侧参考固定，中心按方向偏移），拥挤使用两时段 5×5 Tumbling E 阵列（中心格按目标出现在一个时段，字母按 Michelson 对比度加深：`Lmin = L0 * (1 - contrast) / (1 + contrast)`，`L0 = 0.5` 线性背景）；两模式分别使用独立存储键 `gabor-sight:moving_gabor:v1:<slot>:registry:<ZIP SHA-256>` 与 `gabor-sight:crowding:v1:<slot>:registry:<ZIP SHA-256>`，JSON/CSV 保存 `moving_condition`/`crowding_condition` 及各条件和按键映射列，阈值尚未启用估计器。旧固定源码组合见[历史记录](three-target.md#正式依赖与浏览器复跑)。
 
 ## 全屏校准输入
 

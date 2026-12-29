@@ -51,7 +51,7 @@ fn Trial::threshold_reason(self : Trial) -> String {
   match session_estimate(self) {
     Some(estimate) => estimate_reason_text(estimate.reason)
     None =>
-      if self.frequency_cpd is None {
+      if !self.formal_session() {
         "insufficient_evidence"
       } else if self.accepted_responses == 0 {
         "no_valid_attempts"
@@ -68,7 +68,7 @@ fn stop_control(emit : @cmd.Emit[SessionMsg]) -> @rabbita.Html {
 
 ///|
 fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
-  let frequency = trial.frequency_cpd.unwrap()
+  let frequency = trial.frequency_cpd.unwrap_or(0.0)
   let clear = trial.plan.clear_stimulus is Some(_)
   let moving = trial.plan.moving is Some(_)
   let crowding = trial.plan.crowding is Some(_)
@@ -164,8 +164,11 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
     "threshold": threshold,
     "threshold_reason": trial.threshold_reason(),
   }
-  if trial.frequency_cpd is Some(frequency) {
-    result["frequency_cpd"] = @json.to_json(frequency)
+  match trial.frequency_cpd {
+    Some(frequency) => result["frequency_cpd"] = @json.to_json(frequency)
+    None => ()
+  }
+  if trial.formal_session() {
     result["valid_count"] = @json.to_json(trial.accepted_responses)
     result["invalid_count"] = @json.to_json(
       trial.attempts.length() - trial.accepted_responses,
@@ -197,14 +200,16 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
     Some(condition) => {
       result["moving_condition"] = @json.to_json(condition)
       result["adjustment_unit"] = @json.to_json("deg")
-      result["threshold_unit"] = @json.to_json("deg")
     }
     None => ()
   }
   match crowding {
     Some(condition) => {
       result["crowding_condition"] = @json.to_json(condition)
-      result["threshold_unit"] = @json.to_json("michelson_ratio")
+      result["adjustment_unit"] = @json.to_json("michelson_ratio")
+      result["contrast_definition"] = @json.to_json(
+        crowding_contrast_definition,
+      )
     }
     None => ()
   }
@@ -349,7 +354,7 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
   if crowding {
     header.append([
       "protocol", "crowding_opening", "letter_size_deg", "gap_ratio", "center_spacing_deg",
-      "edge_gap_deg", "grid_n", "crowding_contrast",
+      "edge_gap_deg", "grid_n", "crowding_contrast", "contrast_definition",
     ])
   }
   let session_pack = trial.staircase
@@ -446,6 +451,7 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
           condition.edge_gap_deg.to_string(),
           condition.grid_n.to_string(),
           condition.contrast.to_string(),
+          crowding_contrast_definition,
         ])
       _ => ()
     }
@@ -530,12 +536,34 @@ fn session_history(
   let invalid = trial.attempts.length() - valid
   let can_export = trial.active is None && trial.attempts.length() > 0
   let clear = trial.plan.clear_stimulus is Some(_)
-  let strength = if clear { "相对增量 Δ" } else { "对比度" }
+  let moving = trial.plan.moving is Some(_)
+  let crowding = trial.plan.crowding is Some(_)
+  let strength = if clear {
+    "相对增量 Δ"
+  } else if moving {
+    "偏移幅值"
+  } else if crowding {
+    "字母对比度"
+  } else {
+    "对比度"
+  }
   let outcomes = trial.attempts.map(fn(attempt) {
-    let target = (if clear { "高对比度时段 " } else { "目标时段 " }) +
-      attempt.target.number()
+    let target = match attempt.plan_snapshot {
+      Some({ moving: Some(condition), .. }) =>
+        "方向 " + moving_direction_name(condition.direction)
+      Some({ crowding: Some(_), .. }) =>
+        "中心格时段 " + attempt.target.number()
+      _ =>
+        (if clear { "高对比度时段 " } else { "目标时段 " }) +
+        attempt.target.number()
+    }
     let details = match attempt.outcome {
-      Valid(choice) => "有效 · 作答时段 " + choice.number()
+      Valid(choice) =>
+        if moving {
+          "有效 · " + (if choice == First { "左键" } else { "右键" })
+        } else {
+          "有效 · 作答时段 " + choice.number()
+        }
       Invalid(reason) =>
         "无效 · " +
         (match reason {
@@ -602,7 +630,7 @@ fn session_history(
   @html.div(
     id="session-history",
     [
-      ..if trial.frequency_cpd is Some(_) {
+      ..if trial.formal_session() {
         [result_view(trial, focusable=true)]
       } else {
         []
@@ -611,7 +639,7 @@ fn session_history(
       @html.p(
         "尝试及当时的校准条件保存在本浏览器。退出全屏会清空本次校准表单。",
       ),
-      ..if trial.frequency_cpd is None {
+      ..if !trial.formal_session() {
         [
           @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
           @html.p(

@@ -18,7 +18,7 @@ let workflow =
   #|assert sys.platform == 'linux'
   #|with binary.open('rb') as source:
   #|    assert source.read(4) == bytes.fromhex('7f454c46')
-  #|output.mkdir(mode=0o700)
+  #|output.mkdir(mode=0o700, exist_ok=True)
   #|class Handler(SimpleHTTPRequestHandler):
   #|    def log_message(self, *_): pass
   #|server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Handler, directory=root))
@@ -111,7 +111,7 @@ let workflow =
   #|            assert stats['canvas'] == [width * dpr, height * dpr], stats
   #|            shot('moving-first')
   #|            expect(page.locator('#trial-status')).to_contain_text('偏移方向', timeout=3000)
-  #|            page.keyboard.press('1')
+  #|            page.keyboard.press('ArrowLeft')
   #|            expect(page.locator('#trial-status')).to_contain_text('练习完成')
   #|            expect(page.locator('#trial-start')).to_be_focused()
   #|            moving_key = 'gabor-sight:moving_gabor:v1:a' + suffix
@@ -120,7 +120,8 @@ let workflow =
   #|                activate(page.locator('#trial-start'))
   #|                wait_phase('first')
   #|                expect(page.locator('#trial-status')).to_contain_text('偏移方向', timeout=3000)
-  #|                page.keyboard.press('1')
+  #|                target = read_record(moving_key)['trial']['plan']['target']
+  #|                page.keyboard.press('ArrowLeft' if target == 'First' else 'ArrowRight')
   #|                expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
   #|            expect(page.locator('#trial-history')).to_be_focused()
   #|            shot('moving-history')

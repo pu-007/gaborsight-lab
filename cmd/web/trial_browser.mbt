@@ -121,7 +121,7 @@ fn trial_effect(
       return trial_clear(renderer)
     }
     let (_, _, _, record) = renderer
-    let focus = if next.frequency_cpd is Some(_) && next.stop_reason() != "" {
+    let focus = if next.formal_session() && next.stop_reason() != "" {
       focus_trial_history()
     } else if next.next_plan is Some(_) {
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("trial-start"))
@@ -721,7 +721,7 @@ fn trial_controls(
           } else {
             "时段 " + interval
           }
-          let result = if formal.frequency_cpd is Some(_) {
+          let result = if formal.formal_session() {
             let correct = if selected == state.plan.target {
               "正确"
             } else {
@@ -738,7 +738,7 @@ fn trial_controls(
           match step {
             None => result
             Some(step) => {
-              let change = if protocol is Some(_) || clear {
+              let change = if protocol is Some(_) || clear || moving || crowding {
                 let attempt = state.attempts.last().unwrap()
                 let value = (state : StaircaseState) => {
                   state.spacing_lambda.unwrap_or(state.contrast)
@@ -794,7 +794,7 @@ fn trial_controls(
         match formal.stage {
           Retry => "重试同一计划"
           Complete => "下一题"
-          _ if formal.frequency_cpd is Some(_) => "开始正式\{task}"
+          _ if formal.formal_session() => "开始正式\{task}"
           _ => "开始单图预演"
         },
       ),
@@ -816,7 +816,7 @@ fn trial_controls(
       ),
       ..controls,
       ..if !session.practice_active() &&
-        formal.frequency_cpd is Some(_) &&
+        formal.formal_session() &&
         formal.active is None &&
         formal.stop_reason() != "" {
         [

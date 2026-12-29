@@ -8,6 +8,11 @@ priv struct SavedTrial {
 }
 
 ///|
+fn TrialStorage::needs_calibration(self : TrialStorage) -> Bool {
+  self.frequency_cpd is Some(_) || self.mode == Crowding
+}
+
+///|
 fn SessionSlot::name(self : SessionSlot) -> String {
   match self {
     SessionA => "a"
@@ -376,7 +381,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       attempt.source.build() == storage.build &&
       attempt.source.algorithm_version == storage.algorithm &&
       (
-        storage.frequency_cpd is None ||
+        !storage.needs_calibration() ||
         checkpoint_calibration(attempt, previous, triplet~)
       ) &&
       (match attempt.plan_snapshot {
@@ -408,7 +413,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       open.staircase_after is None &&
       open.staircase_before == trial.staircase &&
       (
-        storage.frequency_cpd is None ||
+        !storage.needs_calibration() ||
         checkpoint_calibration(open, previous, triplet~)
       ) &&
       checkpoint_attempt(trial.plan, open) &&
@@ -456,7 +461,7 @@ fn decode_trial(storage : TrialStorage, raw : String) -> SavedTrial? {
 fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
   guard decode_trial(storage, raw) is Some(record) else { return None }
   let trial = record.trial
-  let required_calibration_epoch = if storage.frequency_cpd is Some(_) {
+  let required_calibration_epoch = if storage.needs_calibration() {
     trial.last_calibration_epoch() + 1
   } else {
     1

@@ -2,6 +2,9 @@
 let crowding_protocol_id = "crowding_letter_array_2ifc_v1"
 
 ///|
+let crowding_contrast_definition = "Lmin = L0 * (1 - contrast) / (1 + contrast); L0 = 0.5 linear"
+
+///|
 fn crowding_opening_name(opening : CrowdingOpening) -> String {
   match opening {
     Right => "right"
@@ -133,7 +136,7 @@ fn crowding_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
     slot,
     build,
     algorithm: @two_interval.algorithm_version,
-    frequency_cpd: Some(0.0),
+    frequency_cpd: None,
     mode: Crowding,
   }
 }
@@ -155,7 +158,6 @@ fn crowding_training(slot : SessionSlot, build : ScienceBuild) -> Training {
       build~,
     ),
     staircase=initial,
-    frequency_cpd=0.0,
   )
   {
     storage: crowding_storage(slot, build),

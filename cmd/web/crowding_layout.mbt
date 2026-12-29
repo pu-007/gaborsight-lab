@@ -120,7 +120,9 @@ fn crowding_frames(
     mode=Nearest,
   )
   let foreground_light = try! @photometry.LinearLight::new(
-    condition.background_linear * (1.0 - condition.contrast),
+    condition.background_linear *
+    (1.0 - condition.contrast) /
+    (1.0 + condition.contrast),
   )
   let foreground_gray = @quantization.gray8(
     try! foreground_light.encode(),
@@ -181,7 +183,7 @@ fn crowding_renderer() -> TrialRenderer {
           "刺激会被画布边缘截断，未开始。请复核校准和显示范围。",
         )
       CrowdingPixelLimit =>
-        Err("刺激局部帧超过 Science 像素上限，未开始。")
+        Err("拥挤阵列超过单帧像素上限，未开始。")
       _ => Err("Science 渲染器无法准备拥挤刺激，未开始。")
     }
   }

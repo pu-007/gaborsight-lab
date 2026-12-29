@@ -6,7 +6,7 @@
 
 ## 注册表构建与五模式验收
 
-Lab 主线从 Mooncakes 解析 Science 0.3.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像四题演示。
+Lab 主线从 Mooncakes 解析 Science 0.3.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像、移图和拥挤演示。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)

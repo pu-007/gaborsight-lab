@@ -63,8 +63,15 @@ fn Trial::last_calibration_epoch(self : Trial) -> Int32 {
 }
 
 ///|
+fn Trial::formal_session(self : Trial) -> Bool {
+  self.frequency_cpd is Some(_) ||
+  self.plan.crowding is Some(_) ||
+  self.plan.moving is Some(_)
+}
+
+///|
 fn Trial::can_stop(self : Trial) -> Bool {
-  self.frequency_cpd is Some(_) &&
+  self.formal_session() &&
   self.attempts.length() > 0 &&
   self.pending_plan() is Some(_)
 }
