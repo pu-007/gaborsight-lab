@@ -259,7 +259,10 @@ fn result_view(
         [
           @html.p(
             if clear_full {
-              clear_full_protocol_copy().instructions
+              match trial.config_snapshot {
+                Some(cfg) => clear_full_protocol_copy(config=cfg).instructions
+                None => clear_full_protocol_copy().instructions
+              }
             } else {
               clear_demo_protocol_copy().instructions
             },
@@ -336,26 +339,45 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
       clear_increment_definition,
     )
     result["staircase_variable"] = @json.to_json("relative_increment")
+    let clear_cfg = match trial.config_snapshot {
+      Some(cfg) => cfg
+      None => default_config_for(ClearFull, slot)
+    }
     if clear_full {
       result["reference_source"] = @json.to_json(clear_full_reference_source)
       result["max_valid_trials"] = @json.to_json(
-        clear_session_config_record().max_valid_trials,
+        clear_cfg.staircase.max_valid_trials,
       )
-      result["step_domain"] = @json.to_json("geometric")
+      result["step_domain"] = @json.to_json(
+        config_domain_name(clear_cfg.staircase_record()),
+      )
     } else {
       result["reference_source"] = @json.to_json(clear_reference_source)
       result["linear_increment_step"] = @json.to_json(0.1)
       result["max_valid_trials"] = @json.to_json(single_plan_count)
     }
-    result["stimulus_geometry"] = {
-      "sigma_u_deg": 0.25,
-      "sigma_v_deg": 0.5,
-      "direction_deg": 0,
-      "phase_deg": 0,
-      "background_linear": 0.5,
-      "quantization": "Nearest",
-      "window_width_buffer_px": 512,
-      "window_height_buffer_px": 512,
+    result["stimulus_geometry"] = if clear_full {
+      {
+        "sigma_u_deg": clear_cfg.stimulus.sigma_u_deg,
+        "sigma_v_deg": clear_cfg.stimulus.sigma_v_deg,
+        "direction_deg": clear_cfg.stimulus.direction_deg,
+        "phase_deg": clear_cfg.stimulus.phase_deg,
+        "background_linear": clear_cfg.stimulus.background_linear,
+        "quantization": "Nearest",
+        "window_width_buffer_px": 512,
+        "window_height_buffer_px": 512,
+      }
+    } else {
+      {
+        "sigma_u_deg": 0.25,
+        "sigma_v_deg": 0.5,
+        "direction_deg": 0,
+        "phase_deg": 0,
+        "background_linear": 0.5,
+        "quantization": "Nearest",
+        "window_width_buffer_px": 512,
+        "window_height_buffer_px": 512,
+      }
     }
   }
   match moving {
@@ -442,6 +464,19 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
         "single_target_2ifc"
       },
     )
+  match trial.config_snapshot {
+    Some(cfg) => {
+      result["config_version"] = @json.to_json(cfg.config_version)
+      result["config_preset"] = @json.to_json(cfg.preset.key())
+      result["config_preset_label"] = @json.to_json(cfg.preset.label())
+      result["config_protocol_id"] = @json.to_json(cfg.protocol_id)
+      result["config_protocol_version"] = @json.to_json(cfg.protocol_version)
+      result["config_fingerprint"] = @json.to_json(cfg.fingerprint())
+      result["config_summary"] = @json.to_json(config_summary_lines(cfg))
+      result["experiment_config"] = @json.to_json(cfg)
+    }
+    None => ()
+  }
   let value : Json = {
     "export_version": 1,
     "protocol": protocol_name,
@@ -501,6 +536,14 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
   let clear_full = trial_is_clear_full(trial)
   let moving = trial.plan.moving is Some(_)
   let crowding = trial.plan.crowding is Some(_)
+  let clear_cfg = match trial.config_snapshot {
+    Some(cfg) => cfg
+    None => default_config_for(ClearFull, slot)
+  }
+  let custom_cfg : ExperimentConfig? = match trial.config_snapshot {
+    Some(cfg) if config_needs_suffix(cfg, slot) => Some(cfg)
+    _ => None
+  }
   let header = [
     "session", "plan", "attempt", "status", "invalid_reason", "target", "selected",
     "science_revision", "algorithm_version", "draw_before", "draw_after", "cursor_before",
@@ -572,6 +615,12 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
       "staircase_config_json",
     ])
   }
+  if custom_cfg is Some(_) {
+    header.append([
+      "config_version", "config_preset", "config_protocol_id", "config_protocol_version",
+      "config_fingerprint", "config_snapshot_json",
+    ])
+  }
   let session_est = session_estimate(trial)
   let rows = [header.join(",")]
   for attempt in trial.attempts {
@@ -629,7 +678,7 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
           stimulus.first_contrast.to_string(),
           stimulus.second_contrast.to_string(),
           clear_increment_definition,
-          clear_session_config_record().max_valid_trials.to_string(),
+          clear_cfg.staircase.max_valid_trials.to_string(),
         ])
       } else {
         cells.append([
@@ -712,6 +761,18 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
         None =>
           cells.append(["", "", "", "", "", "", "", "", "", "", "", "", ""])
       }
+    }
+    match custom_cfg {
+      Some(cfg) =>
+        cells.append([
+          cfg.config_version,
+          cfg.preset.key(),
+          cfg.protocol_id,
+          cfg.protocol_version.to_string(),
+          cfg.fingerprint(),
+          @json.to_json(cfg).stringify(),
+        ])
+      None => ()
     }
     rows.push(cells.map(csv_field).join(","))
   }
@@ -876,6 +937,47 @@ fn session_history(
         [result_view(trial, phase~, focusable=true)]
       } else {
         []
+      },
+      ..match trial.config_snapshot {
+        Some(cfg) =>
+          [
+            @html.div(
+              id="session-config-snapshot",
+              class="config-summary-block",
+              [
+                @html.small(
+                  "配置快照 · " +
+                  cfg.preset.label() +
+                  " · " +
+                  cfg.config_version +
+                  " · " +
+                  cfg.protocol_id +
+                  " v" +
+                  cfg.protocol_version.to_string(),
+                ),
+                @html.p(
+                  "阈值单位 " +
+                  cfg.kind.threshold_unit_label() +
+                  "；停止条件：最多 " +
+                  cfg.staircase.max_valid_trials.to_string() +
+                  " 次有效作答或达到 " +
+                  cfg.staircase.target_reversals.to_string() +
+                  " 次反转；起始 " +
+                  cfg.level_label(cfg.staircase.start_level) +
+                  "；练习题数 " +
+                  cfg.practice_trials.to_string() +
+                  "。",
+                ),
+                @html.details(
+                  [
+                    @html.summary("完整配置快照与试次生成条件"),
+                    ..config_summary_lines(cfg).map(line => @html.p(line)),
+                  ],
+                ),
+              ],
+            ),
+          ]
+        None => []
       },
       @html.h2("会话历史"),
       @html.p(

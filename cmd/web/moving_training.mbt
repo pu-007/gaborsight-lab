@@ -15,33 +15,14 @@ fn moving_direction_name(direction : MovingDirection) -> String {
 let moving_plan_count = 4
 
 ///|
-let moving_start_deg = 1.0
-
-///|
 let moving_min_deg = 0.2
 
 ///|
 let moving_max_deg = 1.5
 
 ///|
-let moving_max_valid_trials = 12
-
-///|
 fn moving_session_config_record() -> SessionConfigRecord {
-  {
-    start_level: moving_start_deg,
-    min_level: moving_min_deg,
-    max_level: moving_max_deg,
-    step_domain: Some("linear"),
-    decrease_ratio: None,
-    increase_ratio: None,
-    decrease_step: Some(0.1),
-    increase_step: Some(0.1),
-    target_reversals: 2,
-    max_valid_trials: moving_max_valid_trials,
-    discard_initial_reversals: 0,
-    min_used_reversals: 2,
-  }
+  default_config_for(Moving, SessionA).staircase_record()
 }
 
 ///|
@@ -87,22 +68,24 @@ fn moving_correct_interval(direction : MovingDirection) -> Interval {
 }
 
 ///|
-fn moving_condition(
+fn moving_condition_with(
   direction : MovingDirection,
   shift_deg : Double,
+  config : ExperimentConfig,
 ) -> MovingCondition {
   let science = moving_science_direction(direction)
   let horizontal = science.axis() == @moving_gabor.Horizontal
+  let stimulus = config.stimulus
   {
     direction,
     shift_deg,
-    gap_deg: 0.6,
-    frequency_cpd: 6.0,
-    sigma_u_deg: 0.2,
-    sigma_v_deg: 0.2,
-    contrast: 0.4,
-    phase_deg: 0.0,
-    support_radius_deg: 0.75,
+    gap_deg: stimulus.gap_deg,
+    frequency_cpd: stimulus.frequency_cpd,
+    sigma_u_deg: stimulus.sigma_u_deg,
+    sigma_v_deg: stimulus.sigma_v_deg,
+    contrast: stimulus.target_contrast,
+    phase_deg: stimulus.phase_deg,
+    support_radius_deg: stimulus.support_radius_deg,
     axis: if horizontal {
       "horizontal"
     } else {
@@ -115,9 +98,21 @@ fn moving_condition(
     },
     carrier_direction_deg: science.carrier_direction_deg(),
     key_mapping: "left_down_to_left_key;right_up_to_right_key",
-    background_linear: 0.5,
+    background_linear: stimulus.background_linear,
     quantization: "nearest",
   }
+}
+
+///|
+fn moving_condition(
+  direction : MovingDirection,
+  shift_deg : Double,
+) -> MovingCondition {
+  moving_condition_with(
+    direction,
+    shift_deg,
+    default_config_for(Moving, SessionA),
+  )
 }
 
 ///|
@@ -126,48 +121,71 @@ fn moving_plan(
   cursor : @two_interval.State,
   shift_deg : Double,
   build~ : ScienceBuild = science_040_build,
+  config? : ExperimentConfig,
 ) -> TrialPlan {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Moving, SessionA)
+  }
   let draw = cursor.plan()
   let direction = moving_direction_for(id)
   let target = moving_correct_interval(direction)
-  {
-    ..synthetic_plan(target~),
-    id,
-    contrast: shift_deg,
-    gap_ms: 0.0,
-    moving: Some(moving_condition(direction, shift_deg)),
-    source: {
-      science_revision: build.revision,
-      science_package: build.artifact,
-      algorithm_version: @two_interval.algorithm_version,
-      random_states: Some((draw.state_before.value, draw.state_after.value)),
+  apply_plan_timing(
+    {
+      ..synthetic_plan(target~),
+      id,
+      contrast: shift_deg,
+      gap_ms: 0.0,
+      moving: Some(
+        if config == default_config_for(Moving, SessionA) {
+          moving_condition(direction, shift_deg)
+        } else {
+          moving_condition_with(direction, shift_deg, config)
+        },
+      ),
+      source: {
+        science_revision: build.revision,
+        science_package: build.artifact,
+        algorithm_version: @two_interval.algorithm_version,
+        random_states: Some((draw.state_before.value, draw.state_after.value)),
+      },
     },
-  }
+    config,
+  )
 }
 
 ///|
-fn moving_initial(slot : SessionSlot) -> StaircaseState {
+fn moving_initial(
+  slot : SessionSlot,
+  config? : ExperimentConfig,
+) -> StaircaseState {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Moving, slot)
+  }
   {
-    cursor: if slot == SessionB {
-      1L
-    } else {
-      2147483646L
-    },
+    cursor: config.initial_seed(slot, 2147483646L, 1L),
     streak: 0,
-    contrast: moving_start_deg,
+    contrast: config.staircase.start_level,
     spacing_lambda: None,
     session: None,
   }
 }
 
 ///|
-fn moving_session_initial(slot : SessionSlot) -> StaircaseState {
-  let config = moving_session_config_record()
-  let base = moving_initial(slot)
+fn moving_session_initial(
+  slot : SessionSlot,
+  config? : ExperimentConfig,
+) -> StaircaseState {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Moving, slot)
+  }
+  let base = moving_initial(slot, config~)
   {
     ..base,
-    contrast: config.start_level,
-    session: Some(new_session_record(config)),
+    contrast: config.staircase.start_level,
+    session: Some(new_session_record(config.staircase_record())),
   }
 }
 
@@ -200,57 +218,89 @@ fn moving_advance(
 }
 
 ///|
+fn moving_session_advance_with(config : ExperimentConfig) -> StaircaseAdvance {
+  (plan, before, correct) => {
+    session_advance_with(plan, before, correct, config.staircase_record(), (
+      id,
+      cursor,
+      shift,
+    ) => {
+      Some(moving_plan(id, cursor, shift, build=plan.source.build(), config~))
+    })
+  }
+}
+
+///|
 fn moving_session_advance(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
 ) -> StaircaseAdvanceResult {
-  session_advance_with(plan, before, correct, moving_session_config_record(), (
-    id,
-    cursor,
-    shift,
-  ) => Some(moving_plan(id, cursor, shift, build=plan.source.build())))
+  moving_session_advance_with(default_config_for(Moving, SessionA))(
+    plan, before, correct,
+  )
 }
 
 ///|
 fn moving_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
-  {
-    slot,
-    build,
-    algorithm: @two_interval.algorithm_version,
-    frequency_cpd: Some(6.0),
-    mode: MovingGabor,
-  }
+  storage_for_config(Moving, slot, build, default_config_for(Moving, slot))
 }
 
 ///|
-fn moving_training(slot : SessionSlot, build : ScienceBuild) -> Training {
+fn moving_training(
+  slot : SessionSlot,
+  build : ScienceBuild,
+  config? : ExperimentConfig,
+) -> Training {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Moving, slot)
+  }
+  let storage = storage_for_config(Moving, slot, build, config)
+  let frequency_cpd = storage.frequency_cpd.unwrap()
   let session_build = build == science_050_build
   let initial = if session_build {
-    moving_session_initial(slot)
+    moving_session_initial(slot, config~)
   } else {
-    moving_initial(slot)
+    moving_initial(slot, config~)
   }
-  let practice = moving_plan(1, try! @two_interval.State::new(23L), 0.8, build~)
-  let fresh = trial_state(
-    moving_plan(
-      1,
-      try! @two_interval.State::new(initial.cursor),
-      initial.contrast,
-      build~,
+  let practice_at : (Int32) -> TrialPlan = index => {
+    let seed_value = config.practice_seed + (index - 1).to_int64()
+    let seed = try! @two_interval.State::new(seed_value)
+    moving_plan(1, seed, config.practice_level(0.8), build~, config~)
+  }
+  let practice = practice_at(1)
+  let fresh = trial_with_config_snapshot(
+    trial_state(
+      moving_plan(
+        1,
+        try! @two_interval.State::new(initial.cursor),
+        initial.contrast,
+        build~,
+        config~,
+      ),
+      staircase=initial,
+      frequency_cpd~,
     ),
-    staircase=initial,
-    frequency_cpd=6.0,
+    config,
+    slot,
   )
   {
-    storage: moving_storage(slot, build),
+    storage,
     fresh,
     practice,
+    practice_at,
+    practice_count: config.practice_trials,
     renderer: moving_renderer(),
     advance: if session_build {
-      moving_session_advance
+      if config == default_config_for(Moving, slot) {
+        moving_session_advance
+      } else {
+        moving_session_advance_with(config)
+      }
     } else {
       moving_advance
     },
+    config: Some(config),
   }
 }

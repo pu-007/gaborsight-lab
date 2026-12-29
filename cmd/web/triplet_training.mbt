@@ -4,18 +4,6 @@ let triplet_protocol_version = 1
 ///|
 /// Fixed stimulus values shared by the three-Gabor conditions. Copy derives
 /// its displayed contrast and frequency from these same values.
-let triplet_fixed_center_contrast = 0.4
-
-///|
-let triplet_flank_contrast = 0.2
-
-///|
-let triplet_frequency_cpd = 6.0
-
-///|
-let triplet_sigma_deg = 0.2
-
-///|
 fn TripletProtocol::id(self : TripletProtocol) -> String {
   match self {
     CenterContrast => "triplet_center_contrast_2ifc"
@@ -89,12 +77,23 @@ fn TripletProtocol::adjustment_label(self : TripletProtocol) -> String {
 }
 
 ///|
-fn triplet_condition(
+fn triplet_protocol_kind(protocol : TripletProtocol) -> ExperimentKind {
+  match protocol {
+    CenterContrast | CenterContrastFull => TripletCenterContrast
+    FlankerSpacing | FlankerSpacingFull => TripletFlankerSpacing
+    UnflankedControl | UnflankedControlFull => TripletUnflankedControl
+  }
+}
+
+///|
+fn triplet_condition_with(
   protocol : TripletProtocol,
   lambda : Double?,
+  config : ExperimentConfig,
 ) -> TripletCondition {
-  let frequency_cpd = triplet_frequency_cpd
-  let sigma_u_deg = triplet_sigma_deg
+  let stimulus = config.stimulus
+  let frequency_cpd = stimulus.frequency_cpd
+  let sigma_u_deg = stimulus.sigma_u_deg
   let spacing = match protocol {
     UnflankedControl | UnflankedControlFull => None
     CenterContrast | CenterContrastFull | FlankerSpacing | FlankerSpacingFull => {
@@ -102,7 +101,16 @@ fn triplet_condition(
         let value = lambda.unwrap()
         (@science.Wavelengths(value), value, "lambda")
       } else {
-        (@science.Sigmas(3.0), 3.0, "sigma")
+        let value = stimulus.spacing_value
+        let unit = match stimulus.spacing_unit {
+          Sigma => "sigma"
+          Lambda => "lambda"
+        }
+        let input = match stimulus.spacing_unit {
+          Sigma => @science.Sigmas(value)
+          Lambda => @science.Wavelengths(value)
+        }
+        (input, value, unit)
       }
       let center_to_flanker_deg = try! input.degrees(
         frequency_cpd~,
@@ -121,15 +129,27 @@ fn triplet_condition(
     spacing,
     frequency_cpd,
     sigma_u_deg,
-    sigma_v_deg: triplet_sigma_deg,
-    direction_deg: 0,
-    phase_deg: 0,
-    support_radius_deg: 0.75,
+    sigma_v_deg: stimulus.sigma_v_deg,
+    direction_deg: stimulus.direction_deg,
+    phase_deg: stimulus.phase_deg,
+    support_radius_deg: stimulus.support_radius_deg,
     axis: "horizontal",
-    flank_contrast: spacing.map(_ => triplet_flank_contrast),
-    background_linear: 0.5,
+    flank_contrast: spacing.map(_ => stimulus.flank_contrast),
+    background_linear: stimulus.background_linear,
     quantization: "nearest",
   }
+}
+
+///|
+fn triplet_condition(
+  protocol : TripletProtocol,
+  lambda : Double?,
+) -> TripletCondition {
+  triplet_condition_with(
+    protocol,
+    lambda,
+    default_config_for(triplet_protocol_kind(protocol), SessionA),
+  )
 }
 
 ///|
@@ -138,22 +158,37 @@ fn triplet_plan(
   id : Int32,
   state : StaircaseState,
   build~ : ScienceBuild = triplet_legacy_build,
+  config? : ExperimentConfig,
 ) -> TrialPlan {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(triplet_protocol_kind(protocol), SessionA)
+  }
   let draw = (try! @two_interval.State::new(state.cursor)).plan()
   let (first, _) = draw.target_flags()
   let target = if first { First } else { Second }
-  {
-    ..synthetic_plan(target~),
-    id,
-    contrast: state.contrast,
-    triplet: Some(triplet_condition(protocol, state.spacing_lambda)),
-    source: {
-      science_revision: build.revision,
-      science_package: build.artifact,
-      algorithm_version: @two_interval.algorithm_version,
-      random_states: Some((draw.state_before.value, draw.state_after.value)),
+  apply_plan_timing(
+    {
+      ..synthetic_plan(target~),
+      id,
+      contrast: state.contrast,
+      triplet: Some(
+        if config ==
+          default_config_for(triplet_protocol_kind(protocol), SessionA) {
+          triplet_condition(protocol, state.spacing_lambda)
+        } else {
+          triplet_condition_with(protocol, state.spacing_lambda, config)
+        },
+      ),
+      source: {
+        science_revision: build.revision,
+        science_package: build.artifact,
+        algorithm_version: @two_interval.algorithm_version,
+        random_states: Some((draw.state_before.value, draw.state_after.value)),
+      },
     },
-  }
+    config,
+  )
 }
 
 ///|
@@ -198,75 +233,62 @@ fn triplet_advance(
 fn triplet_initial(
   protocol : TripletProtocol,
   slot : SessionSlot,
+  config? : ExperimentConfig,
 ) -> StaircaseState {
-  let cursor = if slot == SessionA { 2147483646L } else { 1L }
-  let spacing_lambda = if protocol.is_spacing() { Some(3.0) } else { None }
-  {
-    cursor,
-    streak: 0,
-    contrast: triplet_fixed_center_contrast,
-    spacing_lambda,
-    session: None,
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(triplet_protocol_kind(protocol), slot)
   }
+  let cursor = config.initial_seed(slot, 2147483646L, 1L)
+  let spacing_lambda = if protocol.is_spacing() {
+    Some(config.staircase.start_level)
+  } else {
+    None
+  }
+  let contrast = if protocol.is_spacing() {
+    config.stimulus.target_contrast
+  } else {
+    config.staircase.start_level
+  }
+  { cursor, streak: 0, contrast, spacing_lambda, session: None, }
 }
 
 ///|
 fn triplet_session_config_record(
   protocol : TripletProtocol,
+  config? : ExperimentConfig,
 ) -> SessionConfigRecord {
-  if protocol.is_spacing() {
-    {
-      start_level: 3.0,
-      min_level: 2.0,
-      max_level: 8.0,
-      step_domain: Some("linear"),
-      decrease_ratio: None,
-      increase_ratio: None,
-      decrease_step: Some(0.5),
-      increase_step: Some(0.5),
-      target_reversals: 2,
-      max_valid_trials: 12,
-      discard_initial_reversals: 0,
-      min_used_reversals: 2,
-    }
-  } else {
-    {
-      start_level: 0.4,
-      min_level: 0.1,
-      max_level: 0.9,
-      step_domain: Some("linear"),
-      decrease_ratio: None,
-      increase_ratio: None,
-      decrease_step: Some(0.1),
-      increase_step: Some(0.1),
-      target_reversals: 2,
-      max_valid_trials: 12,
-      discard_initial_reversals: 0,
-      min_used_reversals: 2,
-    }
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(triplet_protocol_kind(protocol), SessionA)
   }
+  config.staircase_record()
 }
 
 ///|
 fn triplet_session_initial(
   protocol : TripletProtocol,
   slot : SessionSlot,
+  config? : ExperimentConfig,
 ) -> StaircaseState {
-  let config = triplet_session_config_record(protocol)
-  let base = triplet_initial(protocol, slot)
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(triplet_protocol_kind(protocol), slot)
+  }
+  let base = triplet_initial(protocol, slot, config~)
   if protocol.is_spacing() {
     {
       ..base,
-      contrast: triplet_fixed_center_contrast,
-      spacing_lambda: Some(config.start_level),
-      session: Some(new_session_record(config)),
+      contrast: config.stimulus.target_contrast,
+      spacing_lambda: Some(config.staircase.start_level),
+      session: Some(new_session_record(config.staircase_record())),
     }
   } else {
     {
       ..base,
-      contrast: config.start_level,
+      contrast: config.staircase.start_level,
       spacing_lambda: None,
-      session: Some(new_session_record(config)),
+      session: Some(new_session_record(config.staircase_record())),
     }
   }
 }
@@ -276,30 +298,35 @@ fn triplet_storage(
   protocol : TripletProtocol,
   slot : SessionSlot,
   build~ : ScienceBuild = triplet_legacy_build,
+  config? : ExperimentConfig,
 ) -> TrialStorage {
-  {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(triplet_protocol_kind(protocol), slot)
+  }
+  let base = storage_for_config(
+    triplet_protocol_kind(protocol),
     slot,
     build,
-    algorithm: @two_interval.algorithm_version,
-    frequency_cpd: Some(6),
-    mode: Triplet(protocol),
-  }
+    config,
+  )
+  { ..base, mode: Triplet(protocol), }
 }
 
 ///|
 
 ///|
-fn triplet_session_advance(
+fn triplet_session_advance_with_config(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
+  config : ExperimentConfig,
 ) -> StaircaseAdvanceResult {
   guard plan.triplet is Some(condition) else {
     return StaircaseAdvanceResult::fixed(before, 0.0, None)
   }
   let protocol = condition.protocol
-  let expected = triplet_session_config_record(protocol)
-  guard session_record_response(before, correct, expected)
+  guard session_record_response(before, correct, config.staircase_record())
     is Some((after_session, transition)) else {
     return StaircaseAdvanceResult::fixed(before, 0.0, None)
   }
@@ -312,7 +339,7 @@ fn triplet_session_advance(
     {
       cursor,
       streak: next_streak,
-      contrast: triplet_fixed_center_contrast,
+      contrast: config.stimulus.target_contrast,
       spacing_lambda: Some(transition.level_after),
       session: Some(after_session),
     }
@@ -327,7 +354,15 @@ fn triplet_session_advance(
   }
   let step = transition.level_after - transition.level_before
   let next = if after_session.stop_reason is None {
-    Some(triplet_plan(protocol, plan.id + 1, after, build=plan.source.build()))
+    Some(
+      triplet_plan(
+        protocol,
+        plan.id + 1,
+        after,
+        build=plan.source.build(),
+        config~,
+      ),
+    )
   } else {
     None
   }
@@ -342,32 +377,103 @@ fn triplet_session_advance(
 }
 
 ///|
+fn triplet_session_advance_with(config : ExperimentConfig) -> StaircaseAdvance {
+  (plan, before, correct) => {
+    triplet_session_advance_with_config(plan, before, correct, config)
+  }
+}
+
+///|
+fn triplet_session_advance(
+  plan : TrialPlan,
+  before : StaircaseState,
+  correct : Bool,
+) -> StaircaseAdvanceResult {
+  let protocol = plan.triplet.unwrap().protocol
+  triplet_session_advance_with_config(
+    plan,
+    before,
+    correct,
+    default_config_for(triplet_protocol_kind(protocol), SessionA),
+  )
+}
+
+///|
 fn triplet_training(
   protocol : TripletProtocol,
   slot : SessionSlot,
   renderer : TrialRenderer,
   build : ScienceBuild,
+  config? : ExperimentConfig,
 ) -> Training {
-  let initial = if protocol.is_full() {
-    triplet_session_initial(protocol, slot)
+  if protocol.is_full() {
+    let config = match config {
+      Some(config) => config
+      None => default_config_for(triplet_protocol_kind(protocol), slot)
+    }
+    let initial = triplet_session_initial(protocol, slot, config~)
+    let practice_at : (Int32) -> TrialPlan = index => {
+      let seed_value = config.practice_seed + (index - 1).to_int64()
+      triplet_plan(
+        protocol,
+        1,
+        { ..initial, cursor: seed_value, },
+        build~,
+        config~,
+      )
+    }
+    let practice = practice_at(1)
+    let fresh = trial_with_config_snapshot(
+      trial_state(
+        triplet_plan(protocol, 1, initial, build~, config~),
+        staircase=initial,
+        frequency_cpd=config.stimulus.frequency_cpd,
+      ),
+      config,
+      slot,
+    )
+    {
+      storage: storage_for_config(
+        triplet_protocol_kind(protocol),
+        slot,
+        build,
+        config,
+      ),
+      fresh,
+      practice,
+      practice_at,
+      practice_count: config.practice_trials,
+      renderer,
+      advance: if config ==
+        default_config_for(triplet_protocol_kind(protocol), slot) {
+        triplet_session_advance
+      } else {
+        triplet_session_advance_with(config)
+      },
+      config: Some(config),
+    }
   } else {
-    triplet_initial(protocol, slot)
-  }
-  let practice = triplet_plan(protocol, 1, { ..initial, cursor: 23L, }, build~)
-  let fresh = trial_state(
-    triplet_plan(protocol, 1, initial, build~),
-    staircase=initial,
-    frequency_cpd=6,
-  )
-  {
-    storage: triplet_storage(protocol, slot, build~),
-    fresh,
-    practice,
-    renderer,
-    advance: if protocol.is_full() {
-      triplet_session_advance
-    } else {
-      triplet_advance
-    },
+    let initial = triplet_initial(protocol, slot)
+    let practice = triplet_plan(
+      protocol,
+      1,
+      { ..initial, cursor: 23L, },
+      build~,
+    )
+    let fresh = trial_state(
+      triplet_plan(protocol, 1, initial, build~),
+      staircase=initial,
+      frequency_cpd=6,
+    )
+    {
+      storage: triplet_storage(protocol, slot, build~),
+      fresh,
+      practice,
+      practice_at: _index => practice,
+      practice_count: 1,
+      renderer,
+      advance: triplet_advance,
+      config: None,
+    }
   }
 }

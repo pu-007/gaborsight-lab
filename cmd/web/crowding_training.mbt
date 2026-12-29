@@ -19,43 +19,15 @@ fn crowding_opening_name(opening : CrowdingOpening) -> String {
 let crowding_plan_count = 4
 
 ///|
-let crowding_start_contrast = 0.5
-
-///|
 let crowding_min_contrast = 0.1
 
 ///|
 let crowding_max_contrast = 0.9
 
 ///|
-let crowding_max_valid_trials = 12
-
-///|
 fn crowding_session_config_record() -> SessionConfigRecord {
-  {
-    start_level: crowding_start_contrast,
-    min_level: crowding_min_contrast,
-    max_level: crowding_max_contrast,
-    step_domain: Some("linear"),
-    decrease_ratio: None,
-    increase_ratio: None,
-    decrease_step: Some(0.1),
-    increase_step: Some(0.1),
-    target_reversals: 2,
-    max_valid_trials: crowding_max_valid_trials,
-    discard_initial_reversals: 0,
-    min_used_reversals: 2,
-  }
+  default_config_for(Crowding, SessionA).staircase_record()
 }
-
-///|
-let crowding_letter_size_deg = 0.75
-
-///|
-let crowding_gap_ratio = 1.7
-
-///|
-let crowding_grid_n = 5
 
 ///|
 fn crowding_science_opening(opening : CrowdingOpening) -> @tumbling_e.Opening {
@@ -101,28 +73,42 @@ fn crowding_science_condition(
 }
 
 ///|
-fn crowding_condition(
+fn crowding_condition_with(
   opening : CrowdingOpening,
   contrast : Double,
+  config : ExperimentConfig,
 ) -> CrowdingCondition {
+  let stimulus = config.stimulus
   let science = try! @crowding.Condition::new(
     opening=crowding_science_opening(opening),
-    letter_size_deg=crowding_letter_size_deg,
-    gap_ratio=crowding_gap_ratio,
-    grid_n=crowding_grid_n,
+    letter_size_deg=stimulus.letter_size_deg,
+    gap_ratio=stimulus.gap_ratio,
+    grid_n=stimulus.grid_n,
     contrast~,
   )
   {
     opening,
-    letter_size_deg: crowding_letter_size_deg,
-    gap_ratio: crowding_gap_ratio,
+    letter_size_deg: stimulus.letter_size_deg,
+    gap_ratio: stimulus.gap_ratio,
     center_spacing_deg: science.center_spacing_deg(),
     edge_gap_deg: science.edge_gap_deg(),
-    grid_n: crowding_grid_n,
+    grid_n: stimulus.grid_n,
     contrast,
-    background_linear: 0.5,
+    background_linear: stimulus.background_linear,
     quantization: "nearest",
   }
+}
+
+///|
+fn crowding_condition(
+  opening : CrowdingOpening,
+  contrast : Double,
+) -> CrowdingCondition {
+  crowding_condition_with(
+    opening,
+    contrast,
+    default_config_for(Crowding, SessionA),
+  )
 }
 
 ///|
@@ -131,47 +117,69 @@ fn crowding_plan(
   cursor : @two_interval.State,
   contrast : Double,
   build~ : ScienceBuild = science_040_build,
+  config? : ExperimentConfig,
 ) -> TrialPlan {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Crowding, SessionA)
+  }
   let draw = cursor.plan()
   let (first, _) = draw.target_flags()
   let target = if first { First } else { Second }
-  {
-    ..synthetic_plan(target~),
-    id,
-    contrast,
-    crowding: Some(crowding_condition(crowding_opening_for(id), contrast)),
-    source: {
-      science_revision: build.revision,
-      science_package: build.artifact,
-      algorithm_version: @two_interval.algorithm_version,
-      random_states: Some((draw.state_before.value, draw.state_after.value)),
-    },
+  let condition = if config == default_config_for(Crowding, SessionA) {
+    crowding_condition(crowding_opening_for(id), contrast)
+  } else {
+    crowding_condition_with(crowding_opening_for(id), contrast, config)
   }
+  apply_plan_timing(
+    {
+      ..synthetic_plan(target~),
+      id,
+      contrast,
+      crowding: Some(condition),
+      source: {
+        science_revision: build.revision,
+        science_package: build.artifact,
+        algorithm_version: @two_interval.algorithm_version,
+        random_states: Some((draw.state_before.value, draw.state_after.value)),
+      },
+    },
+    config,
+  )
 }
 
 ///|
-fn crowding_initial(slot : SessionSlot) -> StaircaseState {
+fn crowding_initial(
+  slot : SessionSlot,
+  config? : ExperimentConfig,
+) -> StaircaseState {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Crowding, slot)
+  }
   {
-    cursor: if slot == SessionB {
-      1L
-    } else {
-      2147483646L
-    },
+    cursor: config.initial_seed(slot, 2147483646L, 1L),
     streak: 0,
-    contrast: crowding_start_contrast,
+    contrast: config.staircase.start_level,
     spacing_lambda: None,
     session: None,
   }
 }
 
 ///|
-fn crowding_session_initial(slot : SessionSlot) -> StaircaseState {
-  let config = crowding_session_config_record()
-  let base = crowding_initial(slot)
+fn crowding_session_initial(
+  slot : SessionSlot,
+  config? : ExperimentConfig,
+) -> StaircaseState {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Crowding, slot)
+  }
+  let base = crowding_initial(slot, config~)
   {
     ..base,
-    contrast: config.start_level,
-    session: Some(new_session_record(config)),
+    contrast: config.staircase.start_level,
+    session: Some(new_session_record(config.staircase_record())),
   }
 }
 
@@ -204,66 +212,90 @@ fn crowding_advance(
 }
 
 ///|
+fn crowding_session_advance_with(config : ExperimentConfig) -> StaircaseAdvance {
+  (plan, before, correct) => {
+    session_advance_with(plan, before, correct, config.staircase_record(), (
+      id,
+      cursor,
+      contrast,
+    ) => {
+      Some(
+        crowding_plan(id, cursor, contrast, build=plan.source.build(), config~),
+      )
+    })
+  }
+}
+
+///|
 fn crowding_session_advance(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
 ) -> StaircaseAdvanceResult {
-  session_advance_with(
-    plan,
-    before,
-    correct,
-    crowding_session_config_record(),
-    (id, cursor, contrast) => {
-      Some(crowding_plan(id, cursor, contrast, build=plan.source.build()))
-    },
+  crowding_session_advance_with(default_config_for(Crowding, SessionA))(
+    plan, before, correct,
   )
 }
 
 ///|
 fn crowding_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
-  {
-    slot,
-    build,
-    algorithm: @two_interval.algorithm_version,
-    frequency_cpd: None,
-    mode: Crowding,
-  }
+  storage_for_config(Crowding, slot, build, default_config_for(Crowding, slot))
 }
 
 ///|
-fn crowding_training(slot : SessionSlot, build : ScienceBuild) -> Training {
+fn crowding_training(
+  slot : SessionSlot,
+  build : ScienceBuild,
+  config? : ExperimentConfig,
+) -> Training {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Crowding, slot)
+  }
+  let storage = storage_for_config(Crowding, slot, build, config)
   let session_build = build == science_050_build
   let initial = if session_build {
-    crowding_session_initial(slot)
+    crowding_session_initial(slot, config~)
   } else {
-    crowding_initial(slot)
+    crowding_initial(slot, config~)
   }
-  let practice = crowding_plan(
-    1,
-    try! @two_interval.State::new(23L),
-    0.5,
-    build~,
-  )
-  let fresh = trial_state(
-    crowding_plan(
-      1,
-      try! @two_interval.State::new(initial.cursor),
-      initial.contrast,
-      build~,
+  let practice_at : (Int32) -> TrialPlan = index => {
+    let seed_value = config.practice_seed + (index - 1).to_int64()
+    let seed = try! @two_interval.State::new(seed_value)
+    crowding_plan(1, seed, config.practice_level(0.5), build~, config~)
+  }
+  let practice = practice_at(1)
+  let fresh = trial_with_config_snapshot(
+    trial_state(
+      crowding_plan(
+        1,
+        try! @two_interval.State::new(initial.cursor),
+        initial.contrast,
+        build~,
+        config~,
+      ),
+      staircase=initial,
     ),
-    staircase=initial,
+    config,
+    slot,
   )
   {
-    storage: crowding_storage(slot, build),
+    storage,
     fresh,
     practice,
+    practice_at,
+    practice_count: config.practice_trials,
     renderer: crowding_renderer(),
     advance: if session_build {
-      crowding_session_advance
+      if config == default_config_for(Crowding, slot) {
+        crowding_session_advance
+      } else {
+        crowding_session_advance_with(config)
+      }
     } else {
       crowding_advance
     },
+    config: Some(config),
   }
 }
 
@@ -279,34 +311,76 @@ fn crowding_direction_plan(
   cursor : @two_interval.State,
   contrast : Double,
   build~ : ScienceBuild = science_050_build,
+  config? : ExperimentConfig,
 ) -> TrialPlan {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(CrowdingDirection, SessionA)
+  }
   let draw = cursor.plan()
   let (first, _) = draw.target_flags()
   let target = if first { First } else { Second }
-  {
-    ..synthetic_plan(target~),
-    id,
-    contrast,
-    crowding: Some(crowding_condition(crowding_opening_for(id), contrast)),
-    crowding_direction: Some(true),
-    gap_ms: 0.0,
-    source: {
-      science_revision: build.revision,
-      science_package: build.artifact,
-      algorithm_version: @two_interval.algorithm_version,
-      random_states: Some((draw.state_before.value, draw.state_after.value)),
+  let condition = if config == default_config_for(CrowdingDirection, SessionA) {
+    crowding_condition(crowding_opening_for(id), contrast)
+  } else {
+    crowding_condition_with(crowding_opening_for(id), contrast, config)
+  }
+  apply_plan_timing(
+    {
+      ..synthetic_plan(target~),
+      id,
+      contrast,
+      crowding: Some(condition),
+      crowding_direction: Some(true),
+      gap_ms: 0.0,
+      source: {
+        science_revision: build.revision,
+        science_package: build.artifact,
+        algorithm_version: @two_interval.algorithm_version,
+        random_states: Some((draw.state_before.value, draw.state_after.value)),
+      },
     },
+    config,
+  )
+}
+
+///|
+fn crowding_direction_initial(
+  slot : SessionSlot,
+  config? : ExperimentConfig,
+) -> StaircaseState {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(CrowdingDirection, slot)
+  }
+  let base = crowding_initial(slot, config~)
+  {
+    ..base,
+    contrast: config.staircase.start_level,
+    session: Some(new_session_record(config.staircase_record())),
   }
 }
 
 ///|
-fn crowding_direction_initial(slot : SessionSlot) -> StaircaseState {
-  let config = crowding_session_config_record()
-  let base = crowding_initial(slot)
-  {
-    ..base,
-    contrast: config.start_level,
-    session: Some(new_session_record(config)),
+fn crowding_direction_advance_with(
+  config : ExperimentConfig,
+) -> StaircaseAdvance {
+  (plan, before, correct) => {
+    session_advance_with(plan, before, correct, config.staircase_record(), (
+      id,
+      cursor,
+      contrast,
+    ) => {
+      Some(
+        crowding_direction_plan(
+          id,
+          cursor,
+          contrast,
+          build=plan.source.build(),
+          config~,
+        ),
+      )
+    })
   }
 }
 
@@ -316,17 +390,9 @@ fn crowding_direction_advance(
   before : StaircaseState,
   correct : Bool,
 ) -> StaircaseAdvanceResult {
-  session_advance_with(
-    plan,
-    before,
-    correct,
-    crowding_session_config_record(),
-    (id, cursor, contrast) => {
-      Some(
-        crowding_direction_plan(id, cursor, contrast, build=plan.source.build()),
-      )
-    },
-  )
+  crowding_direction_advance_with(
+    default_config_for(CrowdingDirection, SessionA),
+  )(plan, before, correct)
 }
 
 ///|
@@ -334,13 +400,12 @@ fn crowding_direction_storage(
   slot : SessionSlot,
   build : ScienceBuild,
 ) -> TrialStorage {
-  {
+  storage_for_config(
+    CrowdingDirection,
     slot,
     build,
-    algorithm: @two_interval.algorithm_version,
-    frequency_cpd: None,
-    mode: CrowdingDirection,
-  }
+    default_config_for(CrowdingDirection, slot),
+  )
 }
 
 ///|
@@ -396,28 +461,55 @@ fn crowding_direction_renderer() -> TrialRenderer {
 fn crowding_direction_training(
   slot : SessionSlot,
   build : ScienceBuild,
+  config? : ExperimentConfig,
 ) -> Training {
-  let initial = crowding_direction_initial(slot)
-  let practice = crowding_direction_plan(
-    1,
-    try! @two_interval.State::new(23L),
-    initial.contrast,
-    build~,
-  )
-  let fresh = trial_state(
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(CrowdingDirection, slot)
+  }
+  let initial = crowding_direction_initial(slot, config~)
+  let practice_at : (Int32) -> TrialPlan = index => {
+    let seed_value = config.practice_seed + (index - 1).to_int64()
+    let seed = try! @two_interval.State::new(seed_value)
     crowding_direction_plan(
       1,
-      try! @two_interval.State::new(initial.cursor),
-      initial.contrast,
+      seed,
+      config.practice_level(initial.contrast),
       build~,
+      config~,
+    )
+  }
+  let practice = practice_at(1)
+  let fresh = trial_with_config_snapshot(
+    trial_state(
+      crowding_direction_plan(
+        1,
+        try! @two_interval.State::new(initial.cursor),
+        initial.contrast,
+        build~,
+        config~,
+      ),
+      staircase=initial,
     ),
-    staircase=initial,
+    config,
+    slot,
   )
   {
-    storage: crowding_direction_storage(slot, build),
+    storage: if config == default_config_for(CrowdingDirection, slot) {
+      crowding_direction_storage(slot, build)
+    } else {
+      storage_for_config(CrowdingDirection, slot, build, config)
+    },
     fresh,
     practice,
+    practice_at,
+    practice_count: config.practice_trials,
     renderer: crowding_direction_renderer(),
-    advance: crowding_direction_advance,
+    advance: if config == default_config_for(CrowdingDirection, slot) {
+      crowding_direction_advance
+    } else {
+      crowding_direction_advance_with(config)
+    },
+    config: Some(config),
   }
 }
