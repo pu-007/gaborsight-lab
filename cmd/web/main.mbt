@@ -169,6 +169,7 @@ fn lab(
                   ),
                 ]
               },
+              @html.a(href="?view=history", escape=true, "历史中心"),
             ],
           ),
         ]),
@@ -437,6 +438,9 @@ extern "js" fn query_value(name : String) -> String =
 ///|
 fn main {
   @rabbita.new(() => {
+    if query_value("view") == "history" {
+      return history_page()
+    }
     let slot = if query_value("session") == "b" { SessionB } else { SessionA }
     let history = query_value("history")
     let legacy = history == "legacy"
