@@ -2,7 +2,8 @@
 let crowding_protocol_id = "crowding_letter_array_2ifc_v1"
 
 ///|
-let crowding_contrast_definition = "Lmin = L0 * (1 - contrast) / (1 + contrast); L0 = 0.5 linear"
+let crowding_contrast_definition : String = @crowding.contrast_definition +
+  "; L0 = 0.5 linear"
 
 ///|
 fn crowding_opening_name(opening : CrowdingOpening) -> String {
@@ -36,13 +37,46 @@ let crowding_gap_ratio = 1.7
 let crowding_grid_n = 5
 
 ///|
-fn crowding_opening_for(id : Int32) -> CrowdingOpening {
-  match id % 4 {
-    1 => Right
-    2 => Down
-    3 => Left
-    _ => Up
+fn crowding_science_opening(opening : CrowdingOpening) -> @tumbling_e.Opening {
+  match opening {
+    Right => @tumbling_e.Right
+    Down => @tumbling_e.Down
+    Left => @tumbling_e.Left
+    Up => @tumbling_e.Up
   }
+}
+
+///|
+fn crowding_opening_from_science(
+  opening : @tumbling_e.Opening,
+) -> CrowdingOpening {
+  if opening == @tumbling_e.Right {
+    Right
+  } else if opening == @tumbling_e.Down {
+    Down
+  } else if opening == @tumbling_e.Left {
+    Left
+  } else {
+    Up
+  }
+}
+
+///|
+fn crowding_opening_for(id : Int32) -> CrowdingOpening {
+  crowding_opening_from_science(@crowding.opening_for_trial(trial_id=id))
+}
+
+///|
+fn crowding_science_condition(
+  condition : CrowdingCondition,
+) -> @crowding.Condition raise @crowding.CrowdingError {
+  @crowding.Condition::new(
+    opening=crowding_science_opening(condition.opening),
+    letter_size_deg=condition.letter_size_deg,
+    gap_ratio=condition.gap_ratio,
+    grid_n=condition.grid_n,
+    contrast=condition.contrast,
+  )
 }
 
 ///|
@@ -50,12 +84,19 @@ fn crowding_condition(
   opening : CrowdingOpening,
   contrast : Double,
 ) -> CrowdingCondition {
+  let science = try! @crowding.Condition::new(
+    opening=crowding_science_opening(opening),
+    letter_size_deg=crowding_letter_size_deg,
+    gap_ratio=crowding_gap_ratio,
+    grid_n=crowding_grid_n,
+    contrast~,
+  )
   {
     opening,
     letter_size_deg: crowding_letter_size_deg,
     gap_ratio: crowding_gap_ratio,
-    center_spacing_deg: crowding_letter_size_deg * crowding_gap_ratio,
-    edge_gap_deg: crowding_letter_size_deg * (crowding_gap_ratio - 1.0),
+    center_spacing_deg: science.center_spacing_deg(),
+    edge_gap_deg: science.edge_gap_deg(),
     grid_n: crowding_grid_n,
     contrast,
     background_linear: 0.5,
@@ -68,7 +109,7 @@ fn crowding_plan(
   id : Int32,
   cursor : @two_interval.State,
   contrast : Double,
-  build~ : ScienceBuild = science_030_build,
+  build~ : ScienceBuild = science_040_build,
 ) -> TrialPlan {
   let draw = cursor.plan()
   let (first, _) = draw.target_flags()

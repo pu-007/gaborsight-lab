@@ -44,7 +44,7 @@ fn main {
 
 ## 从模式入口开始
 
-首页提供单图、两套三图协议、三图匹配对照和清晰图像演示。普通构建解析 Mooncakes Science 0.3.0，核对来源戳后启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
+首页提供单图、两套三图协议、三图匹配对照和清晰图像演示。普通构建解析 Mooncakes Science 0.4.0，核对来源戳后启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
 
 | 协议 | 初始值 | 步长及闭区间 | 会话 ID 前缀 |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ JSON 的 `result.threshold` 为 `null`。零次有效作答原因为 `no_valid_a
 
 ## 正式依赖与浏览器复跑
 
-当前三图由 Mooncakes Science 0.3.0 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
+当前三图由 Mooncakes Science 0.4.0 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)

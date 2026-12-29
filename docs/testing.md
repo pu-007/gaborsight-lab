@@ -6,7 +6,7 @@
 
 ## 注册表构建与五模式验收
 
-Lab 主线从 Mooncakes 解析 Science 0.3.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像、移图和拥挤演示。
+Lab 主线从 Mooncakes 解析 Science 0.4.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像、移图和拥挤演示。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
@@ -15,9 +15,9 @@ MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
 python -m http.server 4178 --bind 127.0.0.1
 ~~~
 
-打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.3.0 构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键；旧 0.1.0、固定源码与 0.2.0 记录保留原键，并从「查看旧会话」或「查看 0.2.0 旧会话」只读查看、导出原始检查点与 JSON/CSV。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
+打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.3.0 起构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键；旧 0.1.0、固定源码、0.2.0 与 0.3.0 记录保留原键，并从「查看旧会话」「查看 0.2.0 旧会话」或「查看 0.3.0 旧会话」只读查看、导出原始检查点与 JSON/CSV。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
 
-从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。`events` 是尚未创建的证据目录。当前构建下，单图、三图与清晰图像的下载复算都使用同一下载来源戳。
+从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。`events` 是尚未创建的证据目录。当前构建下，单图、三图、清晰图像、移图与拥挤的下载复算都使用同一下载来源戳。
 
 ~~~sh
 python_bin=/absolute/path/to/python
@@ -28,6 +28,9 @@ moonx tests/single-demo.mbtx "$PWD" "$events/single" "$python_bin" "$chromium_bi
   "$events/single/1440x900-dpr1" "$events/single/1920x1080-dpr2" \
   --stamp "$stamp" --mutations
 moonx tests/modes-browser.mbtx "$PWD" "$events/modes" "$python_bin" "$chromium_bin" "$stamp"
+"$python_bin" -B tests/recompute_modes_demo.py \
+  "$events/modes/1440x900-dpr1" "$events/modes/1920x1080-dpr2" \
+  --stamp "$stamp" --mutations
 moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromium_bin" \
   "$events/single/1440x900-dpr1/a.json" "$stamp"
 moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
@@ -137,7 +140,7 @@ moonx tests/single-demo.mbtx "$PWD" "$evidence" "$PYTHON" "$CHROMIUM" "$stamp"
 
 ## 移图与拥挤回归
 
-`tests/modes-browser.mbtx` 在 1440×900 DPR 1 与 1920×1080 DPR 2 下分别检查移图和拥挤两个页面：校准后完成练习与四题正式尝试，读取 Canvas 局部帧确认存在非背景像素，并核对移图的方向序列（Left/Right/Up/Down）、单时段无间隔和第二时段时间字段缺席，以及拥挤的开口序列（Right/Down/Left/Up）。真实下载的 JSON/CSV 必须包含 `moving_gabor_direction_1afc_v1` / `crowding_letter_array_2ifc_v1`、条件字段、按键映射与相应列名，`stop_reason=plan_exhausted`、`threshold_reason=estimator_unavailable`。`cmd/web/moving_crowding_wbtest.mbt` 另外覆盖计划生成、单时段状态机、箭头键映射、无效重试、重放与篡改拒绝、拥挤帧像素掩码与 5×5 窗口边界。两种模式当前是四题线性演示，尚未实现阈值估计或方向识别协议。
+`tests/modes-browser.mbtx` 在 1440×900 DPR 1 与 1920×1080 DPR 2 下分别检查移图和拥挤两个页面：校准后完成练习与四题正式尝试，读取 Canvas 局部帧确认存在非背景像素，并核对移图的方向序列（Left/Right/Up/Down）、单时段无间隔和第二时段时间字段缺席，以及拥挤的开口序列（Right/Down/Left/Up）。会话 b 再覆盖移图窗口失焦后重新校准并重试同一计划、重载后的开放尝试结算，以及拥挤应答超时后的无效尝试与原计划保留。真实下载的 JSON/CSV 由 `tests/recompute_modes_demo.py` 独立重放：从显式种子检查抽题、方向/开口序列、起点与步长、方向映射目标、校准、响应窗、条件 JSON、全部 CSV 列和 Science 0.4.0 来源戳，并拒绝 8 类 JSON/CSV 篡改。`cmd/web/moving_crowding_wbtest.mbt` 另外覆盖计划生成、单时段状态机、箭头键映射、无效重试、PageRestart 恢复、超时、重放与篡改拒绝、拥挤帧窗口与中心有无差异。两种模式当前是四题线性演示，尚未实现阈值估计或方向识别协议。
 
 窄屏预览由 `python tests/preview.py` 覆盖。训练渲染要求缓冲双轴至少 512 像素，360×820 DPR 1 下练习提示未开始并且未写入记录。浏览器记录软件时间和画布字节。未验实体观看条件、发光时间、光度、屏幕阅读器或跨标签竞争。按 MoonBit 证明技能评估，递增编号、校准批次和一次提交属于纯规则，可用契约建模。Lab JS 包当前无非空证明目标，以上结论来自状态测试和浏览器回归。
 

@@ -23,5 +23,6 @@ fn clear_science_for(build : ScienceBuild) -> ClearScience {
 fn clear_build_supported(build : ScienceBuild) -> Bool {
   build == training_source_build ||
   build == science_020_build ||
-  build == science_030_build
+  build == science_030_build ||
+  build == science_040_build
 }

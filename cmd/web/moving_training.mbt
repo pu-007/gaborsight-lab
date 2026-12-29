@@ -15,7 +15,7 @@ fn moving_direction_name(direction : MovingDirection) -> String {
 let moving_plan_count = 4
 
 ///|
-let moving_start_deg = 1.5
+let moving_start_deg = 1.0
 
 ///|
 let moving_min_deg = 0.2
@@ -24,20 +24,44 @@ let moving_min_deg = 0.2
 let moving_max_deg = 1.5
 
 ///|
-fn moving_direction_for(id : Int32) -> MovingDirection {
-  match id % 4 {
-    1 => Left
-    2 => Right
-    3 => Up
-    _ => Down
+fn moving_science_direction(
+  direction : MovingDirection,
+) -> @moving_gabor.Direction {
+  match direction {
+    Left => @moving_gabor.Left
+    Right => @moving_gabor.Right
+    Up => @moving_gabor.Up
+    Down => @moving_gabor.Down
   }
 }
 
 ///|
+fn moving_direction_from_science(
+  direction : @moving_gabor.Direction,
+) -> MovingDirection {
+  if direction == @moving_gabor.Left {
+    Left
+  } else if direction == @moving_gabor.Right {
+    Right
+  } else if direction == @moving_gabor.Up {
+    Up
+  } else {
+    Down
+  }
+}
+
+///|
+fn moving_direction_for(id : Int32) -> MovingDirection {
+  moving_direction_from_science(@moving_gabor.direction_for_trial(trial_id=id))
+}
+
+///|
 fn moving_correct_interval(direction : MovingDirection) -> Interval {
-  match direction {
-    Left | Down => First
-    Right | Up => Second
+  let interval = moving_science_direction(direction).target_interval()
+  if interval == @two_interval.First {
+    First
+  } else {
+    Second
   }
 }
 
@@ -46,10 +70,8 @@ fn moving_condition(
   direction : MovingDirection,
   shift_deg : Double,
 ) -> MovingCondition {
-  let horizontal = match direction {
-    Left | Right => true
-    Down | Up => false
-  }
+  let science = moving_science_direction(direction)
+  let horizontal = science.axis() == @moving_gabor.Horizontal
   {
     direction,
     shift_deg,
@@ -70,11 +92,7 @@ fn moving_condition(
     } else {
       "horizontal"
     },
-    carrier_direction_deg: if horizontal {
-      0.0
-    } else {
-      90.0
-    },
+    carrier_direction_deg: science.carrier_direction_deg(),
     key_mapping: "left_down_to_left_key;right_up_to_right_key",
     background_linear: 0.5,
     quantization: "nearest",
@@ -86,7 +104,7 @@ fn moving_plan(
   id : Int32,
   cursor : @two_interval.State,
   shift_deg : Double,
-  build~ : ScienceBuild = science_030_build,
+  build~ : ScienceBuild = science_040_build,
 ) -> TrialPlan {
   let draw = cursor.plan()
   let direction = moving_direction_for(id)

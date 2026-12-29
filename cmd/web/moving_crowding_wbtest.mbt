@@ -33,7 +33,7 @@ fn moving_answer(trial : Trial, correct : Bool) -> Trial raise {
 
 ///|
 test "moving Gabor uses one interval, four directions and replays transitions" {
-  let training = moving_training(SessionA, science_030_build)
+  let training = moving_training(SessionA, science_040_build)
   assert_true(training.storage.mode == MovingGabor)
   assert_true(training.storage.key().contains("moving_gabor"))
   let mut trial = training.fresh
@@ -94,7 +94,7 @@ test "moving Gabor uses one interval, four directions and replays transitions" {
 
 ///|
 test "moving Gabor supports arrow keys and retry without advancing" {
-  let training = moving_training(SessionB, science_030_build)
+  let training = moving_training(SessionB, science_040_build)
   let started = trial_transition(training.fresh, Begin(Some(1), true, 100))
   let id = started.active.unwrap().id
   let answering = moving_finish_first(started, id)
@@ -117,7 +117,7 @@ test "moving Gabor supports arrow keys and retry without advancing" {
 
 ///|
 test "crowding array plans, transitions, replay and pixel masks" {
-  let training = crowding_training(SessionA, science_030_build)
+  let training = crowding_training(SessionA, science_040_build)
   assert_true(training.storage.mode == Crowding)
   assert_true(training.storage.key().contains("crowding"))
   let mut trial = training.fresh
@@ -173,35 +173,88 @@ test "crowding array plans, transitions, replay and pixel masks" {
     1,
     try! @two_interval.State::new(1L),
     0.5,
-    build=science_030_build,
+    build=science_040_build,
   )
   let frames = crowding_frames(cal, plan)
   assert_true(frames.window.width_px > 0 && frames.window.height_px > 0)
   assert_true(frames.window.left_px >= 0 && frames.window.top_px >= 0)
   assert_true(frames.window.left_px + frames.window.width_px <= 1440)
   assert_true(frames.window.top_px + frames.window.height_px <= 900)
-  assert_eq(frames.background_gray8, 188)
+  assert_eq(frames.background_gray8.to_int(), 188)
+  assert_eq(frames.foreground_gray8.to_int(), 113)
   assert_true(frames.absent != frames.present)
-  let display = try! trial_geometry(cal)
-  let right = crowding_opening(Right)
-  let (center_mask, center_cell) = crowding_pixel_mask(
-    display,
-    cal,
-    plan.crowding.unwrap(),
-    right,
-    720.0,
-    450.0,
-  )
-  assert_true(center_mask && center_cell)
-  let (outer_mask, outer_cell) = crowding_pixel_mask(
-    display,
-    cal,
-    plan.crowding.unwrap(),
-    right,
-    780.0,
-    450.0,
-  )
-  assert_true(outer_mask && !outer_cell)
+  assert_eq(frames.absent.length(), frames.present.length())
+  let mut differences = 0
+  for index in 0..<frames.present.length() {
+    let absent = frames.absent[index].to_int()
+    let present = frames.present[index].to_int()
+    assert_true(absent == 188 || absent == 113)
+    assert_true(present == 188 || present == 113)
+    if absent != present {
+      differences += 1
+      assert_eq(absent, 188)
+      assert_eq(present, 113)
+    }
+  }
+  assert_true(differences > 300)
+  // The four canvas-center pixels fall in the center letter and change.
+  let width = frames.window.width_px
+  for (row, column) in [(119, 119), (119, 120), (120, 119), (120, 120)] {
+    let index = row * width + column
+    assert_eq(frames.absent[index].to_int(), 188)
+    assert_eq(frames.present[index].to_int(), 113)
+  }
+  let small = { ..cal, width_buffer_px: 120, height_buffer_px: 120, }
+  try ignore(crowding_frames(small, plan)) catch {
+    @crowding.Clipped => ()
+    _ => fail("wrong crowding clipping error")
+  } noraise {
+    _ => fail("accepted a clipped crowding window")
+  }
+}
+
+///|
+test "moving and crowding restore open attempts and keep plans on timeout" {
+  let modes : Array[(Training, StaircaseAdvance)] = [
+    (moving_training(SessionA, science_040_build), moving_advance),
+    (crowding_training(SessionA, science_040_build), crowding_advance),
+  ]
+  for (training, advance) in modes {
+    let begun = trial_transition(training.fresh, Begin(Some(1), true, 100))
+    let started = {
+      ..begun,
+      active: Some({ ..begun.active.unwrap(), calibration: Some(modes_cal()), }),
+    }
+    match
+      restore_trial(training.storage, modes_record(training.storage, started)) {
+      Some(restored) => {
+        assert_true(restored.stage == Retry)
+        assert_eq(restored.attempts.length(), 1)
+        assert_true(restored.attempts[0].outcome == Invalid(PageRestart))
+        assert_true(restored.plan == started.plan)
+        assert_true(restored.staircase == started.staircase)
+        assert_true(restored.active is None)
+      }
+      None => fail("open attempt was not restored as PageRestart")
+    }
+    let id = started.active.unwrap().id
+    let answering = if training.storage.mode == MovingGabor {
+      moving_finish_first(started, id)
+    } else {
+      finish_intervals(started, id)
+    }
+    let timed = trial_transition(
+      answering,
+      Interrupt(ResponseTimeout, 5000),
+      advance~,
+    )
+    assert_eq(timed.attempts.length(), 1)
+    assert_true(timed.attempts[0].outcome == Invalid(ResponseTimeout))
+    assert_true(timed.attempts[0].staircase_after is None)
+    assert_true(timed.plan == started.plan)
+    assert_true(timed.staircase == started.staircase)
+    assert_eq(timed.accepted_responses, 0)
+  }
 }
 
 ///|

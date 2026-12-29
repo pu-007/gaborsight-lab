@@ -347,14 +347,14 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
   }
   if moving {
     header.append([
-      "protocol", "moving_direction", "shift_deg", "shift_axis", "flank_arrangement",
-      "carrier_direction_deg", "gap_deg", "key_mapping",
+      "protocol", "moving_direction", "shift_axis", "flank_arrangement", "carrier_direction_deg",
+      "gap_deg", "key_mapping",
     ])
   }
   if crowding {
     header.append([
       "protocol", "crowding_opening", "letter_size_deg", "gap_ratio", "center_spacing_deg",
-      "edge_gap_deg", "grid_n", "crowding_contrast", "contrast_definition",
+      "edge_gap_deg", "grid_n", "contrast_definition",
     ])
   }
   let session_pack = trial.staircase
@@ -434,7 +434,6 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
         cells.append([
           moving_protocol_id,
           moving_direction_name(condition.direction),
-          condition.shift_deg.to_string(),
           condition.axis,
           condition.flank_arrangement,
           condition.carrier_direction_deg.to_string(),
@@ -450,7 +449,6 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
           condition.center_spacing_deg.to_string(),
           condition.edge_gap_deg.to_string(),
           condition.grid_n.to_string(),
-          condition.contrast.to_string(),
           crowding_contrast_definition,
         ])
       _ => ()

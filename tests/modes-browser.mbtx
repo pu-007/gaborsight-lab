@@ -46,8 +46,9 @@ let workflow =
   #|def confirm(distance='500', card=401):
   #|    expect(page.locator('#card-width')).to_be_focused()
   #|    page.wait_for_function('document.hasFocus() && !!document.fullscreenElement')
-  #|    for _ in range(card - 400):
-  #|        page.keyboard.press('ArrowRight')
+  #|    current = int(page.locator('#card-width').input_value())
+  #|    for _ in range(abs(card - current)):
+  #|        page.keyboard.press('ArrowRight' if card > current else 'ArrowLeft')
   #|    page.keyboard.press('Tab')
   #|    expect(page.locator('#distance')).to_be_focused()
   #|    page.keyboard.type(distance)
@@ -190,6 +191,83 @@ let workflow =
   #|            assert len(crowding_rows) == 4
   #|            assert [row['crowding_opening'] for row in crowding_rows] == ['right', 'down', 'left', 'up']
   #|            assert all(row['grid_n'] == '5' for row in crowding_rows)
+  #|
+  #|            # Session b covers interruption, timeout and restart for the two new modes.
+  #|            page.goto(origin + '/?mode=moving&session=b')
+  #|            expect(page.locator('#trial-session')).to_contain_text('移图训练')
+  #|            calibrate()
+  #|            activate(page.locator('#trial-practice'))
+  #|            wait_phase('first')
+  #|            expect(page.locator('#trial-status')).to_contain_text('偏移方向', timeout=3000)
+  #|            page.keyboard.press('ArrowLeft')
+  #|            expect(page.locator('#trial-status')).to_contain_text('练习完成')
+  #|            expect(page.locator('#trial-start')).to_be_focused()
+  #|            moving_b_key = 'gabor-sight:moving_gabor:v1:b' + suffix
+  #|            activate(page.locator('#trial-start'))
+  #|            wait_phase('first')
+  #|            with page.expect_event('console', predicate=lambda msg: msg.text.startswith('modes-blur:')):
+  #|                page.evaluate('''() => {
+  #|                    const iframe = document.createElement('iframe');
+  #|                    iframe.id = 'test-focus';
+  #|                    Object.assign(iframe.style, {position:'fixed', inset:'0', zIndex:'99', width:'100px', height:'100px'});
+  #|                    window.addEventListener('blur', e => console.log('modes-blur:' + e.isTrusted), {once:true});
+  #|                    document.querySelector('.calibration').append(iframe);
+  #|                }''')
+  #|                page.mouse.click(30, 30)
+  #|            expect(page.locator('#trial-status')).to_contain_text('窗口失焦')
+  #|            lost = read_record(moving_b_key)['trial']
+  #|            assert len(lost['attempts']) == 1
+  #|            assert lost['attempts'][0]['outcome'] == ['Invalid', 'FocusLost']
+  #|            moving_opening_plan = lost['plan']
+  #|            moving_opening_state = lost['staircase']
+  #|            assert lost.get('active') is None and lost['next_attempt_id'] == 1
+  #|            page.evaluate('document.querySelector("#test-focus").remove()')
+  #|            page.mouse.click(100, 100)
+  #|            page.wait_for_function('document.hasFocus()')
+  #|            tab_to(page.locator('#card-width'))
+  #|            expect(page.locator('#trial-start')).to_be_disabled()
+  #|            confirm(distance='575')
+  #|            expect(page.locator('#trial-start')).to_have_text('重试同一计划')
+  #|            activate(page.locator('#trial-start'))
+  #|            wait_phase('first')
+  #|            retried = read_record(moving_b_key)['trial']
+  #|            assert retried.get('active') is not None
+  #|            assert retried['plan'] == moving_opening_plan
+  #|            assert retried['staircase'] == moving_opening_state
+  #|            page.reload()
+  #|            expect(page.locator('#trial-session')).to_contain_text('移图训练')
+  #|            restarted = read_record(moving_b_key)['trial']
+  #|            assert len(restarted['attempts']) == 2
+  #|            assert restarted['attempts'][-1]['outcome'][0] == 'Invalid'
+  #|            assert restarted['attempts'][-1]['outcome'][1] in ('FocusLost', 'PageRestart')
+  #|            assert restarted['plan'] == moving_opening_plan
+  #|            assert restarted['staircase'] == moving_opening_state
+  #|            assert restarted.get('active') is None
+  #|            shot('moving-restart')
+  #|
+  #|            page.goto(origin + '/?mode=crowding&session=b')
+  #|            expect(page.locator('#trial-session')).to_contain_text('拥挤训练')
+  #|            calibrate()
+  #|            activate(page.locator('#trial-practice'))
+  #|            for phase in ('first', 'gap', 'second'):
+  #|                wait_phase(phase)
+  #|            expect(page.locator('#trial-status')).to_contain_text('中心格有 E', timeout=3000)
+  #|            page.keyboard.press('1')
+  #|            expect(page.locator('#trial-status')).to_contain_text('练习完成')
+  #|            expect(page.locator('#trial-start')).to_be_focused()
+  #|            crowding_b_key = 'gabor-sight:crowding:v1:b' + suffix
+  #|            activate(page.locator('#trial-start'))
+  #|            for phase in ('first', 'gap', 'second'):
+  #|                wait_phase(phase)
+  #|            expect(page.locator('#trial-status')).to_contain_text('中心格有 E', timeout=3000)
+  #|            expect(page.locator('#trial-status')).to_contain_text('应答窗口已过', timeout=5000)
+  #|            timed_out = read_record(crowding_b_key)['trial']
+  #|            assert len(timed_out['attempts']) == 1
+  #|            assert timed_out['attempts'][0]['outcome'] == ['Invalid', 'ResponseTimeout']
+  #|            crowding_opening_plan = timed_out['plan']
+  #|            crowding_opening_state = timed_out['staircase']
+  #|            assert timed_out.get('active') is None and timed_out['next_attempt_id'] == 1
+  #|            shot('crowding-timeout')
   #|            context.close()
   #|            assert not errors, errors
   #|            (case / 'console.json').write_text(json.dumps(consoles))

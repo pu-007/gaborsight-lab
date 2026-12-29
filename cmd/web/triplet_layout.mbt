@@ -9,7 +9,9 @@ fn valid_spacing(value : Double) -> Bool {
 }
 
 ///|
-fn trial_geometry(cal : AttemptCalibration) -> @geometry.Display raise {
+fn trial_geometry(
+  cal : AttemptCalibration,
+) -> @geometry.Display raise @geometry.GeometryError {
   @geometry.Display::new(
     reference_mm=cal.card_mm,
     reference_px=cal.card_buffer_px,

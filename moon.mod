@@ -14,7 +14,7 @@ description = "An experimental visual training application with protocol preview
 
 import {
   "moonbit-community/rabbita@0.18.0",
-  "pu-007/gaborsight-science@0.3.0",
+  "pu-007/gaborsight-science@0.4.0",
 }
 
 supported_targets = "js"

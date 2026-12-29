@@ -11,7 +11,7 @@ import {
 let module_name = "pu-007/gaborsight-science"
 
 ///|
-let release_version = "0.3.0"
+let release_version = "0.4.0"
 
 ///|
 async fn command(program : String, args : Array[String]) -> String {

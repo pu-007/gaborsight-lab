@@ -47,6 +47,9 @@ jobs:
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
           python_bin=$(command -v python)
           moonx tests/modes-browser.mbtx "$PWD" "$PWD/_build/modes-visual" "$python_bin" "$chromium" "$RUNNER_TEMP/science-stamp.json"
+          "$python_bin" -B tests/recompute_modes_demo.py \
+            "$PWD/_build/modes-visual/1440x900-dpr1" "$PWD/_build/modes-visual/1920x1080-dpr2" \
+            --stamp "$RUNNER_TEMP/science-stamp.json" --mutations
       - name: Legacy Science 0.1.0 checkpoint fixtures and upgrade
         run: |
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)

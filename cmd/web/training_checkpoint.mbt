@@ -25,7 +25,7 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       )
     }
     MovingGabor => {
-      guard storage.build == science_030_build else { return false }
+      guard storage.build == science_040_build else { return false }
       (
         moving_initial(storage.slot),
         (id, state) => {
@@ -42,7 +42,7 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       )
     }
     Crowding => {
-      guard storage.build == science_030_build else { return false }
+      guard storage.build == science_040_build else { return false }
       (
         crowding_initial(storage.slot),
         (id, state) => {
