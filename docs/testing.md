@@ -391,3 +391,10 @@ python3 -B tests/quality_visual.py "$PWD" _build/quality/visual --webp-out docs/
 ```
 
 `tests/quality_all.py --list` 列出分组与估算耗时，支持 `--groups quick`、`--parallel N` 和单个分目录日志/汇总；完整矩阵与 CI 并行建议见质量矩阵第六节。`tests/quality_reference.py` 是不导入 Lab/Science 的统一 JSON/CSV 独立重放参考。所有浏览器脚本继续只使用 WSL/Linux 无头 Chromium 与临时隔离上下文。
+
+## P2 跨模块联合验收与 CI 门禁
+
+- `tests/integration_acceptance.py` 新增场景 A–E：配置→实验→历史→导出→修改草稿后历史不变；同配置多会话趋势、缺失阈值不补零、演示/探索性记录隔离；默认/自定义/旧版/完整/演示/未完成记录的备份下载、全新上下文恢复、取消、幂等、篡改隔离与配额回滚；异槽并发与归档索引合并、同槽冲突重载、保存失败后重试；旧 0.2.0 五类 fixture 只读兼容。
+- `tests/quality_tabs.py --expect-fixed` 是已修复的并发门禁：Web Locks（不可用时降级读比对+回读）核对原始快照、`storage` 事件冻结冲突并显示 `#trial-reload`、重复保存幂等；`tests/quality_all.py tabs` 自动附带 `--expect-fixed`。
+- `tests/quality_all.py` 分组：`quick`（smoke+a11y）、`tabs`、`integration`、`config`/`history`/`backup`（模块矩阵）、以及手动 `full`（cross-mode、resilience、visual）。`.github/workflows/quality.yml` 在 push main、pull_request 和 workflow_dispatch 上运行自动门禁，各 job 独立上传证据；原 `.github/workflows/ci.yml` 保留五模式/恢复/旧版/完整导出既有测试。`backup_reference.py` 的独立参考检查保留在 `ci.yml`。
+- 本次集成实际查看合并后的配置、历史详情/趋势、备份预览/导入、窄屏缓冲提示、冲突提示和焦点截图；无头 Chromium 结果不等同于真实屏幕阅读器或实体显示器发光/时序测量。

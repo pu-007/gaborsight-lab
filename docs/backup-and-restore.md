@@ -133,7 +133,7 @@ pub struct BackupStore {
 ```
 
 - `backup_local_store()` 提供当前浏览器 localStorage 实现；`backup_memory_store(initial)` 与 `backup_store_failing_at(inner, n)` 提供测试用合成存储和可注入写入失败。
-- 历史记录中心接入时可实现同一接口：读取/枚举时把导入历史的 `backup-history:v1:` 键映射到新索引，写入时保持相同 `record_id` 与原始 `checkpoint`，不要把只读导入记录混入实时训练槽位。
+- 历史中心已接入：`history_bootstrap` 读取 `backup-history:v1:` 有效导入记录并投影为只读会话（`import:<record_id>`，标记「导入只读」、原存储键、配置/阈值/单位/详情），重复导入不会产生重复会话；`backup-opaque:v1:` 隔离原件与损坏导入不进入历史、趋势或自动训练恢复。
 - 导入列表 `backup_imported_records(store)` 每次重新校验存储中的检查点，不信任存储摘要字段；`backup_reexport_stored_key(store, key)` 用当前 `session_json` 重导出。
 
 主要公开函数（`cmd/web/backup_*.mbt`，详见 `pkg.generated.mbti`）：
@@ -142,7 +142,7 @@ pub struct BackupStore {
 |---|---|
 | `backup_preview(input, store) -> BackupPreview` | 只读解析、校验、统计与逐条预览；不写存储 |
 | `backup_commit(preview, store, imported_at~, retain_unverified~) -> BackupCommitResult` | 确认写入、幂等跳过、隔离原件、失败回滚 |
-| `backup_build_from_store(store, created_at, kind~) -> String` | 从适配器收集可验证记录并生成 v1 历史备份；无效记录进入 `quarantine` |
+| `backup_build_from_store(store, created_at, kind~) -> String` | 从适配器收集可验证记录（含当前槽位、长期归档 `gabor-sight:history:record:v1:*`、自定义 `:cfg:` 键和已导入记录），按 `record_id` 去重并生成 v1 历史备份；无效/隔离原件进入 `quarantine` |
 | `backup_build_history_document(records, quarantined, created_at, kind~) -> String` | 构造历史备份信封 |
 | `backup_build_record_from_checkpoint(Json) -> Json?` / `backup_build_record_from_export(Json) -> Json?` | 校验并构造单条备份记录 |
 | `backup_reexport_json(input) -> String?` / `backup_reexport_stored_key(store, key) -> String?` | 重新导出当前格式 JSON |
@@ -151,7 +151,7 @@ pub struct BackupStore {
 
 ## 往返一致性、允许变化的运行时元数据
 
-- 重新导出的 `checkpoint` 与原始检查点语义一致：计划、来源、配置、所有尝试（含校准、阶梯前后状态、转移字段、时间与原因）保持不变；`record_id` 基于规范化检查点不变。
+- 重新导出的 `checkpoint` 与原始检查点语义一致：计划、来源、配置、所有尝试（含校准、阶梯前后状态、转移字段、时间与原因）保持不变；`record_id` 基于规范化检查点不变。自定义配置校验/导入/重导出从检查点内 `config_snapshot` 重建 `:cfg:<fingerprint>` 存储身份，不依赖当前配置草稿。
 - `result` 从检查点重新计算，因此旧导出可能补上新增字段（例如 0.3.0～0.5.0 的 `staircase_config`）；若原 `result` 与重算不符，导入会被拒绝而不是保留错误值。
 - 旧 0.2.0 导出缺少的顶层 `export_version: 1` 与 `protocol` 在重导出时补齐。
 - 导入记录的包装字段（`import_version`、`imported_at`、只读标记）只属于本地导入历史，不写回原始检查点。
@@ -163,4 +163,4 @@ pub struct BackupStore {
 - MoonBit 单元测试：`cmd/web/backup_wbtest.mbt` 覆盖当前与旧版（0.1 源码、0.2～0.5 registry）单图/三图/清晰图像/移图/拥挤/方向识别、完整模式阈值、重复导入、部分损坏、不可解析 JSON、未来版本/协议/来源、非法阈值、校准矛盾、不完整记录、运行时字段、数量与大小限制、写入中途失败回滚、冲突不覆盖、原件不变、备份构建与往返。
 - 合成 fixture：`tests/fixtures/backup/`（另有既有 `tests/fixtures/science-020/`）。`tests/backup_reference.py` 独立检查当前与部分损坏 fixture，并对浏览器的重导出执行独立复算。
 - 浏览器回归：`tests/backup_browser.py` 在 WSL Linux 无头 Chromium 运行，覆盖文件选择、预览、取消、确认、重复/幂等、旧版 0.2.0 导入、未完成检查点提示、迁移到新浏览器上下文、写入失败回滚、下载备份与重导出独立复算。
-- 未验证：真实用户数据、实体屏幕光照/时序、跨标签并发锁、浏览器隐私模式配额差异、超大历史（超过 200 条或 1 MB）的拆分导出。localStorage 通常约 5 MB 配额；配额不足时导入会失败并回滚本次写入。若历史中心需要真正事务或多键原子提交，应在历史中心存储适配层实现，而不是修改本模块的验证规则。
+- 未验证：真实用户数据、实体屏幕光照/时序、浏览器隐私模式配额差异、超大历史（超过 200 条或 1 MB）的拆分导出。localStorage 通常约 5 MB 配额；配额不足时导入会失败并回滚本次写入。备份导入键使用内容指纹 `record_id` 并在写入后回读校验，同内容并发导入幂等、同 id 不同内容冲突不覆盖；localStorage 仍不支持跨多个键的原子事务，中断后重新导入是幂等的。跨模块联合验证（`tests/integration_acceptance.py` 场景 C）已在全新浏览器上下文验证导入、取消、幂等、篡改隔离、配额失败回滚与历史可见性。

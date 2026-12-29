@@ -60,6 +60,15 @@ fn history_stop_reason_text(session : HistorySession) -> String {
 
 ///|
 fn history_session_time_detail(session : HistorySession) -> String {
+  if session.origin == "imported" {
+    return match session.archived_at_ms {
+      Some(imported) =>
+        "导入于 " +
+        history_datetime_text(imported) +
+        "（导入记录未记录绝对实验时间）"
+      None => "导入记录未记录时间"
+    }
+  }
   match (session.started_at_ms, session.ended_at_ms, session.archived_at_ms) {
     (Some(start), Some(end), _) =>
       "开始 " +
@@ -1476,6 +1485,11 @@ fn history_session_card(
       @html.span(class="history-badge history-badge-caution", "探索性估计"),
     )
   }
+  if session.origin == "imported" {
+    badges.push(
+      @html.span(class="history-badge history-badge-imported", "导入只读"),
+    )
+  }
   @html.article(
     class=if selected { "history-card selected" } else { "history-card" },
     attrs=@html.Attrs::build()
@@ -1759,6 +1773,8 @@ fn history_detail_view(
           " · 来源 " +
           (if session.origin == "archive" {
             "归档快照"
+          } else if session.origin == "imported" {
+            "导入只读记录 · 原存储键 " + session.source_key
           } else {
             "当前检查点"
           }) +

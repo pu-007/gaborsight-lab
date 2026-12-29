@@ -122,9 +122,17 @@ extern "js" fn watch_display(sample : (Bool, Bool) -> Unit) =
   #|   }
   #|   watchDpr()
   #|   const blur = () => { if (canvas.isConnected) sample(true, false) }
+  #|   const pagehide = () => {
+  #|     // Unload cannot await Web Locks; let the interruption write synchronously.
+  #|     window.__gaborSightUnloading = true
+  #|     if (canvas.isConnected) sample(true, false)
+  #|   }
   #|   window.addEventListener('blur', blur, options)
-  #|   window.addEventListener('pagehide', blur, options)
+  #|   window.addEventListener('pagehide', pagehide, options)
   #|   for (const event of ['focus', 'resize', 'pageshow']) window.addEventListener(event, refresh, options)
+  #|   window.addEventListener('pageshow', () => {
+  #|     window.__gaborSightUnloading = false
+  #|   }, options)
   #|   for (const event of ['visibilitychange', 'fullscreenchange']) document.addEventListener(event, refresh, options)
   #|   window.visualViewport?.addEventListener('resize', refresh, options)
   #|   screen.orientation?.addEventListener('change', refresh, options)

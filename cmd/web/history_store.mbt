@@ -226,7 +226,7 @@ fn history_push_source(
 }
 
 ///|
-fn history_sources() -> Array[HistorySource] {
+fn history_known_sources() -> Array[HistorySource] {
   let out : Array[HistorySource] = []
   let seen : Map[String, Bool] = Map([])
   let single_builds = [
@@ -283,13 +283,142 @@ fn history_sources() -> Array[HistorySource] {
 }
 
 ///|
-fn history_source_by_key(key : String) -> HistorySource? {
-  for source in history_sources() {
+
+///|
+fn history_cfg_key_parts(key : String) -> (String, String)? {
+  match key.split_once(":cfg:") {
+    Some((base, fingerprint)) => {
+      let base_key = base.to_owned()
+      let fp = fingerprint.to_owned()
+      if base_key.is_empty() || fp.is_empty() || fp.contains(":") {
+        None
+      } else {
+        Some((base_key, fp))
+      }
+    }
+    None => None
+  }
+}
+
+///|
+fn history_snapshot_config_from_raw(raw : String) -> ExperimentConfig? {
+  let parsed = @json.parse(raw) catch { _ => return None }
+  match parsed {
+    Json::Object(root) =>
+      match root.get("trial") {
+        Some(Json::Object(trial_map)) =>
+          match trial_map.get("config_snapshot") {
+            Some(Json::Null) | None => None
+            Some(value) => {
+              let config : ExperimentConfig = @json.from_json(value) catch {
+                _ => return None
+              }
+              Some(config)
+            }
+          }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+/// Reconstruct a customized (`:cfg:<fingerprint>`) checkpoint source by
+/// locating its default base key and reading the immutable configuration
+/// snapshot inside the checkpoint itself. The current config draft is never
+/// consulted.
+fn history_custom_source(
+  base_key : String,
+  fingerprint : String,
+  raw : String,
+) -> HistorySource? {
+  let known = history_known_sources()
+  let mut base : HistorySource? = None
+  for source in known {
+    if source.key == base_key {
+      base = Some(source)
+      break
+    }
+  }
+  guard base is Some(base_source) else { return None }
+  let base_storage = base_source.storage
+  let storage = match history_snapshot_config_from_raw(raw) {
+    Some(config) => {
+      let kind = match experiment_kind_for_mode(base_storage.mode) {
+        Some(kind) => kind
+        None => return None
+      }
+      guard config.kind == kind && config.fingerprint() == fingerprint else {
+        return None
+      }
+      let frequency = if kind.uses_frequency() {
+        Some(config.stimulus.frequency_cpd)
+      } else {
+        None
+      }
+      {
+        ..base_storage,
+        config_fingerprint: Some(fingerprint),
+        frequency_cpd: frequency,
+      }
+    }
+    None => { ..base_storage, config_fingerprint: Some(fingerprint), }
+  }
+  Some(history_source_for_storage(storage))
+}
+
+///|
+fn history_source_by_key_with_raw(key : String, raw : String) -> HistorySource? {
+  for source in history_known_sources() {
     if source.key == key {
       return Some(source)
     }
   }
-  None
+  match history_cfg_key_parts(key) {
+    Some((base_key, fingerprint)) =>
+      history_custom_source(base_key, fingerprint, raw)
+    None => None
+  }
+}
+
+///|
+/// Current live checkpoint entries: all known historical keys plus any
+/// discovered `:cfg:<fingerprint>` checkpoint keys present in local storage.
+fn history_live_entries() -> Array[(HistorySource, String)] {
+  let out : Array[(HistorySource, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  for source in history_known_sources() {
+    seen[source.key] = true
+    let raw = read_trial_checkpoint(source.key)
+    if !raw.is_empty() && raw != "null" {
+      out.push((source, raw))
+    }
+  }
+  for key in backup_local_keys() {
+    if seen.get(key) is Some(_) {
+      continue
+    }
+    if !key.has_prefix("gabor-sight:") || !key.contains(":cfg:") {
+      continue
+    }
+    match history_cfg_key_parts(key) {
+      Some((base_key, fingerprint)) => {
+        let raw = read_trial_checkpoint(key)
+        if raw.is_empty() || raw == "null" {
+          continue
+        }
+        match history_custom_source(base_key, fingerprint, raw) {
+          Some(source) => {
+            seen[key] = true
+            out.push((source, raw))
+          }
+          None => ()
+        }
+      }
+      None => ()
+    }
+  }
+  out
 }
 
 ///|
@@ -307,7 +436,7 @@ fn history_protocol_from_id(id : String) -> TripletProtocol? {
 
 ///|
 fn history_storage_from_record(rec : HistoryArchiveRecord) -> TrialStorage? {
-  match history_source_by_key(rec.source_key) {
+  match history_source_by_key_with_raw(rec.source_key, rec.raw) {
     Some(source) => return Some(source.storage)
     None => ()
   }
@@ -387,8 +516,41 @@ fn history_read_index() -> HistoryIndexRead {
 }
 
 ///|
+fn history_merge_index(
+  current : HistoryIndexFile,
+  incoming : HistoryIndexFile,
+) -> HistoryIndexFile {
+  let entries = current.entries.copy()
+  for entry in incoming.entries {
+    let mut replaced = false
+    for index, existing in entries {
+      if existing.id == entry.id {
+        if entry.updated_at_ms >= existing.updated_at_ms {
+          entries[index] = entry
+        }
+        replaced = true
+        break
+      }
+    }
+    if !replaced {
+      entries.push(entry)
+    }
+  }
+  { schema_version: 1, entries, }
+}
+
+///|
+/// Merge-before-write keeps entries committed by another tab between the
+/// caller's read and this write. Deletion is not part of the archive
+/// contract, so the union by id is lossless.
 fn history_write_index(index : HistoryIndexFile) -> Bool {
-  write_trial_checkpoint(history_index_key, @json.to_json(index).stringify())
+  let current = history_read_index()
+  let merged = match current.index {
+    Some(existing) if current.problem.is_empty() =>
+      history_merge_index(existing, index)
+    _ => index
+  }
+  write_trial_checkpoint(history_index_key, @json.to_json(merged).stringify())
 }
 
 ///|
@@ -456,8 +618,24 @@ fn history_decode_source(
 }
 
 ///|
-fn history_next_archive_id(index : HistoryIndexFile, now_ms : Double) -> String {
-  let base = "h" + @double.floor(now_ms).to_int64().to_string()
+fn history_source_token(source_key : String) -> String {
+  let mut hash : Int64 = 5381L
+  for index in 0..<source_key.length() {
+    hash = (hash * 33L + source_key[index].to_int().to_int64()) % 2147483647L
+  }
+  hash.to_string()
+}
+
+///|
+fn history_next_archive_id(
+  index : HistoryIndexFile,
+  now_ms : Double,
+  source_key : String,
+) -> String {
+  let base = "h" +
+    @double.floor(now_ms).to_int64().to_string() +
+    "-" +
+    history_source_token(source_key)
   let mut id = base
   let mut suffix = 2
   while index.entries.any(entry => entry.id == id) {
@@ -607,7 +785,7 @@ fn history_archive_plan(
       (entry.id, started, ended, entry.archived_at_ms)
     }
     _ => {
-      let id = history_next_archive_id(index, now_ms)
+      let id = history_next_archive_id(index, now_ms, source.key)
       let started = if live { Some(now_ms) } else { None }
       let ended = if live && trial.stop_reason() != "" {
         Some(now_ms)
@@ -694,7 +872,7 @@ pub fn history_archive_live(
   raw : String,
   now_ms : Double,
 ) -> Bool {
-  match history_source_by_key(key) {
+  match history_source_by_key_with_raw(key, raw) {
     Some(source) => history_archive_live_source(source, raw, now_ms)
     None => false
   }
@@ -710,11 +888,7 @@ fn history_sync_live_checkpoints(now_ms : Double) -> HistoryIndexRead {
     _ => return index_read
   }
   let mut failed_write = false
-  for source in history_sources() {
-    let raw = read_trial_checkpoint(source.key)
-    if raw.is_empty() || raw == "null" {
-      continue
-    }
+  for (source, raw) in history_live_entries() {
     let trial = match history_decode_source(source, raw) {
       (Some(trial), _) => trial
       _ => continue
@@ -783,6 +957,86 @@ fn history_problem(
 /// Load the merged archive + live checkpoints for display. Valid live
 /// checkpoints are first snapshotted into the archive; corrupt entries are
 /// reported as explicit problems and never overwritten or deleted.
+extern "js" fn history_parse_iso_ms(text : String) -> Double =
+  #| text => {
+  #|   const value = Date.parse(text);
+  #|   return Number.isFinite(value) ? value : Number.NaN;
+  #| }
+
+///|
+/// Project a validated imported history record from the backup namespace as a
+/// read-only session. Quarantined originals and invalid stored imports are
+/// never returned here.
+fn history_imported_session(
+  summary : BackupImportedSummary,
+) -> (HistorySession?, String) {
+  if !summary.valid {
+    return (None, summary.detail)
+  }
+  let stored_raw = read_trial_checkpoint(summary.key)
+  if stored_raw.is_empty() || stored_raw == "null" {
+    return (None, "导入记录缺失")
+  }
+  let parsed = @json.parse(stored_raw) catch {
+    _ => return (None, "导入记录不是有效 JSON")
+  }
+  guard backup_json_object(parsed) is Some(map) else {
+    return (None, "导入记录顶层不是对象")
+  }
+  guard map.get("checkpoint") is Some(checkpoint) else {
+    return (None, "导入记录缺少 checkpoint")
+  }
+  let checkpoint_raw = checkpoint.stringify()
+  let saved : SavedTrial = @json.from_json(checkpoint) catch {
+    _ => return (None, "导入检查点结构无法读取")
+  }
+  let trial = saved.trial
+  let mode = backup_mode_of_trial(trial)
+  let build = trial.plan.source.build()
+  guard backup_build_known(build) else {
+    return (None, "导入记录来源 Science 构建不在当前支持范围")
+  }
+  guard backup_build_supported(mode, build) else {
+    return (None, "导入记录模式与 Science 构建不兼容")
+  }
+  let storage = backup_storage_for_trial(mode, saved.slot, build, trial)
+  guard decode_trial(storage, checkpoint_raw) is Some(_) else {
+    return (None, "导入检查点未通过当前校验")
+  }
+  let source = history_source_for_storage(storage)
+  let stored_source_key = match map.get("storage_key") {
+    Some(Json::String(text)) if !text.is_empty() => text
+    _ => source.key
+  }
+  let source = { ..source, key: stored_source_key, }
+  let imported_at = match map.get("imported_at") {
+    Some(Json::String(text)) => text
+    _ => ""
+  }
+  let parsed_ms = history_parse_iso_ms(imported_at)
+  let archived_at_ms = if parsed_ms.is_finite() {
+    Some(parsed_ms)
+  } else {
+    None
+  }
+  (
+    Some(
+      history_session_from_trial(
+        source,
+        "import:" + summary.record_id,
+        "imported",
+        checkpoint_raw,
+        trial,
+        None,
+        None,
+        archived_at_ms,
+      ),
+    ),
+    "",
+  )
+}
+
+///|
 fn history_bootstrap(now_ms : Double) -> HistorySnapshot {
   let problems : Array[HistoryProblem] = []
   let sync_read = history_sync_live_checkpoints(now_ms)
@@ -859,13 +1113,27 @@ fn history_bootstrap(now_ms : Double) -> HistorySnapshot {
       },
     )
   }
+  // Include validated read-only imported records from the backup namespace.
+  // Duplicate keys cannot exist, and invalid/quarantined records never enter
+  // the session list, threshold statistics or trend groups.
+  for summary in backup_imported_records(backup_local_store()) {
+    match history_imported_session(summary) {
+      (Some(session), _) =>
+        if !sessions.any(item => item.id == session.id) {
+          sessions.push(session)
+        }
+      (None, reason) =>
+        history_problem(
+          problems,
+          summary.key,
+          "无法读取的导入记录",
+          summary.key + "：" + reason,
+        )
+    }
+  }
   // Check every known live key for corruption and, when the index could not be
   // read, still display valid live checkpoints read-only.
-  for source in history_sources() {
-    let raw = read_trial_checkpoint(source.key)
-    if raw.is_empty() || raw == "null" {
-      continue
-    }
+  for (source, raw) in history_live_entries() {
     match history_decode_source(source, raw) {
       (Some(trial), _) =>
         if index_corrupt {

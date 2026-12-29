@@ -400,7 +400,7 @@ fn backup_validate_entry(
       "该模式不支持来源构建 \{backup_build_label(build)}。",
     )
   }
-  let storage = backup_storage_for(mode, record.slot, build)
+  let storage = backup_storage_for_trial(mode, record.slot, build, record.trial)
   let canonical_value : Json = @json.to_json(record)
   let canonical_json = canonical_value.stringify()
   guard decode_trial(storage, canonical_json) is Some(decoded) else {

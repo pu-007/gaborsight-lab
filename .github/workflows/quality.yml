@@ -1,7 +1,8 @@
 name: Lab quality
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - 'cmd/**'
@@ -9,9 +10,11 @@ on:
       - 'docs/**'
       - 'index.html'
       - 'lab.css'
+      - 'history.css'
       - 'moon.mod'
       - 'moon.pkg'
       - '.github/workflows/quality.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -53,6 +56,118 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  concurrency:
+    runs-on: ubuntu-latest
+    env:
+      MOON_WORK: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon version --all
+      - run: moon update
+      - name: Build and verify Science identity
+        run: |
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          moon check --deny-warn
+          moon build
+          moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.66.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Cross-tab conflict gate (expect-fixed)
+        run: |
+          python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-tabs" \
+            --stamp "$RUNNER_TEMP/science-stamp.json" --groups tabs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-quality-tabs-${{ github.sha }}
+          path: |
+            _build/quality-tabs/
+            ${{ runner.temp }}/science-stamp.json
+          retention-days: 14
+          if-no-files-found: error
+
+  integration:
+    runs-on: ubuntu-latest
+    env:
+      MOON_WORK: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon version --all
+      - run: moon update
+      - name: Build and verify Science identity
+        run: |
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          moon check --deny-warn
+          moon build
+          moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.66.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Cross-module integration acceptance (A-E)
+        run: |
+          python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-integration" \
+            --stamp "$RUNNER_TEMP/science-stamp.json" --groups integration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-quality-integration-${{ github.sha }}
+          path: |
+            _build/quality-integration/
+            ${{ runner.temp }}/science-stamp.json
+          retention-days: 14
+          if-no-files-found: error
+
+  modules:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [config, history, backup]
+    env:
+      MOON_WORK: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+      - run: moon version --all
+      - run: moon update
+      - name: Build and verify Science identity
+        run: |
+          export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+          moon check --deny-warn
+          moon build
+          moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.66.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Module browser regression (${{ matrix.group }})
+        run: |
+          python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-${{ matrix.group }}" \
+            --stamp "$RUNNER_TEMP/science-stamp.json" --groups ${{ matrix.group }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-quality-${{ matrix.group }}-${{ github.sha }}
+          path: |
+            _build/quality-${{ matrix.group }}/
+            ${{ runner.temp }}/science-stamp.json
+          retention-days: 14
+          if-no-files-found: error
+
   full:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -61,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [cross-mode, resilience, tabs, visual]
+        group: [cross-mode, resilience, visual]
     steps:
       - uses: actions/checkout@v4
         with:

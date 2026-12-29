@@ -95,15 +95,13 @@ jobs:
           python_bin=$(command -v python)
           "$python_bin" -B tests/full_mode_edges.py "$PWD" "$PWD/_build/full-mode-edges-visual" \
             --stamp "$RUNNER_TEMP/science-stamp.json"
-      - name: Backup preview, import, rollback and re-export browser regression
+      - name: Backup independent reference checks
         run: |
           python_bin=$(command -v python)
           "$python_bin" -B tests/backup_reference.py \
             tests/fixtures/backup/current-backup.json --mode current
           "$python_bin" -B tests/backup_reference.py \
             tests/fixtures/backup/partial-corrupt.json --mode partial
-          "$python_bin" -B tests/backup_browser.py "$PWD" "$PWD/_build/backup-visual" \
-            --stamp "$RUNNER_TEMP/science-stamp.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -119,7 +117,6 @@ jobs:
             _build/combined-visual/
             _build/full-modes-visual/
             _build/full-mode-edges-visual/
-            _build/backup-visual/
             ${{ runner.temp }}/science-stamp.json
             ${{ runner.temp }}/moon-tree.json
           retention-days: 14

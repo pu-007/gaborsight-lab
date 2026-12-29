@@ -250,7 +250,7 @@ def exit_calibration(page):
 
 
 def visited_clear(page, dest, dpr):
-    activate(page, '.training-entry a[href*="mode=clear"]')
+    activate(page, '.training-entry a[href="?mode=clear&session=a"]')
     expect(page.locator('#trial-session')).to_contain_text('清晰图像演示 · 会话 a')
     assert checkpoint(page) is None
     expect(page.locator('#trial-practice')).to_have_count(0)
@@ -373,6 +373,11 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
     def all_records():
         return page.evaluate('() => Object.fromEntries(Object.entries(localStorage))')
 
+    def live_records(records=None):
+        records = all_records() if records is None else records
+        return {k: v for k, v in records.items()
+                if not k.startswith('gabor-sight:history:')}
+
     def download_to(name, label):
         button = page.get_by_role('button', name=label, exact=True)
         tab_to(page, button)
@@ -387,8 +392,11 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         return pending.value.suggested_filename
 
     def navigate(mode, slot='a'):
-        query = f'mode={mode}' if mode in ('single', 'clear') else f'protocol={mode}'
-        activate(page, f'.training-entry a[href*="{query}&session=a"]')
+        if mode in ('single', 'clear'):
+            href = f'?mode={mode}&session=a'
+        else:
+            href = f'?mode=triplet&protocol={mode}&session=a'
+        activate(page, f'.training-entry a[href="{href}"]')
         expect(page.locator('#trial-session')).to_contain_text('会话 a')
         if slot == 'b':
             activate_target(page, page.get_by_role('link', name='会话 b', exact=True))
@@ -562,7 +570,8 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         open_attempt = opening['active']
         exit_calibration(page)
         after = all_records()
-        assert {k: v for k, v in after.items() if k != key} == before
+        assert {k: v for k, v in live_records(after).items() if k != key} == \
+            live_records(before)
         interrupted[mode] = json.loads(after[key])['trial']['attempts'][0]
         assert interrupted[mode]['id'] == 1
         assert interrupted[mode]['calibration_epoch'] == 1
@@ -599,7 +608,8 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
             else '阈值缺失：该协议尚未启用估计器。',
             ['无效 · 退出全屏', '有效 · 作答时段'], mode)
         after = all_records()
-        assert {k: v for k, v in after.items() if k != key} == {k: v for k, v in before.items() if k != key}
+        assert {k: v for k, v in live_records(after).items() if k != key} == \
+            {k: v for k, v in live_records(before).items() if k != key}
         trial = json.loads(after[key])['trial']
         assert trial['attempts'][0] == interrupted[mode]
         assert trial['attempts'][1]['plan_snapshot'] == interrupted[mode]['plan_snapshot']
@@ -815,8 +825,8 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
     activate(page, '#trial-start')
     phase(page, 'first')
     verify_retry_begin('control', 'b', opening, 'PageRestart', 575)
-    assert {k: v for k, v in all_records().items() if k != key} == \
-        {k: v for k, v in old_records.items() if k != key}
+    assert {k: v for k, v in live_records().items() if k != key} == \
+        {k: v for k, v in live_records(old_records).items() if k != key}
     answer_formal('control', 'b', target_choice('control', opening['plan']['target'], False))
     expect(page.locator('#trial-status')).to_contain_text('第 2 次尝试')
     stop_and_export(

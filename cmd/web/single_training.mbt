@@ -2,6 +2,18 @@
 let single_plan_count = 4
 
 ///|
+/// Actionable buffer-size notice shared by single, moving, crowding and
+/// direction renderers. A 512×512 drawing buffer is required for the local
+/// 512-pixel Science window / E array.
+fn minimum_buffer_notice(width : Int32, height : Int32) -> String {
+  "绘图缓冲宽高均需至少 512 像素（当前 " +
+  width.to_string() +
+  "×" +
+  height.to_string() +
+  "）；请放大视口或降低缩放后重新校准。"
+}
+
+///|
 fn single_plan(
   id : Int32,
   cursor : @two_interval.State,
@@ -177,18 +189,12 @@ fn single_renderer(
   }
   let prepare = (inputs : Inputs, display : Display, plan : TrialPlan) => {
     guard display.pixels_x >= 512 && display.pixels_y >= 512 else {
-      return Err(
-        if plan.clear_stimulus is Some(_) {
-          "绘图缓冲宽高均需至少 512 像素，请放大视口后重新校准。"
-        } else {
-          "Science 渲染器不可用，未开始。"
-        },
-      )
+      return Err(minimum_buffer_notice(display.pixels_x, display.pixels_y))
     }
     if prepare_frame(inputs, display, plan) {
       Ok(None)
     } else {
-      Err("Science 渲染器不可用，未开始。")
+      Err(minimum_buffer_notice(display.pixels_x, display.pixels_y))
     }
   }
   (prepare, paint, single_clear_pixels, _ => ())

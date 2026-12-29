@@ -9,9 +9,9 @@ h1 { margin: .5rem 0; font-size: clamp(1.45rem, 5vw, 2.5rem); line-height: 1.35;
 p, footer { color: #465e60; margin: 0 0 1.5rem; }
 button { border-radius: 8px; font: inherit; font-weight: 550; color: #164643; border: 1px solid #9bb5ae; background: transparent; padding: .58rem 1rem; cursor: pointer; }
 button:hover { background: #deece7; }
-button:focus-visible { outline: 3px solid #b5582d; outline-offset: 3px; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #b5582d; outline-offset: 3px; }
 #session-result:focus { outline: 3px solid #b5582d; outline-offset: 3px; }
-button:disabled { background: #dbe5e0; border-color: #b8cbc5; color: #6b7f7a; cursor: not-allowed; }
+button:disabled { background: #dbe5e0; border-color: #b8cbc5; color: #465e60; cursor: not-allowed; }
 .options, section { display: flex; gap: .6rem; }
 section { margin: 1.4rem 0; gap: clamp(.5rem, 2vw, 1.4rem); }
 article { flex: 1; padding: clamp(.55rem, 2vw, 1.4rem); border: 1px solid #cedad5; background: #fff; border-radius: 14px; }
@@ -25,7 +25,7 @@ footer { margin-top: 2rem; border-top: 1px solid #cbd6d2; padding-top: 1rem; fon
 .training-entry { margin: 1.25rem 0 0; flex-wrap: wrap; row-gap: .5rem; }
 .primary { background: #155d52; border-color: #155d52; color: white; }
 .primary:hover { background: #10473f; }
-.primary[aria-disabled="true"] { background: #dbe5e0; border-color: transparent; color: #50645e; cursor: default; }
+.primary[aria-disabled="true"] { background: #dbe5e0; border-color: transparent; color: #465e60; cursor: default; }
 .notice, .success { font-size: .94rem; line-height: 1.6; overflow-wrap: anywhere; }
 .notice:not(:empty), .success:not(:empty) { background: #fff2db; color: #753a13; border-radius: 8px; margin: 1rem 0; padding: .8rem 1rem; }
 .success:not(:empty) { background: #e4f4e9; color: #155d45; }

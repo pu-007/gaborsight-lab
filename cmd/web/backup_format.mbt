@@ -161,10 +161,79 @@ fn backup_storage_for(
     SingleTarget => single_storage(slot, build)
     Triplet(protocol) => triplet_storage(protocol, slot, build~)
     ClearImage => { ..single_storage(slot, build), mode: ClearImage, }
-    ClearFullImage => { ..single_storage(slot, build), mode: ClearFullImage, }
+    ClearFullImage =>
+      {
+        ..storage_for_config(
+          ClearFull,
+          slot,
+          build,
+          default_config_for(ClearFull, slot),
+        ),
+        mode: ClearFullImage,
+      }
     MovingGabor => moving_storage(slot, build)
     Crowding => crowding_storage(slot, build)
     CrowdingDirection => crowding_direction_storage(slot, build)
+  }
+}
+
+///|
+/// Storage identity for a validated checkpoint, including a custom
+/// configuration snapshot. Default records keep the historical key and
+/// interpretation; customized records carry their fingerprint in the key.
+fn backup_storage_for_trial(
+  mode : TrainingMode,
+  slot : SessionSlot,
+  build : ScienceBuild,
+  trial : Trial,
+) -> TrialStorage {
+  let config = trial.config_snapshot
+  match mode {
+    SingleTarget =>
+      match config {
+        Some(config) => storage_for_config(Single, slot, build, config)
+        None => single_storage(slot, build)
+      }
+    Triplet(protocol) =>
+      match config {
+        Some(config) => triplet_storage(protocol, slot, build~, config~)
+        None => triplet_storage(protocol, slot, build~)
+      }
+    ClearImage => backup_storage_for(mode, slot, build)
+    ClearFullImage =>
+      match config {
+        Some(config) =>
+          {
+            ..storage_for_config(ClearFull, slot, build, config),
+            mode: ClearFullImage,
+          }
+        None =>
+          {
+            ..storage_for_config(
+              ClearFull,
+              slot,
+              build,
+              default_config_for(ClearFull, slot),
+            ),
+            mode: ClearFullImage,
+          }
+      }
+    MovingGabor =>
+      match config {
+        Some(config) => storage_for_config(Moving, slot, build, config)
+        None => moving_storage(slot, build)
+      }
+    Crowding =>
+      match config {
+        Some(config) => storage_for_config(Crowding, slot, build, config)
+        None => crowding_storage(slot, build)
+      }
+    CrowdingDirection =>
+      match config {
+        Some(config) =>
+          storage_for_config(CrowdingDirection, slot, build, config)
+        None => crowding_direction_storage(slot, build)
+      }
   }
 }
 

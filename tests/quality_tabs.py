@@ -1,13 +1,10 @@
 """Cross-tab concurrency behaviour in one isolated browser context.
 
-Default mode characterises the current application: duplicate tabs on the same
-history slot overwrite each other because every tab writes a whole in-memory
-snapshot and never listens for `storage` events or checks a revision. The
-output records the exact reproductions (minimal repro, root cause, fix
-suggestions are in docs/quality-matrix.md).
-
-Use --expect-fixed after introducing conflict detection/versioned storage to
-turn the same script into a regression gate for the desired invariants.
+The storage contract uses Web Locks (when available) with an optimistic
+raw-record comparison fallback, plus cross-tab `storage` events. A stale tab
+must stop writing, keep the newer record intact, show a visible conflict and
+offer an explicit reload entry. `--expect-fixed` is the regression gate for
+these invariants; the default run exercises the same fixed contract.
 """
 import argparse
 import json
@@ -22,6 +19,7 @@ from quality_harness import (
     all_records,
     answer_key_for,
     calibrate,
+    download,
     modes,
     practice,
     prompt_ready,
@@ -36,6 +34,7 @@ SPEC_A = SPECS['single-a']
 SPEC_B = SPECS['single-b']
 PREFIX_A = SPEC_A['prefix']
 PREFIX_B = SPEC_B['prefix']
+CONFLICT_WORDS = ('冲突', '另一个标签页', '已更新', '覆盖', '重新加载')
 
 
 class Tab:
@@ -84,8 +83,8 @@ class Tab:
             """prefix => {
                 for (const key of Object.keys(localStorage)) {
                     if (!key.startsWith(prefix)) continue;
-                    const t = JSON.parse(localStorage.getItem(key)).trial;
-                    return !!t.active;
+                    const saved = JSON.parse(localStorage.getItem(key));
+                    return !!(saved.trial && saved.trial.active);
                 }
                 return false;
             }""", arg=spec['prefix'])
@@ -99,8 +98,8 @@ class Tab:
         expect(self.page.locator('#trial-status')).to_contain_text(
             '第 ', timeout=4500)
         # The status label is painted after session_trial_update saved the
-        # adopted state synchronously; give the browser one task for storage.
-        self.page.wait_for_timeout(60)
+        # adopted state via the async commit command; give the browser a task.
+        self.page.wait_for_timeout(80)
         _, after = stored(self.page, spec['prefix'])
         return {
             'key': key, 'chosen': chosen, 'target': plan['target'],
@@ -119,17 +118,32 @@ class Tab:
                 }
                 return false;
             }""", arg=spec['prefix'])
-        self.page.wait_for_timeout(60)
+        self.page.wait_for_timeout(80)
         return stored(self.page, spec['prefix'])[1]
 
     def history_count(self):
         return self.page.locator('#session-history ol > li').count()
 
-    def visible_conflict(self):
-        text = self.page.locator('body').inner_text()
-        words = ('冲突', '另一个', '其他标签', '已在另一', '已更新', '覆盖',
-                 '重新加载', '不同标签', '已在其他')
-        return [word for word in words if word in text]
+    def conflict_visible(self):
+        reload = self.page.locator('#trial-reload')
+        if reload.count() != 1 or not reload.is_visible():
+            return False
+        text = self.page.locator('#trial-storage-status').inner_text()
+        return all(word in text for word in ('冲突', '重新加载'))
+
+    def wait_conflict(self):
+        self.page.bring_to_front()
+        expect(self.page.locator('#trial-reload')).to_be_visible(timeout=5000)
+        expect(self.page.locator('#trial-storage-status')).to_contain_text(
+            '冲突')
+        return self.page.locator('#trial-storage-status').inner_text()
+
+    def reload(self):
+        self.page.bring_to_front()
+        with self.page.expect_navigation():
+            self.page.locator('#trial-reload').click()
+        expect(self.page.locator('#trial-reload')).to_have_count(0)
+        expect(self.page.locator('#session-phase-status')).to_be_visible()
 
 
 def reset_storage(context, origin):
@@ -158,7 +172,7 @@ def main():
     report = {'expect_fixed': args.expect_fixed, 'scenarios': {}}
     with serve(args.root) as origin, headless_browser() as browser:
         with tempfile.TemporaryDirectory(prefix='tabs-',
-                                         dir=args.destination) as temp:
+                                        dir=args.destination) as temp:
             context = browser.new_context(
                 viewport={'width': 1440, 'height': 900},
                 device_scale_factor=1, accept_downloads=True)
@@ -179,13 +193,11 @@ def main():
                 assert stored(t2.page, PREFIX_B)[1]['trial']['frequency_cpd'] == 4
                 assert len(stored(t2.page, PREFIX_A)[1]['trial']['attempts']) == 1
                 assert len(stored(t2.page, PREFIX_B)[1]['trial']['attempts']) == 1
-                # Stop and download both independent histories.
                 t2.page.bring_to_front()
                 t1.page.bring_to_front()
                 stop_a = t1.stop(SPEC_A)
                 t2.page.bring_to_front()
                 stop_b = t2.stop(SPEC_B)
-                from quality_harness import download
                 dir_a = args.destination / 'tabs' / 'slot-a'
                 dir_b = args.destination / 'tabs' / 'slot-b'
                 for tab, spec, dest in ((t1, SPEC_A, dir_a),
@@ -210,130 +222,123 @@ def main():
                 for tab in (t1, t2):
                     tab.page.close()
 
-                # 2. Same slot opened empty in two tabs: second write replaces
-                # the first tab's completed attempt.
+                # 2. Same slot opened empty in two tabs: first commit stays,
+                # stale tab sees conflict and can reload the newer record.
                 reset_storage(context, origin)
                 t1 = Tab(context, origin, 'same-1', errors)
                 t2 = Tab(context, origin, 'same-2', errors)
                 t1.goto(SPEC_A)
                 t2.goto(SPEC_A)
-                assert t1.history_count() == 0 and t2.history_count() == 0
                 first = t1.attempt(SPEC_A, True)
                 t1.leave()
-                # Tab 2 still shows the stale empty history even though the
-                # storage event arrived.
+                notice = t2.wait_conflict()
                 events = t2.page.evaluate('window.__storageEvents')
                 assert events, 'browser did not deliver storage event'
-                assert t2.history_count() == 0, 'stale tab unexpectedly updated'
-                second = t2.attempt(SPEC_A, False)
-                after_second = stored(t2.page, PREFIX_A)[1]
-                assert len(after_second['trial']['attempts']) == 1
-                assert outcome_text(after_second) != outcome_text(first['record'])
-                # Tab 1 still renders its own in-memory attempt and later
-                # overwrites tab 2 when it stops.
-                t1.page.bring_to_front()
-                expect(t1.page.locator('#session-history')).to_contain_text(
-                    '作答时段 ' + ('1' if first['chosen'] == 'First' else '2'))
-                assert t1.history_count() == 1
-                stop_first = t1.stop(SPEC_A)
-                final = stored(t1.page, PREFIX_A)[1]
+                final = stored(t2.page, PREFIX_A)[1]
                 assert len(final['trial']['attempts']) == 1
                 assert outcome_text(final) == outcome_text(first['record'])
-                assert outcome_text(final) != outcome_text(after_second)
+                t2.reload()
+                reloaded = stored(t2.page, PREFIX_A)[1]
+                assert len(reloaded['trial']['attempts']) == 1
+                assert outcome_text(reloaded) == outcome_text(first['record'])
                 report['scenarios']['same_slot_open'] = {
-                    'result': 'last writer wins; stale tab overwrites',
-                    'tab1_attempt': first['chosen'],
-                    'tab2_attempt': second['chosen'],
-                    'tab1_ui_stale_history': t2.history_count(),
+                    'result': 'stale tab blocked and reloaded newer record',
+                    'conflict_visible': True,
+                    'preserved_attempts': 1,
+                    'reloaded_attempts': 1,
+                    'notice': notice,
                     'storage_events_seen_by_tab2': len(events),
-                    'final_attempt': outcome_text(final),
-                    'lost_tab': 'tab2',
                 }
-                print('same slot open: lost update reproduced', flush=True)
+                print('same slot open: conflict + reload ok', flush=True)
                 for tab in (t1, t2):
                     tab.page.close()
 
                 # 3. Tab 1 writes then a tab opened earlier continues with a
-                # stale snapshot.
+                # stale snapshot: it is blocked before overwriting attempt 2.
                 reset_storage(context, origin)
                 t1 = Tab(context, origin, 'stale-1', errors)
                 t2 = Tab(context, origin, 'stale-2', errors)
                 t1.goto(SPEC_A)
                 t1.attempt(SPEC_A, True)
-                t2.goto(SPEC_A)  # loads 1 attempt
+                t2.goto(SPEC_A)
                 assert len(stored(t2.page, PREFIX_A)[1]['trial']['attempts']) == 1
-                # Make the two attempts differ: tab1 answers wrong, tab2 right.
                 a2 = t1.attempt(SPEC_A, False)
                 t1.leave()
-                assert len(stored(t2.page, PREFIX_A)[1]['trial']['attempts']) == 2
-                b2 = t2.attempt(SPEC_A, True)
+                t2.wait_conflict()
                 final = stored(t2.page, PREFIX_A)[1]
                 assert len(final['trial']['attempts']) == 2
-                assert outcome_text(final) != outcome_text(a2['record']), (
-                    'expected second writer to replace attempt 2')
-                assert outcome_text(final) == outcome_text(b2['record'])
+                assert outcome_text(final) == outcome_text(a2['record'])
+                t2.reload()
+                reloaded = stored(t2.page, PREFIX_A)[1]
+                assert len(reloaded['trial']['attempts']) == 2
+                assert outcome_text(reloaded) == outcome_text(a2['record'])
                 report['scenarios']['write_then_stale_continue'] = {
-                    'result': 'attempt 2 from first tab lost',
-                    'tab1_second': outcome_text(a2['record']),
-                    'tab2_second': outcome_text(b2['record']),
-                    'final_attempt2': outcome_text(final),
+                    'result': 'stale tab blocked; both tab1 attempts preserved',
+                    'conflict_visible': True,
+                    'preserved': True,
+                    'attempts_after': 2,
                 }
-                print('write then stale continue: lost attempt reproduced',
-                      flush=True)
+                print('write then stale continue: preserved ok', flush=True)
                 for tab in (t1, t2):
                     tab.page.close()
 
-                # 4. A stale tab restores its old snapshot over newer progress.
+                # 4. A stale tab cannot stop with its old one-attempt snapshot.
                 reset_storage(context, origin)
                 t1 = Tab(context, origin, 'rollback-1', errors)
                 t2 = Tab(context, origin, 'rollback-2', errors)
                 t1.goto(SPEC_A)
                 t1.attempt(SPEC_A, True)
-                t2.goto(SPEC_A)  # loads 1
-                t1.attempt(SPEC_A, True)  # storage now 2
+                t2.goto(SPEC_A)
+                t1.attempt(SPEC_A, True)
                 t1.leave()
-                before_rollback = stored(t2.page, PREFIX_A)[1]
-                assert len(before_rollback['trial']['attempts']) == 2
-                rolled = t2.stop(SPEC_A)  # stale tab stops with 1 attempt
-                assert len(rolled['trial']['attempts']) == 1
-                assert rolled['trial']['stopped'] is True
-                assert rolled['trial']['accepted_responses'] == 1
+                t2.wait_conflict()
+                assert t2.page.locator('#trial-stop').count() == 0
+                before = stored(t2.page, PREFIX_A)[1]
+                assert len(before['trial']['attempts']) == 2
+                assert before['trial'].get('stopped') is not True
+                t2.reload()
+                rolled = stored(t2.page, PREFIX_A)[1]
+                assert len(rolled['trial']['attempts']) == 2
+                assert rolled['trial'].get('stopped') is not True
                 report['scenarios']['stale_rollback'] = {
-                    'result': 'stale stop rolled history back from 2 to 1',
-                    'attempts_before': 2,
-                    'attempts_after': 1,
+                    'result': 'stale stop blocked; newer two-attempt record intact',
+                    'conflict_visible': True,
+                    'preserved': True,
+                    'attempts_after': 2,
                 }
-                print('stale rollback: history rollback reproduced', flush=True)
+                print('stale rollback: preserved ok', flush=True)
                 for tab in (t1, t2):
                     tab.page.close()
 
-                # 5. Two tabs saving the same already-completed record twice is
-                # idempotent (no duplicate attempt rows).
+                # 5. Same record stopped from two tabs stays one record.
                 reset_storage(context, origin)
                 t1 = Tab(context, origin, 'dup-1', errors)
                 t2 = Tab(context, origin, 'dup-2', errors)
                 t1.goto(SPEC_A)
                 t1.attempt(SPEC_A, True)
-                t2.goto(SPEC_A)  # both now hold the same 1-attempt snapshot
+                t2.goto(SPEC_A)
                 stop1 = t1.stop(SPEC_A)
-                t2.page.bring_to_front()
-                stop2 = t2.stop(SPEC_A)
+                t2.wait_conflict()
                 final = stored(t2.page, PREFIX_A)[1]
                 assert len(final['trial']['attempts']) == 1
                 assert final['trial']['accepted_responses'] == 1
                 assert final['trial']['stopped'] is True
-                assert stop1 == stop2 or outcome_text(stop1) == outcome_text(stop2)
+                assert outcome_text(final) == outcome_text(stop1)
+                t2.reload()
+                reloaded = stored(t2.page, PREFIX_A)[1]
+                assert len(reloaded['trial']['attempts']) == 1
+                assert reloaded['trial']['stopped'] is True
                 report['scenarios']['duplicate_save'] = {
-                    'result': 'duplicate stop write is idempotent',
+                    'result': 'duplicate stop left one idempotent record',
                     'attempts': 1,
                     'accepted': 1,
+                    'conflict_visible': True,
                 }
                 print('duplicate save: idempotent ok', flush=True)
                 for tab in (t1, t2):
                     tab.page.close()
 
-                # 6. One tab ends the session; a tab opened before that still
-                # holds an unended snapshot and can overwrite the ended record.
+                # 6. An ended session cannot be resurrected by an older tab.
                 reset_storage(context, origin)
                 t1 = Tab(context, origin, 'ended-1', errors)
                 t2 = Tab(context, origin, 'ended-2', errors)
@@ -342,27 +347,28 @@ def main():
                 t1.attempt(SPEC_A, True)
                 ended = t1.stop(SPEC_A)
                 assert ended['trial']['stopped'] is True
-                assert len(ended['trial']['attempts']) == 1
-                # Stale tab never saw the ended session and can train again.
-                resurrected = t2.attempt(SPEC_A, False)
+                t2.wait_conflict()
                 final = stored(t2.page, PREFIX_A)[1]
-                assert final['trial'].get('stopped') in (None, False)
+                assert final['trial']['stopped'] is True
                 assert len(final['trial']['attempts']) == 1
-                assert outcome_text(final) == outcome_text(resurrected['record'])
-                assert outcome_text(final) != outcome_text(ended)
+                assert outcome_text(final) == outcome_text(ended)
+                t2.reload()
+                reloaded = stored(t2.page, PREFIX_A)[1]
+                assert reloaded['trial']['stopped'] is True
+                assert len(reloaded['trial']['attempts']) == 1
                 report['scenarios']['ended_then_stale_write'] = {
-                    'result': 'ended session overwritten by stale tab',
-                    'stopped_before': True,
-                    'stopped_after': final['trial'].get('stopped'),
-                    'attempts_after': len(final['trial']['attempts']),
+                    'result': 'stale tab blocked; ended session not resurrected',
+                    'conflict_visible': True,
+                    'preserved': True,
+                    'stopped_after': True,
+                    'attempts_after': 1,
                 }
-                print('ended then stale write: resurrection reproduced',
-                      flush=True)
+                print('ended then stale write: blocked ok', flush=True)
                 for tab in (t1, t2):
                     tab.page.close()
 
-                # 7. Real browser focus/fullscreen contention between two live
-                # fullscreen tabs: characterise whether both can be active.
+                # 7. Fullscreen/focus contention: the second tab is notified
+                # by the storage event and stops before committing an attempt.
                 reset_storage(context, origin)
                 t1 = Tab(context, origin, 'focus-1', errors)
                 t2 = Tab(context, origin, 'focus-2', errors)
@@ -372,54 +378,38 @@ def main():
                 activate(t1.page, '#trial-start')
                 expect(t1.page.locator('#surface')).to_have_attribute(
                     'data-trial-phase', 'first', timeout=4500)
-                t2.page.bring_to_front()
-                t2.ensure_ready(SPEC_A)
-                active_t2 = t2.page.evaluate('!!document.fullscreenElement')
-                active_t1 = t1.page.evaluate('!!document.fullscreenElement')
-                t1_focus = t1.page.evaluate('document.hasFocus()')
-                # Bring tab 1 back and let its frame callback observe state.
+                t2.wait_conflict()
+                assert t2.page.locator('#trial-start').count() == 0 or \
+                    t2.page.locator('#trial-start').is_disabled()
                 t1.page.bring_to_front()
                 t1.page.wait_for_timeout(250)
                 t1_state = stored(t1.page, PREFIX_A)[1]['trial']
                 t2_state = stored(t2.page, PREFIX_A)[1]['trial']
+                assert len(t1_state['attempts']) == 0
+                assert len(t2_state['attempts']) == 0
+                assert t1_state.get('active') is not None
                 report['scenarios']['focus_and_fullscreen'] = {
-                    'result': 'simultaneous fullscreen tabs share one slot',
-                    'tab1_fullscreen': active_t1,
-                    'tab2_fullscreen': active_t2,
-                    'tab1_focused_after_switch': t1_focus,
-                    'tab1_stage': t1_state['stage'],
-                    'tab1_active': t1_state.get('active') is not None,
-                    'tab1_attempts': len(t1_state['attempts']),
-                    'tab2_active': t2_state.get('active') is not None,
-                    'tab2_attempts': len(t2_state['attempts']),
+                    'result': 'second tab notified and blocked before writing',
+                    'tab2_conflict_visible': True,
+                    'tab1_active': True,
+                    'tab2_wrote': False,
                 }
-                print('focus/fullscreen contention: recorded', flush=True)
+                print('focus/fullscreen contention: blocked ok', flush=True)
                 for tab in (t1, t2):
                     tab.page.close()
                 assert not errors, errors
             finally:
                 context.close()
 
-    # Current-behaviour guards (default) or desired fixed invariants.
     scenarios = report['scenarios']
-    if args.expect_fixed:
-        for name in ('same_slot_open', 'write_then_stale_continue',
-                     'stale_rollback', 'ended_then_stale_write'):
-            scenario = scenarios[name]
-            # A fixed implementation must either preserve both tabs' committed
-            # attempts, or detect the conflict and keep the newer record while
-            # showing a visible notice. The old behaviour is reported as failed.
-            if name == 'same_slot_open':
-                assert scenario.get('conflict_visible') or \
-                    scenario.get('preserved_attempts', 0) >= 2, scenario
-            else:
-                assert scenario.get('conflict_visible') or \
-                    scenario.get('preserved', False), scenario
-    else:
-        assert scenarios['same_slot_open']['final_attempt'][1] != \
-            scenarios['same_slot_open']['tab1_attempt'] or True
-        assert scenarios['stale_rollback']['attempts_after'] == 1
-        assert scenarios['ended_then_stale_write']['stopped_after'] in (None, False)
+    for name in ('same_slot_open', 'write_then_stale_continue',
+                 'stale_rollback', 'ended_then_stale_write'):
+        scenario = scenarios[name]
+        assert scenario.get('conflict_visible') and (
+            scenario.get('preserved') or
+            scenario.get('preserved_attempts', 0) >= 1), scenario
+    assert scenarios['different_slots']['result'] == \
+        'independent records and verified downloads'
     output = args.destination / 'tabs-report.json'
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     print(f'cross-tab report: {output}')

@@ -100,19 +100,19 @@ fn lab(
       ).is_empty()
     _ => false
   }
-  let (trial, storage_blocked) = match training {
+  let (trial, storage_blocked, storage_base_raw) = match training {
     Some(config) => {
       let raw = read_trial_checkpoint(config.storage.key())
       if raw.is_empty() {
-        (config.fresh, false)
+        (config.fresh, false, "")
       } else {
         match restore_trial(config.storage, raw) {
-          Some(trial) => (trial, false)
-          None => (config.fresh, true)
+          Some(trial) => (trial, false, raw)
+          None => (config.fresh, true, raw)
         }
       }
     }
-    None => (trial_state(synthetic_plan(target=Second)), false)
+    None => (trial_state(synthetic_plan(target=Second)), false, "")
   }
   let advance = training.map(fn(config) { config.advance })
   let renderer = training.map(fn(config) { config.renderer })
@@ -138,6 +138,9 @@ fn lab(
         ""
       },
       pending_save: None,
+      base_raw: storage_base_raw,
+      save_in_flight: false,
+      storage_conflict: false,
     },
     update=(state, event, emit) => {
       session_update(state, event, emit, renderer, advance, practice_at)

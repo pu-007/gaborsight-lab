@@ -25,6 +25,11 @@ fn crowding_renderer() -> TrialRenderer {
   let mut target = First
   let prepare = (inputs : Inputs, display : Display, plan : TrialPlan) => {
     let cal = attempt_calibration(inputs, display)
+    guard cal.width_buffer_px >= 512 && cal.height_buffer_px >= 512 else {
+      return Err(
+        minimum_buffer_notice(cal.width_buffer_px, cal.height_buffer_px),
+      )
+    }
     try {
       let frames = crowding_frames(cal, plan)
       let output = frames.window

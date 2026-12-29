@@ -163,17 +163,34 @@ def run_flow(page, origin, dest, stamp, flows, all_specs):
                 else plan['target'])
             wait_presentation(page, spec['kind'])
             answer_once(page, spec, correct, index)
-            # Only this mode's key may change; all previously written records
-            # must remain byte-identical.
+            # Only this mode's live key may change outside the history
+            # archive namespace (the save also archives the checkpoint).
+            # All other modes' live records must remain byte-identical, and
+            # archived records may only be added or updated for this source.
             now = all_records(page)
+            history_prefix = 'gabor-sight:history:'
             changed = {key for key in set(now) | set(before)
                        if before.get(key) != now.get(key)}
-            assert len(changed) == 1, (name, index, changed)
-            key = next(iter(changed))
+            live_changed = {key for key in changed
+                            if not key.startswith(history_prefix)}
+            assert len(live_changed) == 1, (name, index, changed)
+            key = next(iter(live_changed))
             assert key.startswith(spec['prefix']), (name, key)
             assert_record_shape(spec, key, json.loads(now[key]), stamp)
             for old_key, old_value in before.items():
+                if old_key == key or old_key.startswith(history_prefix):
+                    continue
                 assert now[old_key] == old_value, (name, index, old_key)
+            for changed_key in changed:
+                assert changed_key in now, (name, index, changed_key)
+                if changed_key.startswith(
+                        'gabor-sight:history:record:v1:'):
+                    record = json.loads(now[changed_key])
+                    assert record['source_key'] == key, (
+                        name, index, changed_key, record.get('source_key'))
+                else:
+                    assert changed_key in (key, 'gabor-sight:history:index:v1'), (
+                        name, index, changed_key)
         expect(page.locator('#trial-history')).to_be_focused()
         mode_dir = dest / name / 'first'
         files = export_after_finish(page, spec, mode_dir)

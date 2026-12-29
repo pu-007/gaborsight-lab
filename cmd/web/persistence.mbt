@@ -868,6 +868,24 @@ fn restore_trial(storage : TrialStorage, raw : String) -> Trial? {
 }
 
 ///|
+fn save_trial_due(previous : Trial, next : Trial) -> Bool {
+  (previous.active is None) != (next.active is None) ||
+  previous.stopped != next.stopped
+}
+
+///|
+fn trial_record_json(storage : TrialStorage, trial : Trial) -> String {
+  ignore(save_trial_before_adopting)
+  let record : SavedTrial = {
+    version: 1,
+    slot: storage.slot,
+    trial,
+    protocol_version: storage.mode.triplet().map(_ => triplet_protocol_version),
+  }
+  @json.Json::Json(record).stringify()
+}
+
+///|
 fn save_trial_before_adopting(
   previous : Trial,
   next : Trial,
@@ -875,15 +893,74 @@ fn save_trial_before_adopting(
   write : (String, String) -> Bool,
 ) -> Bool {
   guard storage is Some(storage) else { return true }
-  guard (previous.active is None) != (next.active is None) ||
-    previous.stopped != next.stopped else {
-    return true
-  }
-  let record : SavedTrial = {
-    version: 1,
-    slot: storage.slot,
-    trial: next,
-    protocol_version: storage.mode.triplet().map(_ => triplet_protocol_version),
-  }
-  write(storage.key(), @json.Json::Json(record).stringify())
+  guard save_trial_due(previous, next) else { return true }
+  write(storage.key(), trial_record_json(storage, next))
 }
+
+///|
+/// Atomically compare and write one checkpoint. In Chromium and other
+/// browsers with Web Locks, requests on the same checkpoint key are
+/// serialized across tabs; an older page sees the newer raw value under the
+/// lock and reports conflict instead of overwriting it. Without Web Locks the
+/// fallback still compares the current raw snapshot, writes, and verifies the
+/// read-back, while the page also listens for `storage` events. Status codes:
+/// 1 = saved (or idempotent same value), 2 = conflict, 0 = storage error.
+extern "js" fn commit_trial_checkpoint(
+  key : String,
+  expected : String,
+  value : String,
+  done : (Int32, String) -> Unit,
+) =
+  #| (key, expected, value, done) => {
+  #|   let finished = false;
+  #|   const finish = (code, detail) => {
+  #|     if (finished) return;
+  #|     finished = true;
+  #|     try { done(code, detail || ''); } catch (_) {}
+  #|   };
+  #|   const attempt = () => {
+  #|     try {
+  #|       const current = localStorage.getItem(key) ?? '';
+  #|       if (current === value) { finish(1, ''); return; }
+  #|       if (current !== expected) { finish(2, current); return; }
+  #|       localStorage.setItem(key, value);
+  #|       const read = localStorage.getItem(key) ?? '';
+  #|       if (read === value) finish(1, ''); else finish(2, read);
+  #|     } catch (error) {
+  #|       finish(0, String(error && error.message || error));
+  #|     }
+  #|   };
+  #|   try {
+  #|     if (window.__gaborSightUnloading) { attempt(); return; }
+  #|     if (typeof navigator !== 'undefined' && navigator.locks &&
+  #|         typeof navigator.locks.request === 'function') {
+  #|       navigator.locks.request(
+  #|         'gabor-sight:checkpoint:' + key,
+  #|         { mode: 'exclusive' },
+  #|         () => { attempt(); }
+  #|       ).catch(error => finish(0, String(error && error.message || error)));
+  #|       return;
+  #|     }
+  #|   } catch (error) {
+  #|     finish(0, String(error && error.message || error));
+  #|     return;
+  #|   }
+  #|   attempt();
+  #| }
+
+///|
+/// Subscribe to cross-tab `storage` events. Returns a cleanup function.
+extern "js" fn listen_storage(cb : (String, String) -> Unit) -> () -> Unit =
+  #| cb => {
+  #|   if (typeof window === 'undefined') return () => {};
+  #|   const handler = event => {
+  #|     if (event.storageArea && event.storageArea !== localStorage) return;
+  #|     if (!event.key) return;
+  #|     cb(event.key, event.newValue === null ? '' : event.newValue);
+  #|   };
+  #|   window.addEventListener('storage', handler);
+  #|   return () => window.removeEventListener('storage', handler);
+  #| }
+
+///|
+extern "js" fn reload_lab_page() = "() => location.reload()"

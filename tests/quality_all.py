@@ -22,8 +22,12 @@ GROUPS = {
     'tabs': ['quality_tabs.py'],
     'a11y': ['quality_a11y.py'],
     'visual': ['quality_visual.py'],
+    'config': ['config_browser.py'],
+    'history': ['history_browser.py'],
+    'backup': ['backup_browser.py'],
+    'integration': ['integration_acceptance.py'],
 }
-NEEDS_STAMP = {'smoke', 'cross-mode', 'resilience', 'tabs'}
+NEEDS_STAMP = {'smoke', 'cross-mode', 'resilience', 'tabs', 'backup', 'integration'}
 ALIASES = {
     'quick': ['smoke', 'a11y'],
     'all': list(GROUPS),
@@ -35,6 +39,10 @@ ESTIMATES = {
     'tabs': '~1-2 min (7 concurrency scenarios)',
     'a11y': '~1 min',
     'visual': '~2-3 min (4 modes x 2 viewports + 4K/zoom/narrow)',
+    'config': '~1 min (config page, training entry, two viewports)',
+    'history': '~3-4 min (full history, charts, trends, corrupt index)',
+    'backup': '~1 min (preview/import/rollback/migration)',
+    'integration': '~2-3 min (cross-module scenarios A-E)',
 }
 
 
@@ -56,6 +64,8 @@ def command_for(group, args, dest):
                str(args.root), str(subdest)]
     if group in NEEDS_STAMP:
         command += ['--stamp', str(args.stamp)]
+    if group == 'tabs':
+        command += ['--expect-fixed']
     if group == 'visual' and args.webp_out:
         command += ['--webp-out', str(args.webp_out)]
     return command

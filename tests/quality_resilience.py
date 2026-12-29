@@ -612,7 +612,12 @@ def scenario_storage_write_failure(browser, origin, dest, spec, stamp):
         assert len(page.evaluate('window.__writeProbe')['refused']) == refused_before
         # Retry while still blocked fails again, keeping pending save.
         activate(page, '#trial-save')
+        page.wait_for_function(
+            "n => window.__writeProbe.refused.length === n",
+            arg=refused_before + 1)
         expect(page.locator('#trial-save')).to_be_visible()
+        expect(page.locator('#trial-storage-status')).to_contain_text(
+            '未能保存这次尝试')
         assert len(page.evaluate('window.__writeProbe')['refused']) == refused_before + 1
         # Unblock and retry save: commits exactly once.
         page.evaluate('window.__writeProbe.blocked = false')

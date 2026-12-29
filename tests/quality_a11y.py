@@ -239,9 +239,11 @@ def run(args, browser, origin, destination):
         expect(page.locator('nav.training-entry')).to_have_attribute(
             'aria-label', '训练模式')
         links = page.locator('nav.training-entry a')
-        assert links.count() == 12, links.count()
+        assert links.count() == 21, links.count()
         names = links.all_inner_texts()
         assert all(name.strip() for name in names)
+        assert any('实验配置' in name for name in names)
+        assert any('备份与恢复' in name for name in names)
         expect(page.locator('#session-phase-status')).to_have_text('等待校准')
         expect(page.get_by_role('button', name='导出 JSON')).to_be_disabled()
         expect(page.locator('#export-unavailable')).to_contain_text(

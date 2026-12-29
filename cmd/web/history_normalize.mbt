@@ -494,8 +494,25 @@ fn history_condition_summary(
       None => return "5×5 E 阵列 · " + crowding_contrast_definition
     }
   }
-  freq_text +
-  "Michelson 对比度 · σ 0.25°/0.5° · 方向 0° · 相位 0°"
+  match trial.config_snapshot {
+    Some(cfg) =>
+      freq_text +
+      "Michelson 对比度 · σ " +
+      history_fmt(cfg.stimulus.sigma_u_deg) +
+      "°/" +
+      history_fmt(cfg.stimulus.sigma_v_deg) +
+      "° · 方向 " +
+      history_fmt(cfg.stimulus.direction_deg) +
+      "° · 相位 " +
+      history_fmt(cfg.stimulus.phase_deg) +
+      "° · 背景 " +
+      history_fmt(cfg.stimulus.background_linear) +
+      " · 预设 " +
+      cfg.preset.label()
+    None =>
+      freq_text +
+      "Michelson 对比度 · σ 0.25°/0.5° · 方向 0° · 相位 0°"
+  }
 }
 
 ///|
@@ -578,9 +595,29 @@ fn history_condition_signature(
       None => ()
     }
   }
-  [
-    protocol_id, frequency, "michelson_ratio", "sigma:0.25,0.5", "dir:0", "phase:0",
-  ].join(";")
+  match trial.config_snapshot {
+    Some(cfg) => {
+      let stimulus = cfg.stimulus
+      [
+        protocol_id,
+        frequency,
+        "michelson_ratio",
+        "sigma:" +
+        history_fmt(stimulus.sigma_u_deg) +
+        "," +
+        history_fmt(stimulus.sigma_v_deg),
+        "dir:" + history_fmt(stimulus.direction_deg),
+        "phase:" + history_fmt(stimulus.phase_deg),
+        "bg:" + history_fmt(stimulus.background_linear),
+        "target:" + history_fmt(stimulus.target_contrast),
+        "support:" + history_fmt(stimulus.support_radius_deg),
+      ].join(";")
+    }
+    None =>
+      [
+        protocol_id, frequency, "michelson_ratio", "sigma:0.25,0.5", "dir:0", "phase:0",
+      ].join(";")
+  }
 }
 
 ///|
@@ -684,7 +721,21 @@ fn history_config_info(trial : Trial) -> (String, String) {
         config.discard_initial_reversals.to_string(),
         config.min_used_reversals.to_string(),
       ].join("/")
-      (signature, label)
+      match trial.config_snapshot {
+        Some(cfg) =>
+          (
+            signature + "/cfg:" + cfg.fingerprint(),
+            label +
+            " · 自定义配置 " +
+            cfg.preset.label() +
+            " · 指纹 " +
+            cfg.fingerprint() +
+            " · 空间频率 " +
+            history_fmt(cfg.stimulus.frequency_cpd) +
+            " cpd",
+          )
+        None => (signature, label)
+      }
     }
     None => {
       let demo_config : SessionConfigRecord? = match trial.plan.triplet {

@@ -95,7 +95,13 @@ body:has(.history-page) { background: #f1f5f1; margin: 0; }
   cursor: pointer;
 }
 .history-page button:hover { background: var(--history-accent-soft); }
-.history-page button:disabled { opacity: .55; cursor: not-allowed; }
+.history-page button:disabled {
+  background: var(--history-surface-2);
+  color: var(--history-muted);
+  border-color: var(--history-line);
+  cursor: not-allowed;
+  opacity: 1;
+}
 
 .history-notice,
 .history-caveat {
@@ -252,6 +258,7 @@ body:has(.history-page) { background: #f1f5f1; margin: 0; }
   white-space: nowrap;
 }
 .history-badge-legacy { border-color: var(--history-open); color: var(--history-open); }
+.history-badge-imported { border-color: var(--history-threshold); color: var(--history-threshold); }
 .history-badge-caution { border-color: var(--history-warn); color: var(--history-warn); }
 .history-status-completed { color: var(--history-correct); border-color: var(--history-correct); }
 .history-status-user_stopped { color: var(--history-open); border-color: var(--history-open); }

@@ -255,10 +255,10 @@ def capture_narrow(browser, origin, dest, metrics_report):
         expect(page.locator('#confirm')).to_be_focused()
         page.keyboard.press('Enter')
         expect(page.locator('#result')).to_contain_text('300 缓冲像素')
-        activate(page, '#trial-practice')
-        expect(page.locator('#trial-status')).to_contain_text('未开始')
+        expect(page.locator('#trial-practice')).to_be_disabled()
+        expect(page.locator('#trial-status')).to_contain_text('至少 512 像素')
         message = page.locator('#trial-status').inner_text()
-        assert '渲染器不可用' in message or '512 像素' in message, message
+        assert '512 像素' in message and '放大视口' in message, message
         assert page.evaluate('localStorage.length') == 0
         metrics_report['narrow-message'] = message
         shot(page, dest, 'narrow-390x844-window-too-small', metrics_report)

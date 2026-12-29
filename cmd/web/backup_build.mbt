@@ -93,9 +93,24 @@ fn backup_looks_like_training_record(map : Map[String, Json]) -> Bool {
 }
 
 ///|
+fn backup_push_unique_record(
+  records : Array[Json],
+  seen : Map[String, Bool],
+  validated : BackupValidated,
+) -> Unit {
+  if seen.get(validated.record_id) is None {
+    seen[validated.record_id] = true
+    records.push(backup_record_value(validated))
+  }
+}
+
+///|
 /// Build a versioned multi-record backup from the configured storage adapter.
 /// Valid training checkpoints become backup records; parseable but invalid
 /// records are kept in the `quarantine` list instead of being dropped.
+/// Long-term history archive records are included in addition to live
+/// checkpoints and already-imported read-only records, deduplicated by
+/// checkpoint content identity.
 pub fn backup_build_from_store(
   store : BackupStore,
   created_at : String,
@@ -103,6 +118,7 @@ pub fn backup_build_from_store(
 ) -> String {
   let records : Array[Json] = []
   let quarantined : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
   let keys = backup_store_keys(store)
   keys.sort()
   for key in keys {
@@ -135,10 +151,36 @@ pub fn backup_build_from_store(
             Some(checkpoint) =>
               match backup_validate_entry(checkpoint, Some(map), false) {
                 BackupAccepted(validated) =>
-                  records.push(backup_record_value(validated))
+                  backup_push_unique_record(records, seen, validated)
                 BackupRejected(_, _, _) => quarantined.push(raw)
               }
             None => quarantined.push(raw)
+          }
+        None => quarantined.push(raw)
+      }
+      continue
+    }
+    if key.has_prefix("gabor-sight:history:record:v1:") {
+      let parsed = @json.parse(raw) catch {
+        _ => {
+          quarantined.push(raw)
+          continue
+        }
+      }
+      match backup_json_object(parsed) {
+        Some(map) =>
+          match map.get("raw") {
+            Some(Json::String(checkpoint_raw)) =>
+              match (@json.parse(checkpoint_raw) catch { _ => Json::null() }) {
+                Json::Object(_) as checkpoint =>
+                  match backup_validate_entry(checkpoint, None, false) {
+                    BackupAccepted(validated) =>
+                      backup_push_unique_record(records, seen, validated)
+                    BackupRejected(_, _, _) => quarantined.push(checkpoint_raw)
+                  }
+                _ => quarantined.push(checkpoint_raw)
+              }
+            _ => quarantined.push(raw)
           }
         None => quarantined.push(raw)
       }
@@ -160,13 +202,13 @@ pub fn backup_build_from_store(
               true,
             ) {
             BackupAccepted(validated) =>
-              records.push(backup_record_value(validated))
+              backup_push_unique_record(records, seen, validated)
             BackupRejected(_, _, _) => quarantined.push(raw)
           }
         } else {
           match backup_validate_entry(parsed, None, false) {
             BackupAccepted(validated) =>
-              records.push(backup_record_value(validated))
+              backup_push_unique_record(records, seen, validated)
             BackupRejected(_, _, _) => quarantined.push(raw)
           }
         }

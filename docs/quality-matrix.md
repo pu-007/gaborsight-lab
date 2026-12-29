@@ -28,35 +28,25 @@
 | 键盘、焦点、可访问性树、对比度、控件名称和状态、缩放 | `preview.py`、`calibration.py`、`clear_demo.py`、`modes-browser.mbtx`、`full_modes.py` 覆盖部分键盘路径和可见焦点 | 新增 `tests/quality_a11y.py`：Tab 顺序、Enter/Space、方向键、初始焦点、页面切换/结束焦点、历史摘要、无效控件、AX 树、对比度、200% 缩放和 390×844；保存 `a11y-report.json` | 真实屏幕阅读器（NVDA/JAWS/VoiceOver/Orca）未运行；见第四节 |
 | 多视口视觉、4K 局部刺激、缩放、全屏/退出全屏、四模式截图 | 既有 `preview.py`、`calibration.py`、`full_modes.py` 提供部分截图 | 新增 `tests/quality_visual.py`：1440×900 DPR1、1920×1080 DPR2 四模式入口/刺激/提示/结果，390×844 辅助窄屏，4K 单图局部 512×512，200% 缩放，全屏与退出；输出压缩 WebP 与 `visual-report.json` | 4K/缩放为无头模拟，不是实体显示器测量；见第五节 |
 
-## 二、跨标签并发：最小复现、根因和修复建议
+## 二、跨标签并发：已修复的存储协调
 
-当前应用没有跨标签协调：每个页面在挂载时读取一次整份检查点，后续只把自身内存里的完整 `Trial` 快照写回同一个 `localStorage` 键；`write_trial_checkpoint` 不检查当前存储是否仍等于页面读到的版本，也没有 `storage` 事件监听或可见冲突提示。`tests/quality_tabs.py` 在同一个隔离浏览器上下文中确定了以下真实行为（详见运行输出 `tabs-report.json`）：
+### 原缺陷与最小复现（已保留为历史证据）
 
-| 编号 | 场景 | 真实结果（最小复现） | 影响 | 优先级 |
-|---|---|---|---|---|
-| Q-1 | 同历史槽同时打开空会话，两标签各完成一次尝试 | 标签 1 答 First、标签 2 答 Second：两次都显示「已记录」；存储只剩标签 2 的一次尝试；标签 1 再次停止时又用自己的旧快照覆盖，标签 2 的尝试丢失 | 记录丢失/覆盖，用户以为两次都已保存 | P1 高 |
-| Q-2 | 标签 1 已有 1 次尝试时打开标签 2，标签 1 先答第 2 次，标签 2 用旧快照答第 2 次 | 最终只剩标签 2 的第 2 次；标签 1 的第 2 次丢失（两次尝试选择不同） | 日志覆盖，历史不可信 | P1 高 |
-| Q-3 | 标签 1 推进到 2 次尝试，旧快照标签 2 点击「结束本会话」 | 存储从 2 次回滚为 1 次并标记已结束 | 历史回滚 | P1 高 |
-| Q-4 | 标签 1 完成且已结束后，打开于之前的标签 2 仍持有未结束空快照并继续训练 | 标签 2 成功开始/完成一次尝试，存储的 `stopped` 变为未设置，已结束会话被复活并覆盖 | 结束状态被破坏 | P1 高 |
-| Q-5 | 同槽重复保存同一条已完成记录（两标签都从同一 1 次尝试快照点击停止） | 两次写入结果幂等，最终仍 1 次尝试、有效 1，无重复计分 | 该项当前安全 | 已确认安全 |
-| Q-6 | 不同历史槽（单图 a 与 b）并发训练 | 两个键独立，分别保留 1 次尝试，频率 2/4 cpd 正确；两槽真实 JSON/CSV 下载均通过独立复算 | 异槽并发可用 | 已确认安全 |
-| Q-7 | 两标签都请求全屏并观察焦点 | 无头 Chromium 中两个页面都可处于全屏，Playwright 对后台页的焦点模拟使 `document.hasFocus()` 不能代表实体标签焦点；两页共享同一检查点键，后写仍覆盖 | 需实体浏览器复测焦点语义；存储冲突仍由 Q-1..Q-4 证明 | 环境限制 |
+基线曾没有跨标签协调：页面挂载时读取一次整份检查点，之后只把内存里的完整 `Trial` 快照写回同一个 `localStorage` 键，没有写前版本检查或 `storage` 事件监听。`tests/quality_tabs.py` 曾在同一个隔离浏览器上下文中记录 Q-1（同槽空会话双写丢失一次尝试）、Q-2（旧页覆盖第 2 次尝试）、Q-3（旧快照停止回滚 2→1 次）、Q-4（已结束会话被旧页复活）；Q-5 重复保存幂等、Q-6 异槽独立、Q-7 无头全屏/焦点竞争受环境限制。原始失败报告保留在对应会话证据中，不再作为通过标准。
 
-根因定位（只读核对）：
+### 修复实现（最小存储协调，不重建存储架构）
 
-- `cmd/web/main.mbt` 在页面挂载时 `read_trial_checkpoint(storage.key())` 并 `restore_trial`，之后不再读取存储，也没有 `window.addEventListener('storage', ...)`。
-- `cmd/web/trial_browser.mbt` 的 `session_update` / `session_trial_update` 只根据当前标签页内存状态推进，`StopTrial`、`BeginTrial`、`RunTrial` 都直接调用 `save_trial_before_adopting`。
-- `cmd/web/persistence.mbt` 的 `save_trial_before_adopting` 仅在 `active` 或 `stopped` 状态切换时把整份 `SavedTrial` 写回 `storage.key()`；没有比较写入前的存储原文/版本，也没有跨标签锁。
-- 结束态 `stop()` 只改内存和这次快照；旧标签页不知道另一页已经结束。
+1. **写入前版本校验与 Web Locks 串行化**：`LabSession` 保存挂载时读到的原始存储原文 `base_raw`，每次成功写入后更新。保存通过 `commit_trial_checkpoint` 在浏览器 `navigator.locks.request('gabor-sight:checkpoint:'+key, {mode:'exclusive'})` 内读取当前原文：与 `base_raw` 相同才写入；与目标新原文相同视为幂等成功；否则拒绝写入并返回冲突。不支持 Web Locks 的环境安全降级为同步读比对 + 写入后回读校验，并由下一项的 `storage` 事件提示外部变化。
+2. **跨标签 `storage` 订阅与可见冲突**：`session_subscriptions` 始终订阅 `storage` 事件；目标键被其他标签更新时，旧页面立即冻结训练并显示 `#trial-storage-status` 冲突提示（“检测到另一个标签页已更新同一会话记录……”），提供 `#trial-reload`「重新加载最新记录」按钮。发生冲突后旧页不再写检查点、不保存旧内存快照，已结束记录不会被复活；未保存的页面内容不会写入。
+3. **显式开始与延迟保存区分**：开始新会话（`BeginTrial`）与旧会话延迟保存都走同一版本校验，旧页面看到不同 `base_raw` 时不会把旧快照覆盖到新会话；相同数据重复保存走幂等分支，不重复计分。
+4. **归档索引并发**：历史索引写入改为 merge-before-write（按 id 合并、较新 `updated_at_ms` 覆盖），归档 id 追加来源键哈希降低同毫秒碰撞；记录与索引仍先写记录后写索引。备份导入使用内容指纹 `record_id` 键和写入后回读校验，同内容幂等、同 id 不同内容冲突不覆盖，写入失败逆序回滚。
+5. **失败与重试保持**：写前校验、Web Locks 回调失败和配额异常仍沿用原有 `pending_save`/`#trial-save`「重试保存」流程；不破坏失焦、全屏退出、刷新和重校准恢复。页面卸载（`pagehide`）无法等待异步锁，使用同一原始快照比较与回读的同步写入保存 `FocusLost` 中断，避免刷新丢失结算；普通交互保存仍走 Web Locks。
 
-建议方案（公共存储契约，先由主对话整合，本轮未改产品存储结构）：
+### 回归与验证
 
-1. **乐观并发校验（不改变键名与 `version:1` 旧记录可读性）**：在 `LabSession` 保存挂载时读到的键原文 `base_raw`（或摘要），每次成功写入后更新为写入原文。`save_trial_before_adopting` 在写入前读取当前原文；若与 `base_raw` 不同，拒绝写入并进入可见的冲突状态（例如 `#trial-storage-status` 文案「另一标签页已更新此会话，请重新加载或导出当前页」，禁用开始/作答/保存/结束，保留本页待导出内容），不能静默覆盖。这样 Q-1..Q-4 的第二次写入都会在写前被拒绝，原生「读后写」竞态也可用一次同步读比对锁定。
-2. **监听 `storage` 事件**：目标键变化时立即在页面提示并冻结训练；若本页有活动尝试，按现有规则记无效或明确引导用户导出/重载，不继续提交。`storage` 事件只做通知，不能代替第 1 条的写前校验（事件可能延迟或在写入后才到达）。
-3. **同槽独占提示**：如需避免两个标签页甚至不能同时开练，可在同一来源保存短期锁（`tab_id` + 时间戳/心跳，`pagehide` 释放，超时可接管）；若采用该策略，第二个标签页应在校准前明确显示「该会话已在另一标签页打开」，提供显式接管/只读导出，而不是把同时训练当作正常路径。异槽继续共享来源但键互不干扰。
-4. **已结束记录不可被旧快照改写**：上述写入前校验天然拒绝旧页；若未来要支持显式重开，需要单独动作和新版本记录，不能复用普通保存路径。
-5. **反例与不可取方案**：仅靠 `storage` 事件合并两份完整 `Trial` 会产生相同 `attempt.id`/`plan_id` 与冲突的 `staircase_before`，无法判断哪条应答合法；只加整页锁而不做写前比较，在锁过期或页面崩溃后仍会覆盖；把历史改成追加日志可以保留两份应答，但需要同时重新定义 `accepted_responses`、`plan`、`next_plan` 和导出契约，超出最小修复范围。因此推荐「写前比较 + 可见冲突 + 同槽提示」。
-6. **回归**：`python -B tests/quality_tabs.py <root> <dest> --stamp <stamp>` 默认按现状复现并断言上述丢失/回滚/复活，同时保存独立槽成功下载的复算证据；`--expect-fixed` 已预留为修复后门禁（当前预期失败直到主对话整合存储协调）。
+- `tests/quality_tabs.py --expect-fixed` 已作为真正门禁通过：同槽冲突显示并冻结、旧页不得覆盖/回滚/复活、重新加载得到新记录；异槽独立且有真实下载复算；重复停止保持一条幂等记录；`quality_all.py tabs` 自动附带 `--expect-fixed`。
+- `tests/integration_acceptance.py` 场景 D 覆盖异槽并发与两个槽的归档索引合并、同槽冲突重新加载，以及作答保存注入配额失败后 `#trial-save` 重试恰好写入一次。
+- 残余边界：`storage` 事件只作通知，不能代替锁内写前比较；无 Web Locks 的旧浏览器仅提供降级比较和冲突提示；无头 Chromium 的跨标签全屏/焦点语义不能代表实体浏览器。
 
 ## 三、故障与恢复新增结果
 
@@ -97,10 +87,10 @@
 实际逐图查看的发现：
 
 - 未发现不可见焦点、控件互相遮挡、文字截断、实验区域错误缩放或意外横向滚动；结果页长内容可正常纵向滚动；1920 DPR2 与缩放 200% 的文字和画布清晰。
-- **Q-2（P2 中）**：390×844 下单图练习缓冲不足时只显示「Science 渲染器不可用，未开始。」，没有像清晰图像路径那样说明「缓冲宽高均需至少 512 像素，请放大视口后重新校准」；按钮仍可重复点击。最小复现：`?mode=single&session=a`，390×844，校准 300 CSS px/500 mm，点击「开始单图练习」。建议单图/移图/拥挤/方向统一使用缓冲不足的可操作文案。
-- **Q-3（P3 低，契约观察）**：已结束会话刷新后重新导出 JSON，只有 `checkpoint.trial.required_calibration_epoch` 从首次导出的运行期值变为重新计算值（`quality_cross_mode.py` 的 13/13 路由均只出现该单字段差异，`cross-mode-revisit.json` 逐项列出；例如单图首次导出为 0、重开后为 2），CSV 逐字节一致，历史尝试/阶梯/结果不变，原始 `localStorage` 不变；`quality_resilience.py` 的 A/B 替换与刷新实验也确认历史字段不变。原因是 `restore_trial` 把当前页面运行门槛写进内存 `Trial`，而 `session_json` 序列化整个 `Trial`。若下游按整个 JSON 字节校验复现包会误报；建议已完成记录在导出中固定或省略运行期门槛字段，并在文档中明确契约。独立数值复算不受影响。
-- **Q-5（P3 观察）**：禁用按钮约 3.3:1 对比度（有明确禁用样式和原因文本，WCAG 非活动控件豁免）。
-- **Q-6（P3 观察）**：`summary` 和普通链接使用浏览器默认 1px 焦点轮廓，可见但与按钮/输入框 3px 橙色轮廓不一致。
+- **Q-2（已修复）**：390×844 缓冲不足时原提示只说「Science 渲染器不可用」。现在单图、移图、拥挤、方向识别与完整模式共用 `minimum_buffer_notice`，显示当前缓冲宽高和 512 像素最低要求；最小复现保留在 `tests/quality_visual.py` 窄屏截图。
+- **Q-3（运行期契约，非历史污染）**：已结束会话刷新后重新导出 JSON，只有 `checkpoint.trial.required_calibration_epoch` 从首次导出的运行期值变为重新计算值（`quality_cross_mode.py` 的 13/13 路由均只出现该单字段差异）；CSV 逐字节一致，历史尝试/阶梯/结果、`calibration_epoch`、原始存储与作答保持不变。该字段是当前页面启动门槛，不用于历史判定；文档与 UI 继续保留该字段，独立数值复算不受影响。
+- **Q-5（已修复）**：禁用按钮改用显式高对比文字并保留禁用背景/边框；历史页禁用控件不再降低不透明度。
+- **Q-6（已修复）**：`a`、`summary`、`#session-result`、按钮、输入框与历史页控件统一 3px 橙色焦点轮廓。
 
 ### 提交的压缩 WebP
 
@@ -163,7 +153,7 @@ python3 -B tests/quality_all.py "$PWD" _build/quality/visual \
 | `cross-mode` | 约 4–5 分钟（13 路由 × 7/4 次尝试 + 重启重导出） | 完整矩阵，建议定时/手工 | 与 visual 并行 |
 | `visual` | 约 2–3 分钟（4 模式 × 两视口 + 4K/缩放/窄屏，约 40 张 PNG） | 可选耗时视觉证据，建议手工或 nightly | 与 cross-mode 并行 |
 
-CI 建议（本轮不修改原有 `ci.yml`，CI 改动单独提交）：在独立 workflow 中增加 `quick`（smoke + a11y，约 3 分钟含构建/依赖安装，可与现有 11 分钟 verify 并行，PR 墙钟不增加）和手动的 `full` 矩阵（cross-mode/resilience/tabs/visual 各 job 并行，预计墙钟约 7–9 分钟，主要成本是每个 job 的 `moon build`/Playwright 安装）；所有证据按 job 分目录上传，保留 14 天。不要把这些步骤追加到现有 `verify` job 的串行步骤末尾，否则会把 11 分钟推到约 20 分钟。
+实际 CI：原 `ci.yml` 的 `verify` 保留所有主线测试；`.github/workflows/quality.yml` 在 push main、pull_request 和 workflow_dispatch 上运行 `quick`（smoke + a11y）、`concurrency`（tabs `--expect-fixed`）、`integration`（A–E 跨模块验收）与 `modules` 矩阵（config、history、backup 浏览器回归，含 backup 参考校验），各 job 独立构建/安装并上传各自证据；重型 `full` 矩阵（cross-mode、resilience、visual）保留为 workflow_dispatch 手动分组并行。配置/历史/备份不再重复串到 `ci.yml` 的 11 分钟 `verify` job 末尾。
 
 ## 七、未验证项与平台边界
 

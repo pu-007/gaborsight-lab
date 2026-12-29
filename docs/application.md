@@ -64,7 +64,7 @@
 
 浏览器帧回调只能作软件时序证据。未做硬件验证不得使用“实测发光时间”“临床准确度”等表述。实验中允许立即停止。数据默认留在设备，不收集医疗身份信息，测试和截图只用合成记录。
 
-实体设备、跨标签并发、实机失焦及发光时序仍待验证。正式入口的键盘导航、全无效、重复提交、恢复和下载已有[合成回归](testing.md#复跑与下载复算)。评分、成长曲线、冷却、音效、PWA 和其他旧模式排在基础流程之后。
+跨标签并发已通过 Web Locks/原始快照比对、`storage` 冲突冻结和重新加载入口修复，并由 `tests/quality_tabs.py --expect-fixed` 与 `tests/integration_acceptance.py` 验证；无头 Chromium 的跨标签全屏/焦点语义、实体设备、实机失焦及发光时序仍待验证。正式入口的键盘导航、全无效、重复提交、恢复和下载已有[合成回归](testing.md#复跑与下载复算)。评分、成长曲线、冷却、音效、PWA 和其他旧模式排在基础流程之后。
 
 ### 单图恢复记录
 
@@ -83,6 +83,10 @@ CSV 每个尝试一行，按会话槽与尝试号标识，`plan` 可因重试重
 0.3.0 单图的 CSV 第 18 列改名为 `applied_level_step`，并在行尾追加 `staircase_algorithm_version`、`session_step`、`transition_moved`、`transition_reversal`、`session_valid_count`、`session_reversal_count`、`session_bound_hit_count`、`session_stop_reason`、`estimate_reason`、`threshold`、`log10_sd`、`used_reversal_count` 与 `staircase_config_json`。无效尝试的转移列为空，估计列取会话最终估计。JSON 和 CSV 均记录每次尝试的 `calibration_epoch`。重新确认开启新批次。重启时从最后一次已保存的尝试接续批次，并再次校准。训练从 `?mode=single&session=a` 和 `?mode=single&session=b` 恢复。[浏览器回归](testing.md#复跑与下载复算)覆盖刷新、进程重启、两槽和下载。0.5.0 的移图、拥挤与方向识别均使用 Science 阶梯会话：CSV 第 18 列为 `applied_level_step`（实际水平变化），并追加同一组 13 个 `staircase_*`/估计列；移图、拥挤与方向识别在协议列后分别追加方向、轴、排列、条纹方向、间隔、按键映射或开口、视标大小、中心距、边缘间隔、阵列与对比度定义列，方向识别再追加 `response_opening` 与 `opening_key_mapping`；偏移量与中心对比度仍由通用 `stimulus_contrast` 列表示。0.4.0 的移图与拥挤记录是没有会话的四题线性演示，可由只读入口查看并按其原规则校验。
 
 单图、三图和清晰图像共用正式检查点的校准校验。同一批次的尝试必须记录相同观看条件。卡宽的缓冲像素值须能由正整数 CSS 卡宽乘以记录的横向缓冲比例得到，允许非整数缓冲像素。读到矛盾时暂停该会话，原检查点留在浏览器。能够自洽的视距或显示参数仍需与原始观测比对才能确认。
+
+### 配置快照、历史与备份的数据契约
+
+标准默认配置保持旧存储键、旧检查点解释和旧导出格式；非默认配置在检查点中保存不可变 `config_snapshot`，并使用追加 `:cfg:<fingerprint>` 的独立存储键。历史中心读取记录内快照/阶梯会话配置而不是当前草稿，动态发现 `:cfg:` 键并归档；不同配置指纹不会合并到同一趋势。备份构建包含当前槽位、长期归档记录与已导入只读记录并按 `record_id` 去重；导入校验使用快照重建存储身份，只写入只读导入命名空间，重复导入幂等、失败回滚、隔离原件不参与阈值/趋势/恢复。存储写入采用 Web Locks（不可用时降级读比对+回读）与原始快照校验；`storage` 事件触发可见冲突和「重新加载最新记录」入口；归档索引 merge-before-write，备份键按内容指纹去重。实现与回归见 `cmd/web/persistence.mbt`、`trial_browser.mbt`、`history_store.mbt`、`backup_*.mbt`、`tests/quality_tabs.py` 与 `tests/integration_acceptance.py`。
 
 ### 校准批次与运行门槛
 

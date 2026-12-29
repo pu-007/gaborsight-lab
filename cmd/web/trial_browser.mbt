@@ -217,6 +217,16 @@ priv struct LabSession {
   storage_blocked : Bool
   storage_notice : String
   pending_save : Trial?
+  base_raw : String
+  save_in_flight : Bool
+  storage_conflict : Bool
+}
+
+///|
+priv enum SaveOutcome {
+  SaveSucceeded
+  SaveConflicted
+  SaveFailed
 }
 
 ///|
@@ -231,6 +241,46 @@ priv enum SessionMsg {
   ExportJson
   ExportCsv
   ExportOriginal
+  ReloadPage
+  SaveFinished(Trial, SaveOutcome, String)
+  ExternalStorageChange(String, String)
+}
+
+///|
+priv struct StorageEmitRef {
+  mut emit : @cmd.Emit[SessionMsg]
+}
+
+///|
+priv suberror SessionStorageSub {
+  StorageChangedSub(@cmd.Emit[SessionMsg])
+}
+
+///|
+fn session_storage_subscription(emit : @cmd.Emit[SessionMsg]) -> @sub.Sub {
+  @sub.custom_sub("session_storage", @sub.Local, StorageChangedSub(emit), fn(
+    payload : Error,
+    scheduler : &@cmd.Scheduler,
+  ) -> @sub.RunningSub? {
+    match payload {
+      StorageChangedSub(initial) => {
+        let holder : StorageEmitRef = { emit: initial, }
+        let cleanup = listen_storage((key, value) => {
+          scheduler.add((holder.emit)(ExternalStorageChange(key, value)))
+        })
+        Some({
+          unload: _ => cleanup(),
+          update_tagger: next => {
+            match next {
+              StorageChangedSub(replacement) => holder.emit = replacement
+              _ => ()
+            }
+          },
+        })
+      }
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -260,50 +310,147 @@ fn LabSession::phase(self : LabSession) -> SessionPhase {
 }
 
 ///|
+fn trial_conflict_notice() -> String {
+  "检测到另一个标签页已更新同一会话记录，为避免覆盖冲突，本页已停止写入并冻结训练。请重新加载最新记录后再继续；本页未保存的更改不会写入。"
+}
+
+///|
+fn save_conflict_state(
+  state : LabSession,
+  renderer : TrialRenderer?,
+) -> (LabSession, @cmd.Cmd) {
+  let cmd = match renderer {
+    Some(renderer) => trial_clear(renderer)
+    None => @cmd.none
+  }
+  (
+    {
+      ..state,
+      pending_save: None,
+      save_in_flight: false,
+      storage_blocked: true,
+      storage_conflict: true,
+      storage_notice: trial_conflict_notice(),
+    },
+    cmd,
+  )
+}
+
+///|
+fn save_failed_state(
+  state : LabSession,
+  trial : Trial,
+  renderer : TrialRenderer?,
+) -> (LabSession, @cmd.Cmd) {
+  let stopping = state.trial.stopped != trial.stopped
+  let pending_save = if state.trial.active is Some(_) || stopping {
+    Some(trial)
+  } else {
+    None
+  }
+  let storage_notice = if stopping {
+    "未能保存会话的结束状态。请重试保存。"
+  } else if pending_save is Some(_) {
+    "未能保存这次尝试。请重试保存后继续。"
+  } else {
+    "未能保存尝试的起点。本题尚未开始，请重试。"
+  }
+  let cmd = match renderer {
+    Some(renderer) => trial_clear(renderer)
+    None => @cmd.none
+  }
+  ({ ..state, pending_save, save_in_flight: false, storage_notice, }, cmd)
+}
+
+///|
+fn adopt_saved_trial(
+  state : LabSession,
+  trial : Trial,
+  raw : String,
+  renderer : TrialRenderer?,
+  emit : @cmd.Emit[TrialMsg],
+) -> (LabSession, @cmd.Cmd) {
+  match state.storage {
+    Some(storage) =>
+      ignore(history_archive_live(storage.key(), raw, history_now_ms()))
+    None => ()
+  }
+  let previous = state.trial
+  let next_state = {
+    ..state,
+    trial,
+    pending_save: None,
+    save_in_flight: false,
+    base_raw: raw,
+    storage_notice: "",
+    storage_conflict: false,
+  }
+  let cmd = if previous.stopped != trial.stopped {
+    focus_trial_history()
+  } else {
+    match renderer {
+      Some(renderer) => trial_effect(previous, trial, renderer, emit)
+      None => @cmd.none
+    }
+  }
+  (next_state, cmd)
+}
+
+///|
 fn session_trial_update(
   state : LabSession,
   trial : Trial,
   renderer : TrialRenderer,
   emit : @cmd.Emit[TrialMsg],
+  session_emit : @cmd.Emit[SessionMsg],
 ) -> (LabSession, @cmd.Cmd) {
-  if save_trial_before_adopting(
-      state.trial,
+  if !save_trial_due(state.trial, trial) {
+    let next_state = {
+      ..state,
       trial,
-      state.storage,
-      write_trial_checkpoint,
-    ) {
-    match state.storage {
-      Some(storage) => {
-        let key = storage.key()
-        let raw = read_trial_checkpoint(key)
-        ignore(history_archive_live(key, raw, history_now_ms()))
-      }
-      None => ()
+      pending_save: None,
+      save_in_flight: false,
+      storage_notice: "",
+      storage_conflict: false,
     }
-    (
-      { ..state, trial, pending_save: None, storage_notice: "", },
-      if state.trial.stopped != trial.stopped {
-        focus_trial_history()
-      } else {
-        trial_effect(state.trial, trial, renderer, emit)
-      },
-    )
-  } else {
-    let stopping = state.trial.stopped != trial.stopped
-    let pending_save = if state.trial.active is Some(_) || stopping {
-      Some(trial)
-    } else {
-      None
-    }
-    let storage_notice = if stopping {
-      "未能保存会话的结束状态。请重试保存。"
-    } else if pending_save is Some(_) {
-      "未能保存这次尝试。请重试保存后继续。"
-    } else {
-      "未能保存尝试的起点。本题尚未开始，请重试。"
-    }
-    ({ ..state, pending_save, storage_notice, }, trial_clear(renderer))
+    return (next_state, trial_effect(state.trial, trial, renderer, emit))
   }
+  guard state.storage is Some(storage) else {
+    let next_state = {
+      ..state,
+      trial,
+      pending_save: None,
+      save_in_flight: false,
+    }
+    return (next_state, trial_effect(state.trial, trial, renderer, emit))
+  }
+  guard !state.storage_blocked &&
+    !state.storage_conflict &&
+    !state.save_in_flight else {
+    return (state, @cmd.none)
+  }
+  let raw = trial_record_json(storage, trial)
+  let key = storage.key()
+  let expected = state.base_raw
+  let cmd = @cmd.custom_cmd(scheduler => {
+    commit_trial_checkpoint(key, expected, raw, (status, _) => {
+      let outcome = match status {
+        1 => SaveSucceeded
+        2 => SaveConflicted
+        _ => SaveFailed
+      }
+      scheduler.add(session_emit(SaveFinished(trial, outcome, raw)))
+    })
+  })
+  (
+    {
+      ..state,
+      pending_save: Some(trial),
+      save_in_flight: true,
+      storage_notice: "",
+    },
+    cmd,
+  )
 }
 
 ///|
@@ -311,34 +458,36 @@ fn session_subscriptions(
   session : LabSession,
   emit : @cmd.Emit[SessionMsg],
 ) -> @sub.Sub {
-  guard session.calibration.active || session.calibration.pending else {
-    return @sub.none
+  let key_sub = if session.calibration.active || session.calibration.pending {
+    @sub.on_key_down(
+      @cmd.Emit(event => {
+        if event.key() == "Escape" && !event.repeat() && !event.is_composing() {
+          return emit(Calibrate(Cancel))
+        }
+        let practice = session.practice_active()
+        let running = if practice {
+          session.practice.unwrap()
+        } else {
+          session.trial
+        }
+        match
+          trial_key(
+            running,
+            event.key(),
+            event.repeat(),
+            event.is_composing(),
+            trial_now(),
+          ) {
+          Some(msg) =>
+            emit(if practice { RunPractice(msg) } else { RunTrial(msg) })
+          None => @cmd.none
+        }
+      }),
+    )
+  } else {
+    @sub.none
   }
-  @sub.on_key_down(
-    @cmd.Emit(event => {
-      if event.key() == "Escape" && !event.repeat() && !event.is_composing() {
-        return emit(Calibrate(Cancel))
-      }
-      let practice = session.practice_active()
-      let running = if practice {
-        session.practice.unwrap()
-      } else {
-        session.trial
-      }
-      match
-        trial_key(
-          running,
-          event.key(),
-          event.repeat(),
-          event.is_composing(),
-          trial_now(),
-        ) {
-        Some(msg) =>
-          emit(if practice { RunPractice(msg) } else { RunTrial(msg) })
-        None => @cmd.none
-      }
-    }),
-  )
+  @sub.batch([key_sub, session_storage_subscription(emit)])
 }
 
 ///|
@@ -436,7 +585,7 @@ fn session_update(
           Interrupt(reason, trial_now()),
         )
         let (next, trial_cmd) = session_trial_update(
-          next, trial, renderer, trial_emit,
+          next, trial, renderer, trial_emit, emit,
         )
         (next, @cmd.batch([trial_cmd, effect]))
       } else {
@@ -448,8 +597,29 @@ fn session_update(
       guard state.pending_save is Some(trial) && renderer is Some(renderer) else {
         return (state, @cmd.none)
       }
-      session_trial_update(state, trial, renderer, trial_emit)
+      session_trial_update(state, trial, renderer, trial_emit, emit)
     }
+    ReloadPage => (state, @cmd.custom_cmd(_ => reload_lab_page()))
+    SaveFinished(trial, outcome, raw) => {
+      guard state.save_in_flight &&
+        state.pending_save == Some(trial) &&
+        !state.storage_blocked else {
+        return (state, @cmd.none)
+      }
+      match outcome {
+        SaveSucceeded =>
+          adopt_saved_trial(state, trial, raw, renderer, trial_emit)
+        SaveConflicted => save_conflict_state(state, renderer)
+        SaveFailed => save_failed_state(state, trial, renderer)
+      }
+    }
+    ExternalStorageChange(key, value) =>
+      match state.storage {
+        Some(storage) if key == storage.key() &&
+          value != state.base_raw &&
+          !state.storage_blocked => save_conflict_state(state, renderer)
+        _ => (state, @cmd.none)
+      }
     StopTrial => {
       guard state.pending_save is None &&
         !state.storage_blocked &&
@@ -457,7 +627,13 @@ fn session_update(
         renderer is Some(renderer) else {
         return (state, @cmd.none)
       }
-      session_trial_update(state, state.trial.stop(), renderer, trial_emit)
+      session_trial_update(
+        state,
+        state.trial.stop(),
+        renderer,
+        trial_emit,
+        emit,
+      )
     }
     ExportJson | ExportCsv => {
       guard state.storage is Some(storage) &&
@@ -583,12 +759,13 @@ fn session_update(
       } else {
         next
       }
-      session_trial_update(state, next, renderer, trial_emit)
+      session_trial_update(state, next, renderer, trial_emit, emit)
     }
     RunTrial(msg) | RunPractice(msg) => {
       let practice = event is RunPractice(_)
       let running = if practice { state.practice } else { Some(state.trial) }
       guard state.pending_save is None &&
+        !state.storage_blocked &&
         renderer is Some(renderer) &&
         running is Some({ active: Some(attempt), .. } as running) else {
         return (state, @cmd.none)
@@ -651,7 +828,7 @@ fn session_update(
       }
       let trial = trial_transition(running, msg, advance?)
       let (next, effect) = session_trial_update(
-        state, trial, renderer, trial_emit,
+        state, trial, renderer, trial_emit, emit,
       )
       if state.trial.stage != Retry &&
         trial.stage == Retry &&
@@ -686,7 +863,16 @@ fn storage_feedback(
     attrs=@html.Attrs::build().role("status"),
     session.storage_notice,
   )
-  if session.pending_save is Some(_) {
+  if session.storage_conflict {
+    [
+      notice,
+      @html.button(
+        id="trial-reload",
+        on_click=emit(ReloadPage),
+        "重新加载最新记录",
+      ),
+    ]
+  } else if session.pending_save is Some(_) && !session.save_in_flight {
     [
       notice,
       @html.button(id="trial-save", on_click=emit(RetrySave), "重试保存"),
@@ -745,9 +931,16 @@ fn trial_controls(
       config_display_notice(cfg, inputs, display)
     _ => None
   }
+  let pending_start = match session.pending_save {
+    Some(pending) =>
+      state.active is None &&
+      pending.active is Some(_) &&
+      pending.stopped is None
+    None => false
+  }
   let can_start = confirmed &&
     session.epoch >= state.required_calibration_epoch &&
-    session.pending_save is None &&
+    (session.pending_save is None || pending_start) &&
     !session.practice_active() &&
     display_notice is None
   let label = match state.stage {
@@ -907,7 +1100,9 @@ fn trial_controls(
         id="trial-status",
         class=if clear && state.stage == Answer { "clear-answer" } else { "" },
         attrs=@html.Attrs::build().role("status"),
-        if session.pending_save is Some(_) {
+        if session.save_in_flight {
+          "正在保存…"
+        } else if session.pending_save is Some(_) {
           ""
         } else {
           label
@@ -928,6 +1123,7 @@ fn trial_controls(
         ]
       } else if !session.practice_active() &&
         formal.can_stop() &&
+        !session.storage_blocked &&
         session.pending_save is None {
         [stop_control(emit)]
       } else {
