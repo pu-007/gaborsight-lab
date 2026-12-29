@@ -85,6 +85,7 @@ fn training_links() -> @rabbita.Html {
           "实验配置 · " + kind.label(),
         )
       }),
+      @html.a(href="?mode=backup", escape=true, "备份与恢复"),
     ],
   )
 }

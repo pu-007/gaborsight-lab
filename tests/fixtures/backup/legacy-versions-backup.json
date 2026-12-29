@@ -1,0 +1,1167 @@
+{
+  "format": "gabor-sight-backup",
+  "backup_version": 1,
+  "created_at": "2026-12-29T00:00:00Z",
+  "app_version": "0.6.0",
+  "kind": "history",
+  "records": [
+    {
+      "record_kind": "checkpoint",
+      "record_id": "5bd3d3ae7add33eb",
+      "protocol": "single_target_2ifc",
+      "mode": "single",
+      "slot": "a",
+      "source": {
+        "science_revision": "1c5ae7764b2d479d2c2916fbb76e544935b936f0",
+        "algorithm_version": "minstd-rand-2ifc-v1",
+        "random_states": [
+          "1",
+          "48271"
+        ]
+      },
+      "storage_key": "gabor-sight:single:training:v1:a",
+      "completed": true,
+      "requires_recalibration": false,
+      "attempts": 1,
+      "valid_count": 1,
+      "invalid_count": 0,
+      "stop_reason": "user_stopped",
+      "threshold": null,
+      "threshold_reason": "estimator_unavailable",
+      "threshold_unit": "michelson_ratio",
+      "result": {
+        "stop_reason": "user_stopped",
+        "threshold": null,
+        "threshold_reason": "estimator_unavailable",
+        "frequency_cpd": 2,
+        "valid_count": 1,
+        "invalid_count": 0
+      },
+      "checkpoint": {
+        "version": 1,
+        "slot": "SessionA",
+        "trial": {
+          "frequency_cpd": 2,
+          "stopped": true,
+          "plan": {
+            "id": 1,
+            "target": "First",
+            "source": {
+              "science_revision": "1c5ae7764b2d479d2c2916fbb76e544935b936f0",
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "1",
+                "48271"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "next_plan": {
+            "id": 2,
+            "target": "First",
+            "source": {
+              "science_revision": "1c5ae7764b2d479d2c2916fbb76e544935b936f0",
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "48271",
+                "182605794"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "staircase": {
+            "cursor": "48271",
+            "streak": 1,
+            "contrast": 0.4
+          },
+          "stage": "Complete",
+          "required_calibration_epoch": 0,
+          "attempts": [
+            {
+              "id": 1,
+              "plan_id": 1,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_revision": "1c5ae7764b2d479d2c2916fbb76e544935b936f0",
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1",
+                  "48271"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 1,
+                "target": "First",
+                "source": {
+                  "science_revision": "1c5ae7764b2d479d2c2916fbb76e544935b936f0",
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1",
+                    "48271"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1",
+                "streak": 0,
+                "contrast": 0.4
+              },
+              "staircase_after": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4
+              },
+              "step": 0,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            }
+          ],
+          "next_attempt_id": 1,
+          "accepted_responses": 1,
+          "notice": ""
+        }
+      }
+    },
+    {
+      "record_kind": "checkpoint",
+      "record_id": "785300ac48be0093",
+      "protocol": "single_target_2ifc",
+      "mode": "single",
+      "slot": "a",
+      "source": {
+        "science_package": {
+          "version": "0.2.0",
+          "kind": "registry",
+          "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+        },
+        "algorithm_version": "minstd-rand-2ifc-v1",
+        "random_states": [
+          "1",
+          "48271"
+        ]
+      },
+      "storage_key": "gabor-sight:single:training:v1:a:registry:303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689",
+      "completed": true,
+      "requires_recalibration": false,
+      "attempts": 1,
+      "valid_count": 1,
+      "invalid_count": 0,
+      "stop_reason": "user_stopped",
+      "threshold": null,
+      "threshold_reason": "estimator_unavailable",
+      "threshold_unit": "michelson_ratio",
+      "result": {
+        "stop_reason": "user_stopped",
+        "threshold": null,
+        "threshold_reason": "estimator_unavailable",
+        "frequency_cpd": 2,
+        "valid_count": 1,
+        "invalid_count": 0
+      },
+      "checkpoint": {
+        "version": 1,
+        "slot": "SessionA",
+        "trial": {
+          "frequency_cpd": 2,
+          "stopped": true,
+          "plan": {
+            "id": 1,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.2.0",
+                "kind": "registry",
+                "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "1",
+                "48271"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "next_plan": {
+            "id": 2,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.2.0",
+                "kind": "registry",
+                "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "48271",
+                "182605794"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "staircase": {
+            "cursor": "48271",
+            "streak": 1,
+            "contrast": 0.4
+          },
+          "stage": "Complete",
+          "required_calibration_epoch": 0,
+          "attempts": [
+            {
+              "id": 1,
+              "plan_id": 1,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.2.0",
+                  "kind": "registry",
+                  "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1",
+                  "48271"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 1,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.2.0",
+                    "kind": "registry",
+                    "sha256": "303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1",
+                    "48271"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1",
+                "streak": 0,
+                "contrast": 0.4
+              },
+              "staircase_after": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4
+              },
+              "step": 0,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            }
+          ],
+          "next_attempt_id": 1,
+          "accepted_responses": 1,
+          "notice": ""
+        }
+      }
+    },
+    {
+      "record_kind": "checkpoint",
+      "record_id": "6007a9e7825f070e",
+      "protocol": "single_target_2ifc",
+      "mode": "single",
+      "slot": "a",
+      "source": {
+        "science_package": {
+          "version": "0.3.0",
+          "kind": "registry",
+          "sha256": "b2720daf8f7039d9089de9b42853895a8cc9546b0e77491ce6d83daa5cf19596"
+        },
+        "algorithm_version": "minstd-rand-2ifc-v1",
+        "random_states": [
+          "1",
+          "48271"
+        ]
+      },
+      "storage_key": "gabor-sight:single:training:v1:a:registry:b2720daf8f7039d9089de9b42853895a8cc9546b0e77491ce6d83daa5cf19596",
+      "completed": true,
+      "requires_recalibration": false,
+      "attempts": 1,
+      "valid_count": 1,
+      "invalid_count": 0,
+      "stop_reason": "user_stopped",
+      "threshold": null,
+      "threshold_reason": "not_stopped",
+      "threshold_unit": "michelson_ratio",
+      "result": {
+        "stop_reason": "user_stopped",
+        "threshold": null,
+        "threshold_reason": "not_stopped",
+        "frequency_cpd": 2,
+        "valid_count": 1,
+        "invalid_count": 0,
+        "estimate_reason": "NotStopped",
+        "log10_sd": null,
+        "reversal_count": 0,
+        "used_reversal_count": 0,
+        "bound_hit_count": 0,
+        "threshold_unit": "michelson_ratio",
+        "staircase_algorithm_version": "staircase-session-v1",
+        "staircase_stop_reason": null,
+        "staircase_config": {
+          "start_level": 0.4,
+          "min_level": 0.1,
+          "max_level": 0.9,
+          "step_domain": "geometric",
+          "decrease_ratio": 0.5,
+          "increase_ratio": 2,
+          "target_reversals": 2,
+          "max_valid_trials": 12,
+          "discard_initial_reversals": 0,
+          "min_used_reversals": 2
+        }
+      },
+      "config": {
+        "start_level": 0.4,
+        "min_level": 0.1,
+        "max_level": 0.9,
+        "step_domain": "geometric",
+        "decrease_ratio": 0.5,
+        "increase_ratio": 2,
+        "target_reversals": 2,
+        "max_valid_trials": 12,
+        "discard_initial_reversals": 0,
+        "min_used_reversals": 2
+      },
+      "checkpoint": {
+        "version": 1,
+        "slot": "SessionA",
+        "trial": {
+          "frequency_cpd": 2,
+          "stopped": true,
+          "plan": {
+            "id": 1,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.3.0",
+                "kind": "registry",
+                "sha256": "b2720daf8f7039d9089de9b42853895a8cc9546b0e77491ce6d83daa5cf19596"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "1",
+                "48271"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "next_plan": {
+            "id": 2,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.3.0",
+                "kind": "registry",
+                "sha256": "b2720daf8f7039d9089de9b42853895a8cc9546b0e77491ce6d83daa5cf19596"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "48271",
+                "182605794"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "staircase": {
+            "cursor": "48271",
+            "streak": 1,
+            "contrast": 0.4,
+            "session": {
+              "algorithm_version": "staircase-session-v1",
+              "config": {
+                "start_level": 0.4,
+                "min_level": 0.1,
+                "max_level": 0.9,
+                "step_domain": "geometric",
+                "decrease_ratio": 0.5,
+                "increase_ratio": 2,
+                "target_reversals": 2,
+                "max_valid_trials": 12,
+                "discard_initial_reversals": 0,
+                "min_used_reversals": 2
+              },
+              "responses": [
+                true
+              ],
+              "valid_count": 1,
+              "reversal_count": 0,
+              "bound_hit_count": 0
+            }
+          },
+          "stage": "Complete",
+          "required_calibration_epoch": 0,
+          "attempts": [
+            {
+              "id": 1,
+              "plan_id": 1,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.3.0",
+                  "kind": "registry",
+                  "sha256": "b2720daf8f7039d9089de9b42853895a8cc9546b0e77491ce6d83daa5cf19596"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1",
+                  "48271"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 1,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.3.0",
+                    "kind": "registry",
+                    "sha256": "b2720daf8f7039d9089de9b42853895a8cc9546b0e77491ce6d83daa5cf19596"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1",
+                    "48271"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [],
+                  "valid_count": 0,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true
+                  ],
+                  "valid_count": 1,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            }
+          ],
+          "next_attempt_id": 1,
+          "accepted_responses": 1,
+          "notice": ""
+        }
+      }
+    },
+    {
+      "record_kind": "checkpoint",
+      "record_id": "07af2388bed8c18c",
+      "protocol": "single_target_2ifc",
+      "mode": "single",
+      "slot": "a",
+      "source": {
+        "science_package": {
+          "version": "0.4.0",
+          "kind": "registry",
+          "sha256": "f4b89570c5fea6a2f45fb04edc95724c27c3df6e3f1f67155501f0470b0404f6"
+        },
+        "algorithm_version": "minstd-rand-2ifc-v1",
+        "random_states": [
+          "1",
+          "48271"
+        ]
+      },
+      "storage_key": "gabor-sight:single:training:v1:a:registry:f4b89570c5fea6a2f45fb04edc95724c27c3df6e3f1f67155501f0470b0404f6",
+      "completed": true,
+      "requires_recalibration": false,
+      "attempts": 1,
+      "valid_count": 1,
+      "invalid_count": 0,
+      "stop_reason": "user_stopped",
+      "threshold": null,
+      "threshold_reason": "not_stopped",
+      "threshold_unit": "michelson_ratio",
+      "result": {
+        "stop_reason": "user_stopped",
+        "threshold": null,
+        "threshold_reason": "not_stopped",
+        "frequency_cpd": 2,
+        "valid_count": 1,
+        "invalid_count": 0,
+        "estimate_reason": "NotStopped",
+        "log10_sd": null,
+        "reversal_count": 0,
+        "used_reversal_count": 0,
+        "bound_hit_count": 0,
+        "threshold_unit": "michelson_ratio",
+        "staircase_algorithm_version": "staircase-session-v1",
+        "staircase_stop_reason": null,
+        "staircase_config": {
+          "start_level": 0.4,
+          "min_level": 0.1,
+          "max_level": 0.9,
+          "step_domain": "geometric",
+          "decrease_ratio": 0.5,
+          "increase_ratio": 2,
+          "target_reversals": 2,
+          "max_valid_trials": 12,
+          "discard_initial_reversals": 0,
+          "min_used_reversals": 2
+        }
+      },
+      "config": {
+        "start_level": 0.4,
+        "min_level": 0.1,
+        "max_level": 0.9,
+        "step_domain": "geometric",
+        "decrease_ratio": 0.5,
+        "increase_ratio": 2,
+        "target_reversals": 2,
+        "max_valid_trials": 12,
+        "discard_initial_reversals": 0,
+        "min_used_reversals": 2
+      },
+      "checkpoint": {
+        "version": 1,
+        "slot": "SessionA",
+        "trial": {
+          "frequency_cpd": 2,
+          "stopped": true,
+          "plan": {
+            "id": 1,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.4.0",
+                "kind": "registry",
+                "sha256": "f4b89570c5fea6a2f45fb04edc95724c27c3df6e3f1f67155501f0470b0404f6"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "1",
+                "48271"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "next_plan": {
+            "id": 2,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.4.0",
+                "kind": "registry",
+                "sha256": "f4b89570c5fea6a2f45fb04edc95724c27c3df6e3f1f67155501f0470b0404f6"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "48271",
+                "182605794"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "staircase": {
+            "cursor": "48271",
+            "streak": 1,
+            "contrast": 0.4,
+            "session": {
+              "algorithm_version": "staircase-session-v1",
+              "config": {
+                "start_level": 0.4,
+                "min_level": 0.1,
+                "max_level": 0.9,
+                "step_domain": "geometric",
+                "decrease_ratio": 0.5,
+                "increase_ratio": 2,
+                "target_reversals": 2,
+                "max_valid_trials": 12,
+                "discard_initial_reversals": 0,
+                "min_used_reversals": 2
+              },
+              "responses": [
+                true
+              ],
+              "valid_count": 1,
+              "reversal_count": 0,
+              "bound_hit_count": 0
+            }
+          },
+          "stage": "Complete",
+          "required_calibration_epoch": 0,
+          "attempts": [
+            {
+              "id": 1,
+              "plan_id": 1,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.4.0",
+                  "kind": "registry",
+                  "sha256": "f4b89570c5fea6a2f45fb04edc95724c27c3df6e3f1f67155501f0470b0404f6"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1",
+                  "48271"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 1,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.4.0",
+                    "kind": "registry",
+                    "sha256": "f4b89570c5fea6a2f45fb04edc95724c27c3df6e3f1f67155501f0470b0404f6"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1",
+                    "48271"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [],
+                  "valid_count": 0,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true
+                  ],
+                  "valid_count": 1,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            }
+          ],
+          "next_attempt_id": 1,
+          "accepted_responses": 1,
+          "notice": ""
+        }
+      }
+    },
+    {
+      "record_kind": "checkpoint",
+      "record_id": "a5d27799d66056ca",
+      "protocol": "single_target_2ifc",
+      "mode": "single",
+      "slot": "a",
+      "source": {
+        "science_package": {
+          "version": "0.5.0",
+          "kind": "registry",
+          "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+        },
+        "algorithm_version": "minstd-rand-2ifc-v1",
+        "random_states": [
+          "1",
+          "48271"
+        ]
+      },
+      "storage_key": "gabor-sight:single:training:v1:a:registry:44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869",
+      "completed": true,
+      "requires_recalibration": false,
+      "attempts": 1,
+      "valid_count": 1,
+      "invalid_count": 0,
+      "stop_reason": "user_stopped",
+      "threshold": null,
+      "threshold_reason": "not_stopped",
+      "threshold_unit": "michelson_ratio",
+      "result": {
+        "stop_reason": "user_stopped",
+        "threshold": null,
+        "threshold_reason": "not_stopped",
+        "frequency_cpd": 2,
+        "valid_count": 1,
+        "invalid_count": 0,
+        "estimate_reason": "NotStopped",
+        "log10_sd": null,
+        "reversal_count": 0,
+        "used_reversal_count": 0,
+        "bound_hit_count": 0,
+        "threshold_unit": "michelson_ratio",
+        "staircase_algorithm_version": "staircase-session-v1",
+        "staircase_stop_reason": null,
+        "staircase_config": {
+          "start_level": 0.4,
+          "min_level": 0.1,
+          "max_level": 0.9,
+          "step_domain": "geometric",
+          "decrease_ratio": 0.5,
+          "increase_ratio": 2,
+          "target_reversals": 2,
+          "max_valid_trials": 12,
+          "discard_initial_reversals": 0,
+          "min_used_reversals": 2
+        }
+      },
+      "config": {
+        "start_level": 0.4,
+        "min_level": 0.1,
+        "max_level": 0.9,
+        "step_domain": "geometric",
+        "decrease_ratio": 0.5,
+        "increase_ratio": 2,
+        "target_reversals": 2,
+        "max_valid_trials": 12,
+        "discard_initial_reversals": 0,
+        "min_used_reversals": 2
+      },
+      "checkpoint": {
+        "version": 1,
+        "slot": "SessionA",
+        "trial": {
+          "frequency_cpd": 2,
+          "stopped": true,
+          "plan": {
+            "id": 1,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.5.0",
+                "kind": "registry",
+                "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "1",
+                "48271"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "next_plan": {
+            "id": 2,
+            "target": "First",
+            "source": {
+              "science_package": {
+                "version": "0.5.0",
+                "kind": "registry",
+                "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "48271",
+                "182605794"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "staircase": {
+            "cursor": "48271",
+            "streak": 1,
+            "contrast": 0.4,
+            "session": {
+              "algorithm_version": "staircase-session-v1",
+              "config": {
+                "start_level": 0.4,
+                "min_level": 0.1,
+                "max_level": 0.9,
+                "step_domain": "geometric",
+                "decrease_ratio": 0.5,
+                "increase_ratio": 2,
+                "target_reversals": 2,
+                "max_valid_trials": 12,
+                "discard_initial_reversals": 0,
+                "min_used_reversals": 2
+              },
+              "responses": [
+                true
+              ],
+              "valid_count": 1,
+              "reversal_count": 0,
+              "bound_hit_count": 0
+            }
+          },
+          "stage": "Complete",
+          "required_calibration_epoch": 0,
+          "attempts": [
+            {
+              "id": 1,
+              "plan_id": 1,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1",
+                  "48271"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 1,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1",
+                    "48271"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [],
+                  "valid_count": 0,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true
+                  ],
+                  "valid_count": 1,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            }
+          ],
+          "next_attempt_id": 1,
+          "accepted_responses": 1,
+          "notice": ""
+        }
+      }
+    }
+  ]
+}

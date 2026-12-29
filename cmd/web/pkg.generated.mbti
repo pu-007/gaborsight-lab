@@ -5,9 +5,52 @@ import {
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub let backup_app_version : String
+
+pub fn backup_build_from_store(BackupStore, String, kind? : String) -> String
+
+pub fn backup_build_history_document(Array[@json.Json], Array[String], String, kind? : String) -> String
+
+pub fn backup_build_record_from_checkpoint(@json.Json) -> @json.Json?
+
+pub fn backup_build_record_from_export(@json.Json) -> @json.Json?
+
+pub fn backup_commit(BackupPreview, BackupStore, imported_at? : String, retain_unverified? : Bool) -> BackupCommitResult
+
+pub let backup_format_name : String
+
+pub let backup_format_version : Int32
+
+pub let backup_history_prefix : String
+
+pub fn backup_imported_records(BackupStore) -> Array[BackupImportedSummary]
+
+pub fn backup_local_store() -> BackupStore
+
+pub let backup_max_attempts_per_record : Int32
+
+pub let backup_max_chars : Int32
+
+pub let backup_max_records : Int32
+
+pub fn backup_memory_store(Array[(String, String)]) -> BackupStore
+
+pub fn backup_now_iso() -> String
+
+pub let backup_opaque_prefix : String
+
+pub fn backup_preview(String, BackupStore) -> BackupPreview
+
+pub fn backup_reexport_json(String) -> String?
+
+pub fn backup_reexport_stored_key(BackupStore, String) -> String?
+
+pub fn backup_store_failing_at(BackupStore, Int32) -> BackupStore
+
 pub fn history_archive_live(String, String, Double) -> Bool
 
 pub fn history_page() -> @rabbita.Val[@html.Html]
@@ -15,6 +58,112 @@ pub fn history_page() -> @rabbita.Val[@html.Html]
 // Errors
 
 // Types and methods
+#derive(Eq)
+pub struct BackupCommitOutcome {
+  record_id : String
+  action : String
+  detail : String
+}
+
+#derive(Eq)
+pub struct BackupCommitResult {
+  ok : Bool
+  imported : Int32
+  existing : Int32
+  quarantined : Int32
+  skipped : Int32
+  failed : Int32
+  error : String
+  outcomes : Array[BackupCommitOutcome]
+  written_keys : Array[String]
+}
+
+#derive(Eq)
+pub struct BackupImportedSummary {
+  key : String
+  record_id : String
+  protocol : String
+  mode : String
+  slot : String
+  completed : Bool
+  requires_recalibration : Bool
+  attempts : Int32
+  valid_count : Int32
+  invalid_count : Int32
+  stop_reason : String
+  threshold : Double?
+  threshold_reason : String
+  threshold_unit : String
+  imported_at : String
+  valid : Bool
+  detail : String
+}
+
+#derive(Eq)
+pub struct BackupPreview {
+  ok : Bool
+  error_code : String
+  error : String
+  document_kind : String
+  backup_version : String
+  created_at : String
+  app_version : String
+  total : Int32
+  importable : Int32
+  existing : Int32
+  duplicate : Int32
+  conflict : Int32
+  unsupported : Int32
+  corrupt : Int32
+  can_commit : Bool
+  records : Array[BackupRecordPreview]
+}
+
+#derive(Eq)
+pub struct BackupRecordPreview {
+  index : Int32
+  record_id : String
+  document_kind : String
+  state : BackupRecordState
+  code : String
+  detail : String
+  protocol : String
+  mode : String
+  protocol_version : Int32?
+  slot : String
+  source : String
+  attempts : Int32
+  valid_count : Int32
+  invalid_count : Int32
+  stop_reason : String
+  threshold : Double?
+  threshold_reason : String
+  threshold_unit : String
+  completed : Bool
+  requires_recalibration : Bool
+  checkpoint_json : String?
+  stored_template : String?
+  record_json : String
+}
+
+#derive(Eq, @debug.Debug)
+pub enum BackupRecordState {
+  BackupImportable
+  BackupExisting
+  BackupDuplicate
+  BackupConflict
+  BackupUnsupported
+  BackupCorrupt
+}
+pub fn BackupRecordState::label(Self) -> String
+
+pub struct BackupStore {
+  keys : () -> Array[String]
+  read : (String) -> String?
+  write : (String, String) -> Bool
+  remove : (String) -> Bool
+}
+
 type Msg
 
 #derive(Eq)

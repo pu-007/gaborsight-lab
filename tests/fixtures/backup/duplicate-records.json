@@ -1,0 +1,2063 @@
+{
+  "format": "gabor-sight-backup",
+  "backup_version": 1,
+  "created_at": "2026-12-29T00:00:00Z",
+  "app_version": "0.6.0",
+  "kind": "history",
+  "records": [
+    {
+      "record_kind": "checkpoint",
+      "record_id": "d678e7e1c265e87d",
+      "protocol": "single_target_2ifc",
+      "mode": "single",
+      "slot": "a",
+      "source": {
+        "science_package": {
+          "version": "0.5.0",
+          "kind": "registry",
+          "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+        },
+        "algorithm_version": "minstd-rand-2ifc-v1",
+        "random_states": [
+          "407355683",
+          "1105902161"
+        ]
+      },
+      "storage_key": "gabor-sight:single:training:v1:a:registry:44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869",
+      "completed": true,
+      "requires_recalibration": false,
+      "attempts": 7,
+      "valid_count": 7,
+      "invalid_count": 0,
+      "stop_reason": "reversal_target",
+      "threshold": 0.28284271247461906,
+      "threshold_reason": "estimated",
+      "threshold_unit": "michelson_ratio",
+      "result": {
+        "stop_reason": "reversal_target",
+        "threshold": 0.28284271247461906,
+        "threshold_reason": "estimated",
+        "frequency_cpd": 2,
+        "valid_count": 7,
+        "invalid_count": 0,
+        "estimate_reason": "Estimated",
+        "log10_sd": 0.21286035127455802,
+        "reversal_count": 2,
+        "used_reversal_count": 2,
+        "bound_hit_count": 0,
+        "threshold_unit": "michelson_ratio",
+        "staircase_algorithm_version": "staircase-session-v1",
+        "staircase_stop_reason": "ReversalTarget",
+        "staircase_config": {
+          "start_level": 0.4,
+          "min_level": 0.1,
+          "max_level": 0.9,
+          "step_domain": "geometric",
+          "decrease_ratio": 0.5,
+          "increase_ratio": 2,
+          "target_reversals": 2,
+          "max_valid_trials": 12,
+          "discard_initial_reversals": 0,
+          "min_used_reversals": 2
+        }
+      },
+      "config": {
+        "start_level": 0.4,
+        "min_level": 0.1,
+        "max_level": 0.9,
+        "step_domain": "geometric",
+        "decrease_ratio": 0.5,
+        "increase_ratio": 2,
+        "target_reversals": 2,
+        "max_valid_trials": 12,
+        "discard_initial_reversals": 0,
+        "min_used_reversals": 2
+      },
+      "checkpoint": {
+        "version": 1,
+        "slot": "SessionA",
+        "trial": {
+          "frequency_cpd": 2,
+          "plan": {
+            "id": 7,
+            "target": "Second",
+            "source": {
+              "science_package": {
+                "version": "0.5.0",
+                "kind": "registry",
+                "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "407355683",
+                "1105902161"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "staircase": {
+            "cursor": "1105902161",
+            "streak": 0,
+            "contrast": 0.2,
+            "session": {
+              "algorithm_version": "staircase-session-v1",
+              "config": {
+                "start_level": 0.4,
+                "min_level": 0.1,
+                "max_level": 0.9,
+                "step_domain": "geometric",
+                "decrease_ratio": 0.5,
+                "increase_ratio": 2,
+                "target_reversals": 2,
+                "max_valid_trials": 12,
+                "discard_initial_reversals": 0,
+                "min_used_reversals": 2
+              },
+              "responses": [
+                true,
+                true,
+                true,
+                false,
+                true,
+                true,
+                true
+              ],
+              "valid_count": 7,
+              "reversal_count": 2,
+              "bound_hit_count": 0,
+              "stop_reason": "ReversalTarget"
+            }
+          },
+          "stage": "Complete",
+          "required_calibration_epoch": 0,
+          "attempts": [
+            {
+              "id": 1,
+              "plan_id": 1,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1",
+                  "48271"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 1,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1",
+                    "48271"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [],
+                  "valid_count": 0,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true
+                  ],
+                  "valid_count": 1,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 2,
+              "plan_id": 2,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "48271",
+                  "182605794"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 2,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "48271",
+                    "182605794"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true
+                  ],
+                  "valid_count": 1,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "182605794",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true
+                  ],
+                  "valid_count": 2,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 3,
+              "plan_id": 3,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "182605794",
+                  "1291394886"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 3,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "182605794",
+                    "1291394886"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "182605794",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true
+                  ],
+                  "valid_count": 2,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "1291394886",
+                "streak": 0,
+                "contrast": 0.2,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true
+                  ],
+                  "valid_count": 3,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": -0.2,
+              "session_step": "Decrease",
+              "session_moved": true,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "Second"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "Second"
+            },
+            {
+              "id": 4,
+              "plan_id": 4,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.2,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1291394886",
+                  "1914720637"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 4,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1291394886",
+                    "1914720637"
+                  ]
+                },
+                "contrast": 0.2,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1291394886",
+                "streak": 0,
+                "contrast": 0.2,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true
+                  ],
+                  "valid_count": 3,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "1914720637",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false
+                  ],
+                  "valid_count": 4,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0.2,
+              "session_step": "Increase",
+              "session_moved": true,
+              "session_reversal": true,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 5,
+              "plan_id": 5,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1914720637",
+                  "2078669041"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 5,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1914720637",
+                    "2078669041"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1914720637",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false
+                  ],
+                  "valid_count": 4,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "2078669041",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true
+                  ],
+                  "valid_count": 5,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "Second"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "Second"
+            },
+            {
+              "id": 6,
+              "plan_id": 6,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "2078669041",
+                  "407355683"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 6,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "2078669041",
+                    "407355683"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "2078669041",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true
+                  ],
+                  "valid_count": 5,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "407355683",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    true
+                  ],
+                  "valid_count": 6,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 7,
+              "plan_id": 7,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "407355683",
+                  "1105902161"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 7,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "407355683",
+                    "1105902161"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "407355683",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    true
+                  ],
+                  "valid_count": 6,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "1105902161",
+                "streak": 0,
+                "contrast": 0.2,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    true,
+                    true
+                  ],
+                  "valid_count": 7,
+                  "reversal_count": 2,
+                  "bound_hit_count": 0,
+                  "stop_reason": "ReversalTarget"
+                }
+              },
+              "step": -0.2,
+              "session_step": "Decrease",
+              "session_moved": true,
+              "session_reversal": true,
+              "outcome": [
+                "Valid",
+                "Second"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "Second"
+            }
+          ],
+          "next_attempt_id": 7,
+          "accepted_responses": 7,
+          "notice": ""
+        }
+      }
+    },
+    {
+      "record_kind": "checkpoint",
+      "record_id": "d678e7e1c265e87d",
+      "protocol": "single_target_2ifc",
+      "mode": "single",
+      "slot": "a",
+      "source": {
+        "science_package": {
+          "version": "0.5.0",
+          "kind": "registry",
+          "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+        },
+        "algorithm_version": "minstd-rand-2ifc-v1",
+        "random_states": [
+          "407355683",
+          "1105902161"
+        ]
+      },
+      "storage_key": "gabor-sight:single:training:v1:a:registry:44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869",
+      "completed": true,
+      "requires_recalibration": false,
+      "attempts": 7,
+      "valid_count": 7,
+      "invalid_count": 0,
+      "stop_reason": "reversal_target",
+      "threshold": 0.28284271247461906,
+      "threshold_reason": "estimated",
+      "threshold_unit": "michelson_ratio",
+      "result": {
+        "stop_reason": "reversal_target",
+        "threshold": 0.28284271247461906,
+        "threshold_reason": "estimated",
+        "frequency_cpd": 2,
+        "valid_count": 7,
+        "invalid_count": 0,
+        "estimate_reason": "Estimated",
+        "log10_sd": 0.21286035127455802,
+        "reversal_count": 2,
+        "used_reversal_count": 2,
+        "bound_hit_count": 0,
+        "threshold_unit": "michelson_ratio",
+        "staircase_algorithm_version": "staircase-session-v1",
+        "staircase_stop_reason": "ReversalTarget",
+        "staircase_config": {
+          "start_level": 0.4,
+          "min_level": 0.1,
+          "max_level": 0.9,
+          "step_domain": "geometric",
+          "decrease_ratio": 0.5,
+          "increase_ratio": 2,
+          "target_reversals": 2,
+          "max_valid_trials": 12,
+          "discard_initial_reversals": 0,
+          "min_used_reversals": 2
+        }
+      },
+      "config": {
+        "start_level": 0.4,
+        "min_level": 0.1,
+        "max_level": 0.9,
+        "step_domain": "geometric",
+        "decrease_ratio": 0.5,
+        "increase_ratio": 2,
+        "target_reversals": 2,
+        "max_valid_trials": 12,
+        "discard_initial_reversals": 0,
+        "min_used_reversals": 2
+      },
+      "checkpoint": {
+        "version": 1,
+        "slot": "SessionA",
+        "trial": {
+          "frequency_cpd": 2,
+          "plan": {
+            "id": 7,
+            "target": "Second",
+            "source": {
+              "science_package": {
+                "version": "0.5.0",
+                "kind": "registry",
+                "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+              },
+              "algorithm_version": "minstd-rand-2ifc-v1",
+              "random_states": [
+                "407355683",
+                "1105902161"
+              ]
+            },
+            "contrast": 0.4,
+            "stimulus_ms": 500,
+            "gap_ms": 200,
+            "response_ms": 1500,
+            "max_frame_ms": 80,
+            "max_lateness_ms": 80
+          },
+          "staircase": {
+            "cursor": "1105902161",
+            "streak": 0,
+            "contrast": 0.2,
+            "session": {
+              "algorithm_version": "staircase-session-v1",
+              "config": {
+                "start_level": 0.4,
+                "min_level": 0.1,
+                "max_level": 0.9,
+                "step_domain": "geometric",
+                "decrease_ratio": 0.5,
+                "increase_ratio": 2,
+                "target_reversals": 2,
+                "max_valid_trials": 12,
+                "discard_initial_reversals": 0,
+                "min_used_reversals": 2
+              },
+              "responses": [
+                true,
+                true,
+                true,
+                false,
+                true,
+                true,
+                true
+              ],
+              "valid_count": 7,
+              "reversal_count": 2,
+              "bound_hit_count": 0,
+              "stop_reason": "ReversalTarget"
+            }
+          },
+          "stage": "Complete",
+          "required_calibration_epoch": 0,
+          "attempts": [
+            {
+              "id": 1,
+              "plan_id": 1,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1",
+                  "48271"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 1,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1",
+                    "48271"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [],
+                  "valid_count": 0,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true
+                  ],
+                  "valid_count": 1,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 2,
+              "plan_id": 2,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "48271",
+                  "182605794"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 2,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "48271",
+                    "182605794"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "48271",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true
+                  ],
+                  "valid_count": 1,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "182605794",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true
+                  ],
+                  "valid_count": 2,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 3,
+              "plan_id": 3,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "182605794",
+                  "1291394886"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 3,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "182605794",
+                    "1291394886"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "182605794",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true
+                  ],
+                  "valid_count": 2,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "1291394886",
+                "streak": 0,
+                "contrast": 0.2,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true
+                  ],
+                  "valid_count": 3,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": -0.2,
+              "session_step": "Decrease",
+              "session_moved": true,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "Second"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "Second"
+            },
+            {
+              "id": 4,
+              "plan_id": 4,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.2,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1291394886",
+                  "1914720637"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 4,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1291394886",
+                    "1914720637"
+                  ]
+                },
+                "contrast": 0.2,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1291394886",
+                "streak": 0,
+                "contrast": 0.2,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true
+                  ],
+                  "valid_count": 3,
+                  "reversal_count": 0,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "1914720637",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false
+                  ],
+                  "valid_count": 4,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0.2,
+              "session_step": "Increase",
+              "session_moved": true,
+              "session_reversal": true,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 5,
+              "plan_id": 5,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "1914720637",
+                  "2078669041"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 5,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "1914720637",
+                    "2078669041"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "1914720637",
+                "streak": 0,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false
+                  ],
+                  "valid_count": 4,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "2078669041",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true
+                  ],
+                  "valid_count": 5,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "Second"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "Second"
+            },
+            {
+              "id": 6,
+              "plan_id": 6,
+              "calibration_epoch": 1,
+              "target": "First",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "2078669041",
+                  "407355683"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 6,
+                "target": "First",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "2078669041",
+                    "407355683"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "2078669041",
+                "streak": 1,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true
+                  ],
+                  "valid_count": 5,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "407355683",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    true
+                  ],
+                  "valid_count": 6,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "step": 0,
+              "session_step": "Hold",
+              "session_moved": false,
+              "session_reversal": false,
+              "outcome": [
+                "Valid",
+                "First"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "First"
+            },
+            {
+              "id": 7,
+              "plan_id": 7,
+              "calibration_epoch": 1,
+              "target": "Second",
+              "contrast": 0.4,
+              "source": {
+                "science_package": {
+                  "version": "0.5.0",
+                  "kind": "registry",
+                  "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                },
+                "algorithm_version": "minstd-rand-2ifc-v1",
+                "random_states": [
+                  "407355683",
+                  "1105902161"
+                ]
+              },
+              "plan_snapshot": {
+                "id": 7,
+                "target": "Second",
+                "source": {
+                  "science_package": {
+                    "version": "0.5.0",
+                    "kind": "registry",
+                    "sha256": "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869"
+                  },
+                  "algorithm_version": "minstd-rand-2ifc-v1",
+                  "random_states": [
+                    "407355683",
+                    "1105902161"
+                  ]
+                },
+                "contrast": 0.4,
+                "stimulus_ms": 500,
+                "gap_ms": 200,
+                "response_ms": 1500,
+                "max_frame_ms": 80,
+                "max_lateness_ms": 80
+              },
+              "calibration": {
+                "card_mm": 85.6,
+                "card_buffer_px": 802,
+                "distance_mm": 500,
+                "width_css_px": 1920,
+                "height_css_px": 1080,
+                "width_buffer_px": 3840,
+                "height_buffer_px": 2160
+              },
+              "staircase_before": {
+                "cursor": "407355683",
+                "streak": 2,
+                "contrast": 0.4,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    true
+                  ],
+                  "valid_count": 6,
+                  "reversal_count": 1,
+                  "bound_hit_count": 0
+                }
+              },
+              "staircase_after": {
+                "cursor": "1105902161",
+                "streak": 0,
+                "contrast": 0.2,
+                "session": {
+                  "algorithm_version": "staircase-session-v1",
+                  "config": {
+                    "start_level": 0.4,
+                    "min_level": 0.1,
+                    "max_level": 0.9,
+                    "step_domain": "geometric",
+                    "decrease_ratio": 0.5,
+                    "increase_ratio": 2,
+                    "target_reversals": 2,
+                    "max_valid_trials": 12,
+                    "discard_initial_reversals": 0,
+                    "min_used_reversals": 2
+                  },
+                  "responses": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    true,
+                    true
+                  ],
+                  "valid_count": 7,
+                  "reversal_count": 2,
+                  "bound_hit_count": 0,
+                  "stop_reason": "ReversalTarget"
+                }
+              },
+              "step": -0.2,
+              "session_step": "Decrease",
+              "session_moved": true,
+              "session_reversal": true,
+              "outcome": [
+                "Valid",
+                "Second"
+              ],
+              "first_requested_at": 100,
+              "first_presented_at": 110,
+              "first_due_at": 610,
+              "gap_started_at": 610,
+              "gap_due_at": 810,
+              "second_requested_at": 810,
+              "second_presented_at": 815,
+              "second_due_at": 1315,
+              "response_started_at": 1315,
+              "response_deadline_at": 2815,
+              "responded_at": 1320,
+              "selected": "Second"
+            }
+          ],
+          "next_attempt_id": 7,
+          "accepted_responses": 7,
+          "notice": ""
+        }
+      }
+    }
+  ]
+}

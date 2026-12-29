@@ -710,7 +710,7 @@ fn history_config_info(trial : Trial) -> (String, String) {
               match trial.plan.moving {
                 Some(_) =>
                   Some({
-                    start_level: moving_start_deg,
+                    start_level: default_config_for(Moving, SessionA).staircase.start_level,
                     min_level: moving_min_deg,
                     max_level: moving_max_deg,
                     step_domain: Some("linear"),
@@ -727,7 +727,7 @@ fn history_config_info(trial : Trial) -> (String, String) {
                   match trial.plan.crowding {
                     Some(_) =>
                       Some({
-                        start_level: crowding_start_contrast,
+                        start_level: default_config_for(Crowding, SessionA).staircase.start_level,
                         min_level: crowding_min_contrast,
                         max_level: crowding_max_contrast,
                         step_domain: Some("linear"),

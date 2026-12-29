@@ -570,6 +570,9 @@ fn main {
         None => ()
       }
     }
+    if mode == "backup" {
+      return backup_page()
+    }
     let mut config_notice = ""
     let training = match mode {
       "single" => {
