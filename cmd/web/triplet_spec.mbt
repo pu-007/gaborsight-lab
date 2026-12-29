@@ -5,6 +5,9 @@ priv enum TripletProtocol {
   CenterContrast
   FlankerSpacing
   UnflankedControl
+  CenterContrastFull
+  FlankerSpacingFull
+  UnflankedControlFull
 }
 
 ///|

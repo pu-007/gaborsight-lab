@@ -9,6 +9,11 @@ fn valid_spacing(value : Double) -> Bool {
 }
 
 ///|
+fn valid_full_spacing(value : Double) -> Bool {
+  value >= 2 && value <= 8 && value * 2 == (value * 2).round()
+}
+
+///|
 fn trial_geometry(
   cal : AttemptCalibration,
 ) -> @geometry.Display raise @geometry.GeometryError {

@@ -193,24 +193,18 @@ fn science_step_name(step : @staircase.Step) -> String {
 }
 
 ///|
-/// Apply one valid response to the recorded Science staircase session. The
-/// recorded `step` is the applied level change; the requested direction and
-/// movement flags come directly from Science `Transition`.
-fn session_advance_with(
-  plan : TrialPlan,
+/// Replay the recorded responses and apply one valid response. Returns the
+/// updated session record and Science transition, or `None` when the stored
+/// configuration no longer matches the expected protocol configuration.
+fn session_record_response(
   before : StaircaseState,
   correct : Bool,
   expected : SessionConfigRecord,
-  next_plan : (Int32, @two_interval.State, Double) -> TrialPlan?,
-) -> StaircaseAdvanceResult {
-  guard before.session is Some(record) else {
-    return StaircaseAdvanceResult::fixed(before, 0.0, None)
-  }
-  guard session_config_same(record.config, expected) else {
-    return StaircaseAdvanceResult::fixed(before, 0.0, None)
-  }
+) -> (SessionRecord, @staircase.Transition)? {
+  guard before.session is Some(record) else { return None }
+  guard session_config_same(record.config, expected) else { return None }
   guard science_session_config(record.config) is Some(config) else {
-    return StaircaseAdvanceResult::fixed(before, 0.0, None)
+    return None
   }
   let mut session = @staircase.Session::new(config)
   for response in record.responses {
@@ -228,6 +222,24 @@ fn session_advance_with(
     reversal_count: next_session.reversal_count(),
     bound_hit_count: next_session.bound_hit_count(),
     stop_reason: science_stop_name(next_session.stop_reason()),
+  }
+  Some((after_session, transition))
+}
+
+///|
+/// Apply one valid response to the recorded Science staircase session. The
+/// recorded `step` is the applied level change; the requested direction and
+/// movement flags come directly from Science `Transition`.
+fn session_advance_with(
+  plan : TrialPlan,
+  before : StaircaseState,
+  correct : Bool,
+  expected : SessionConfigRecord,
+  next_plan : (Int32, @two_interval.State, Double) -> TrialPlan?,
+) -> StaircaseAdvanceResult {
+  guard session_record_response(before, correct, expected)
+    is Some((after_session, transition)) else {
+    return StaircaseAdvanceResult::fixed(before, 0.0, None)
   }
   let next_streak = match transition.step {
     Hold => before.streak + 1

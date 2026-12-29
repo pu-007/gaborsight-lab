@@ -4,9 +4,9 @@
 
 1. 打开[默认预览](../README.md#本地运行)，看[单目标、侧翼与时段交换](training.md#预览操作对照)和[全屏校准图解](training.md#全屏校准图解)。
 2. [从首页进入单图训练](../README.md#单图训练)，按[键盘流程](training.md#单图键盘操作)走完练习、正式作答、恢复和导出，再[复算下载](testing.md#复跑与下载复算)。
-3. 阅读[应用状态和适配器](application.md)与[五种模式的记录要求](training.md#计划中的五种训练模式)。修改 [Rabbita 视图](../cmd/web/main.mbt) 或[预览状态](../cmd/web/preview.mbt)时按[交互与视觉验收](testing.md)执行。
+3. 阅读[应用状态和适配器](application.md)与[五种模式与记录要求](training.md#五种训练模式与长期记录)。修改 [Rabbita 视图](../cmd/web/main.mbt) 或[预览状态](../cmd/web/preview.mbt)时按[交互与视觉验收](testing.md)执行。
 4. [三图两种协议及 Science 接口交接](three-target.md)。
-5. [清晰图像四题演示](clear-image.md) · [注册表构建与五模式验收](testing.md#注册表构建与五模式验收)。
+5. [清晰图像演示与完整实验](clear-image.md) · [注册表构建与五模式验收](testing.md#注册表构建与五模式验收) · [完整实验模式测试](testing.md#三图与清晰图像完整实验模式)。
 6. [检查候选源码包、回查已发布版本或执行发布](release.md)。
 
 ## 复现预览截图

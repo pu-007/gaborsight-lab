@@ -1,6 +1,6 @@
 name = "pu-007/gaborsight-lab"
 
-version = "0.5.0"
+version = "0.6.0"
 
 readme = "README.md"
 
@@ -10,7 +10,7 @@ license = "MIT"
 
 preferred_target = "js"
 
-description = "An experimental visual training application with protocol previews and calibrated single-target sessions."
+description = "An experimental MoonBit + Rabbita visual training application with calibrated multi-mode adaptive sessions and exportable local histories."
 
 import {
   "moonbit-community/rabbita@0.18.0",

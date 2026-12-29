@@ -234,6 +234,14 @@ Unsafe attempt to load URL file:///…/index.html from frame with URL file:///�
 
 视觉复核 103 对照 [Lab 4707aca](https://github.com/pu-007/gaborsight-lab/tree/4707aca5ea42e5c2a2c1d06fe2e4d823acee29ea) 和 [Lab adf7f16](https://github.com/pu-007/gaborsight-lab/tree/adf7f1694ffd93e870ac473b14e2c2c23b27f4f3)。在两版的默认预览中，快速调宽后立即输入 500 mm 并确认，曾观察到滑块已为 428 CSS px，确认时读到的轮廓宽度仍为 425 或 422 CSS px，首次确认被拒。再次按 `Enter`，或等轮廓宽度更新到 428 CSS px 再确认，可以通过。观察分别来自模拟 1920×1080 DPR 2 和 1440×900 DPR 1，Chromium 160 无头。该记录用于复查，原因与发生频率尚未确定。
 
+## 三图与清晰图像完整实验模式
+
+完整实验模式与四题演示彻底分开。以下验证在合入后的开发树执行，使用合成数据：
+
+- 单元与纯状态回归：`cd <Lab root> && moon fmt --check && moon check --deny-warn && moon test --target js --deny-warn`（当前 57 项）。新增覆盖三图完整协议配置合法性与独立存储键、会话推进到 2 次反转停止、阈值（中心对比度 0.34641016151377545、侧翼间距 2.7386127875258306λ、清晰图像 0.35777087639996635）与单位、JSON/CSV 字段、重启恢复与篡改拒绝、零有效作答返回 `no_valid_responses`。
+- 无头浏览器（WSL Linux Chromium，独立临时上下文）：打开 `/?mode=clear-full&session=a` 与 `/?mode=triplet&protocol=spacing-full&session=a`，核对同源入口文本（12 次有效作答或 2 次反转、相对对比度增量 / 侧翼中心距）、全屏校准（合成卡宽 401 CSS px、视距 500 mm）、练习不写入检查点、首次正式作答写入 `gabor-sight:clear:full:v1:a:registry:<SHA>` 与 `gabor-sight:triplet_flanker_spacing_2ifc_full_v1:v1:a:registry:<SHA>`，并核对阶梯配置与刺激条件字段。
+- 既有四题演示回归（`tests/clear_demo.py`、`tests/triplet-browser.mbtx`）保持原协议 ID、原存储键与原说明文字，仍按原脚本执行。
+
 ## 历史隔离组合
 
 以下各节保留早期源码组合的固定证据与图片。旧命令需要对应归档和覆盖层。首次使用请从[公开 Git 重建入口](#重建隔离单图演示)开始。

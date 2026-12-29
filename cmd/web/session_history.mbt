@@ -67,9 +67,32 @@ fn stop_control(emit : @cmd.Emit[SessionMsg]) -> @rabbita.Html {
 }
 
 ///|
+fn trial_is_clear_full(trial : Trial) -> Bool {
+  trial.plan.clear_stimulus is Some(_) &&
+  trial.staircase.map(state => state.session is Some(_)).unwrap_or(false)
+}
+
+///|
+fn trial_threshold_unit(trial : Trial) -> String {
+  match trial.plan.triplet {
+    Some(condition) => condition.protocol.unit()
+    None =>
+      if trial.plan.moving is Some(_) {
+        "deg"
+      } else if trial.plan.clear_stimulus is Some(_) &&
+        trial_is_clear_full(trial) {
+        "relative_increment"
+      } else {
+        "michelson_ratio"
+      }
+  }
+}
+
+///|
 fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   let frequency = trial.frequency_cpd.unwrap_or(0.0)
   let clear = trial.plan.clear_stimulus is Some(_)
+  let clear_full = trial_is_clear_full(trial)
   let moving = trial.plan.moving is Some(_)
   let crowding = trial.plan.crowding is Some(_)
   let direction = trial.plan.crowding_direction == Some(true)
@@ -83,12 +106,23 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
     _ => "会话进行中。"
   }
   let estimate = session_estimate(trial)
-  let unit = if moving {
-    "°"
-  } else if crowding {
-    "（Michelson 对比度）"
-  } else {
-    ""
+  let unit = match trial.plan.triplet {
+    Some(condition) =>
+      if condition.protocol.is_spacing() {
+        "λ"
+      } else {
+        "（Michelson 对比度）"
+      }
+    None =>
+      if moving {
+        "°"
+      } else if crowding {
+        "（Michelson 对比度）"
+      } else if clear_full {
+        "（相对增量 Δ）"
+      } else {
+        ""
+      }
   }
   let threshold = match estimate {
     Some(estimate) =>
@@ -112,7 +146,17 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   } else {
     trial.plan.triplet
     .map(condition => condition.protocol.label())
-    .unwrap_or(if clear { "清晰图像演示" } else { "单图" })
+    .unwrap_or(
+      if clear {
+        if clear_full {
+          "清晰图像实验"
+        } else {
+          "清晰图像演示"
+        }
+      } else {
+        "单图"
+      },
+    )
   }
   let heading = if moving || crowding {
     "\{mode}结果"
@@ -126,7 +170,11 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
       ..if clear {
         [
           @html.p(
-            "固定参考对比度 0.4，Δ 以 0.1 为线性步长。每个会话最多四次有效作答。",
+            if clear_full {
+              clear_full_protocol_copy().instructions
+            } else {
+              clear_demo_protocol_copy().instructions
+            },
           ),
         ]
       } else {
@@ -156,6 +204,7 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
 ///|
 fn session_json(slot : SessionSlot, trial : Trial) -> String {
   let clear = trial.plan.clear_stimulus is Some(_)
+  let clear_full = trial_is_clear_full(trial)
   let moving = trial.plan.moving
   let crowding = trial.plan.crowding
   let protocol = trial.plan.triplet.map(condition => condition.protocol)
@@ -191,10 +240,18 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
     result["relative_increment_definition"] = @json.to_json(
       clear_increment_definition,
     )
-    result["reference_source"] = @json.to_json(clear_reference_source)
     result["staircase_variable"] = @json.to_json("relative_increment")
-    result["linear_increment_step"] = @json.to_json(0.1)
-    result["max_valid_trials"] = @json.to_json(single_plan_count)
+    if clear_full {
+      result["reference_source"] = @json.to_json(clear_full_reference_source)
+      result["max_valid_trials"] = @json.to_json(
+        clear_session_config_record().max_valid_trials,
+      )
+      result["step_domain"] = @json.to_json("geometric")
+    } else {
+      result["reference_source"] = @json.to_json(clear_reference_source)
+      result["linear_increment_step"] = @json.to_json(0.1)
+      result["max_valid_trials"] = @json.to_json(single_plan_count)
+    }
     result["stimulus_geometry"] = {
       "sigma_u_deg": 0.25,
       "sigma_v_deg": 0.5,
@@ -246,13 +303,17 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
         estimate.used_reversal_count,
       )
       result["bound_hit_count"] = @json.to_json(estimate.bound_hit_count)
-      result["threshold_unit"] = @json.to_json(
-        if moving is Some(_) {
-          "deg"
-        } else {
-          "michelson_ratio"
-        },
-      )
+      result["threshold_unit"] = @json.to_json(trial_threshold_unit(trial))
+      match (trial.plan.triplet, estimate.threshold) {
+        (Some(condition), Some(limit)) if condition.protocol.is_spacing() =>
+          result["threshold_deg"] = @json.to_json(
+            try! @science.Wavelengths(limit).degrees(
+              frequency_cpd=condition.frequency_cpd,
+              sigma_deg=condition.sigma_u_deg,
+            ),
+          )
+        _ => ()
+      }
       result["staircase_algorithm_version"] = @json.to_json(
         @staircase.algorithm_version,
       )
@@ -277,7 +338,11 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
           crowding_protocol_id
         }
       } else if clear {
-        clear_protocol_id
+        if clear_full {
+          clear_full_protocol_id
+        } else {
+          clear_protocol_id
+        }
       } else {
         "single_target_2ifc"
       },
@@ -338,6 +403,7 @@ fn append_calibration(
 ///|
 fn session_csv(slot : SessionSlot, trial : Trial) -> String {
   let clear = trial.plan.clear_stimulus is Some(_)
+  let clear_full = trial_is_clear_full(trial)
   let moving = trial.plan.moving is Some(_)
   let crowding = trial.plan.crowding is Some(_)
   let header = [
@@ -371,10 +437,17 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
     header[16] = "relative_increment_after"
     header[17] = "requested_increment_step"
     header[18] = "relative_increment"
-    header.append([
-      "protocol", "reference_source", "reference_contrast", "first_contrast", "second_contrast",
-      "relative_increment_definition", "linear_increment_step", "max_valid_trials",
-    ])
+    if clear_full {
+      header.append([
+        "protocol", "reference_source", "reference_contrast", "first_contrast", "second_contrast",
+        "relative_increment_definition", "max_valid_trials",
+      ])
+    } else {
+      header.append([
+        "protocol", "reference_source", "reference_contrast", "first_contrast", "second_contrast",
+        "relative_increment_definition", "linear_increment_step", "max_valid_trials",
+      ])
+    }
   }
   if moving {
     header.append([
@@ -453,16 +526,28 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
       append_triplet_csv(cells, protocol, attempt)
     }
     if attempt.plan_snapshot is Some({ clear_stimulus: Some(stimulus), .. }) {
-      cells.append([
-        clear_protocol_id,
-        clear_reference_source,
-        stimulus.reference_contrast.to_string(),
-        stimulus.first_contrast.to_string(),
-        stimulus.second_contrast.to_string(),
-        clear_increment_definition,
-        "0.1",
-        single_plan_count.to_string(),
-      ])
+      if clear_full {
+        cells.append([
+          clear_full_protocol_id,
+          clear_full_reference_source,
+          stimulus.reference_contrast.to_string(),
+          stimulus.first_contrast.to_string(),
+          stimulus.second_contrast.to_string(),
+          clear_increment_definition,
+          clear_session_config_record().max_valid_trials.to_string(),
+        ])
+      } else {
+        cells.append([
+          clear_protocol_id,
+          clear_reference_source,
+          stimulus.reference_contrast.to_string(),
+          stimulus.first_contrast.to_string(),
+          stimulus.second_contrast.to_string(),
+          clear_increment_definition,
+          "0.1",
+          single_plan_count.to_string(),
+        ])
+      }
     }
     match attempt.plan_snapshot {
       Some({ moving: Some(condition), .. }) =>

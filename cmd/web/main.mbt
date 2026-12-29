@@ -31,10 +31,11 @@ fn lab(
   moving_requested~ : Bool = false,
   crowding_requested~ : Bool = false,
   crowding_direction_requested~ : Bool = false,
+  clear_full_requested~ : Bool = false,
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let training_page = training is Some(_)
-  let clear_ready = clear_requested && training_page
+  let clear_ready = (clear_requested || clear_full_requested) && training_page
   let (state, emit) = @rabbita.create_pure_state(initial, update~)
   let storage = training.map(fn(config) { config.storage })
   let has_legacy = match storage {
@@ -149,7 +150,12 @@ fn lab(
                 escape=true,
                 "Science ↗",
               ),
-              ..if (triplet is Some(_) || source_pending || clear_requested) &&
+              ..if (
+                  triplet is Some(_) ||
+                  source_pending ||
+                  clear_requested ||
+                  clear_full_requested
+                ) &&
                 !training_page {
                 []
               } else {
@@ -177,7 +183,7 @@ fn lab(
             "中心 E 朝哪个方向开口？"
           } else if crowding_requested {
             "哪一段的中心格有 E？"
-          } else if clear_requested {
+          } else if clear_requested || clear_full_requested {
             "哪一段的 Gabor 对比度更高？"
           } else {
             triplet
@@ -185,11 +191,22 @@ fn lab(
             .unwrap_or("哪一段出现了中心目标？")
           },
         ),
-        ..if clear_requested {
+        ..if clear_full_requested {
+          [
+            @html.p(
+              if training_page {
+                clear_full_protocol_copy().instructions
+              } else {
+                "当前构建缺少经过核验的 Science 来源，清晰图像实验暂不可用。"
+              },
+            ),
+            @html.a(href="./", escape=true, "返回协议预览"),
+          ]
+        } else if clear_requested {
           [
             @html.p(
               if clear_ready {
-                "两段各呈现一个中心条纹视标。等两段结束后，用方向键或鼠标选择条纹对比度更高的一段。先练习一题，再做最多四次有效作答。固定参考 0.4，Δ 以 0.1 为线性步长。"
+                clear_demo_protocol_copy().instructions
               } else {
                 "当前构建缺少经过核验的 Science 0.2.0 来源，清晰图像演示暂不可用。"
               },
@@ -200,7 +217,7 @@ fn lab(
           [
             @html.p(
               if training_page {
-                "先做一题练习。单时段显示三个 Gabor：两侧参考保持固定，中间视标发生水平或垂直偏移。左／下按 ← 或 1，右／上按 → 或 2。每个会话最多四道正式题；连续答对三次降低偏移幅值，答错一次提高，范围 0.2–1.5°，步长 0.1°。"
+                moving_protocol_copy().instructions
               } else {
                 "当前构建缺少经过核验的 Science 来源，移图训练暂不可用。"
               },
@@ -211,7 +228,7 @@ fn lab(
           [
             @html.p(
               if training_page {
-                "先做一题练习。单时段显示 5×5 Tumbling E 阵列，所有 E 的开口同向。等画面结束后选择中心 E 的开口方向：右按 → 或 1，下按 ↓ 或 2，左按 ← 或 3，上按 ↑ 或 4。每个会话最多 12 次有效作答或达到 2 次反转；中心对比度（Michelson）从 0.5 开始，每步 0.1，范围 0.1–0.9；连续答对三次降低，答错一次提高。"
+                crowding_direction_protocol_copy().instructions
               } else {
                 "当前构建缺少经过核验的 Science 来源，拥挤方向识别暂不可用。"
               },
@@ -222,7 +239,7 @@ fn lab(
           [
             @html.p(
               if training_page {
-                "先做一题练习。两个时段各显示 5×5 Tumbling E 阵列，外围 E 保持不变，只有中心格可能多出一个 E。等两段结束后按 1 或 2 选择中心格有 E 的时段。每个会话最多 12 次有效作答或达到 2 次反转；中心对比度（Michelson）从 0.5 开始，每步 0.1，范围 0.1–0.9；连续答对三次降低，答错一次提高。"
+                crowding_protocol_copy().instructions
               } else {
                 "当前构建缺少经过核验的 Science 来源，拥挤训练暂不可用。"
               },
@@ -232,9 +249,12 @@ fn lab(
         } else if training_page {
           [
             @html.p(
-              "首次作答先做一题练习。等两个时段结束，再按 1 或 2 选择出现目标的时段。每个会话最多四道正式题。",
+              if triplet is Some(protocol) {
+                triplet_protocol_copy(protocol).instructions
+              } else {
+                single_protocol_copy().instructions
+              },
             ),
-            ..triplet.map(triplet_instructions).unwrap_or([]),
             @html.a(href="./", escape=true, "返回协议预览"),
           ]
         } else if source_pending {
@@ -279,7 +299,13 @@ fn lab(
             [
               @html.p(
                 id="trial-session",
-                if storage.mode == MovingGabor {
+                if storage.mode == ClearFullImage {
+                  "清晰图像实验 · 会话 " +
+                  storage.slot.name() +
+                  " · " +
+                  storage.frequency_cpd.unwrap_or(0.0).to_string() +
+                  " cpd"
+                } else if storage.mode == MovingGabor {
                   "移图训练 · 会话 " + storage.slot.name() + " · 6 cpd"
                 } else if storage.mode == Crowding {
                   "拥挤训练 · 会话 " + storage.slot.name() + " · 5×5 E"
@@ -431,6 +457,10 @@ fn main {
         }
         Some(single_training(slot, build))
       }
+      "clear-full" => {
+        let training = clear_full_training(slot)
+        return lab(training?, clear_full_requested=true)
+      }
       "clear" => {
         if legacy {
           return legacy_history({
@@ -464,6 +494,9 @@ fn main {
           "spacing" => FlankerSpacing
           "control" => UnflankedControl
           "contrast" | "" => CenterContrast
+          "spacing-full" => FlankerSpacingFull
+          "control-full" => UnflankedControlFull
+          "contrast-full" => CenterContrastFull
           _ => return lab()
         }
         if legacy {

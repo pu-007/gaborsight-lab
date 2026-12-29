@@ -24,6 +24,25 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
         (plan, state, correct) => clear_advance(science, plan, state, correct),
       )
     }
+    ClearFullImage => {
+      guard storage.build == science_050_build else { return false }
+      let science = clear_science_for(storage.build)
+      (
+        clear_full_session_initial(storage.slot),
+        (id, state) => {
+          clear_full_plan(
+            science,
+            id,
+            try! @two_interval.State::new(state.cursor),
+            clear_reference,
+            state.contrast,
+          )
+        },
+        (plan, state, correct) => {
+          clear_full_advance(science, plan, state, correct)
+        },
+      )
+    }
     MovingGabor =>
       if storage.build == science_040_build {
         (
@@ -111,11 +130,19 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
     }
     Triplet(protocol) =>
       (
-        triplet_initial(protocol, storage.slot),
+        if protocol.is_full() {
+          triplet_session_initial(protocol, storage.slot)
+        } else {
+          triplet_initial(protocol, storage.slot)
+        },
         (id, state) => {
           Some(triplet_plan(protocol, id, state, build=storage.build))
         },
-        triplet_advance,
+        if protocol.is_full() {
+          triplet_session_advance
+        } else {
+          triplet_advance
+        },
       )
     SingleTarget =>
       if uses_science_session(storage.build) {

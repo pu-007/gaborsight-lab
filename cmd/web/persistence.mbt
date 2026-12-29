@@ -28,8 +28,11 @@ fn TrialStorage::key(self : TrialStorage) -> String {
   match self.build.artifact {
     Some(value) => base + ":" + value.kind + ":" + value.sha256
     None if (self.mode == SingleTarget && self.build == triplet_legacy_build) ||
-      (self.mode != ClearImage && self.build == training_source_build) =>
-      base + ":source:" + self.build.revision.unwrap()
+      (
+        self.mode != ClearImage &&
+        self.mode != ClearFullImage &&
+        self.build == training_source_build
+      ) => base + ":source:" + self.build.revision.unwrap()
     None => base
   }
 }
@@ -38,6 +41,9 @@ fn TrialStorage::key(self : TrialStorage) -> String {
 fn TrialStorage::legacy_key(self : TrialStorage) -> String {
   if self.mode == ClearImage {
     return "gabor-sight:clear:linear-demo:v1:" + self.slot.name()
+  }
+  if self.mode == ClearFullImage {
+    return "gabor-sight:clear:full:v1:" + self.slot.name()
   }
   if self.mode == MovingGabor {
     return "gabor-sight:moving_gabor:v1:" + self.slot.name()
@@ -90,6 +96,13 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
     guard clear_build_supported(storage.build) else { return false }
     guard plan.moving is None && plan.crowding is None else { return false }
     return clear_checkpoint_plan(clear_science_for(storage.build), plan)
+  }
+  if storage.mode == ClearFullImage {
+    guard storage.build == science_050_build else { return false }
+    guard plan.moving is None && plan.crowding is None && plan.triplet is None else {
+      return false
+    }
+    return clear_full_checkpoint_plan(clear_science_for(storage.build), plan)
   }
   if storage.mode == MovingGabor {
     guard plan.moving is Some(condition) &&
@@ -208,24 +221,45 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
   if plan.triplet is Some(condition) {
     guard plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
-      cursor < 2147483647 &&
-      plan.id <= 4 else {
+      cursor < 2147483647 else {
       return false
     }
-    let spacing_lambda : Double? = if condition.protocol == FlankerSpacing {
+    let protocol = condition.protocol
+    let mut spacing_lambda : Double? = None
+    let mut id_limit : Int32 = single_plan_count
+    if protocol.is_full() {
+      let config = triplet_session_config_record(protocol)
+      id_limit = config.max_valid_trials
+      if protocol.is_spacing() {
+        guard condition.spacing is Some({ value, .. }) &&
+          valid_full_spacing(value) &&
+          value >= config.min_level &&
+          value <= config.max_level &&
+          plan.contrast == 0.4 else {
+          return false
+        }
+        spacing_lambda = Some(value)
+      } else {
+        guard plan.contrast >= config.min_level &&
+          plan.contrast <= config.max_level else {
+          return false
+        }
+      }
+    } else if protocol.is_spacing() {
       guard condition.spacing is Some({ value, .. }) &&
         valid_spacing(value) &&
         plan.contrast == 0.4 else {
         return false
       }
-      Some(value)
+      spacing_lambda = Some(value)
     } else {
       guard plan.contrast >= 0.1 && plan.contrast <= 0.6 else { return false }
-      None
     }
-    return plan ==
+    return plan.id > 0 &&
+      plan.id <= id_limit &&
+      plan ==
       triplet_plan(
-        condition.protocol,
+        protocol,
         plan.id,
         {
           cursor,
@@ -235,8 +269,7 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
           session: None,
         },
         build=storage.build,
-      ) &&
-      plan.id > 0
+      )
   }
   plan.id > 0 &&
   plan.contrast >= 0 &&
@@ -273,7 +306,7 @@ fn session_state_valid(
         return false
       }
       guard replay_session(record) is Some(session) else { return false }
-      session.level() == state.contrast &&
+      session.level() == state.spacing_lambda.unwrap_or(state.contrast) &&
       session.valid_count() == record.valid_count &&
       session.reversal_count() == record.reversal_count &&
       session.bound_hit_count() == record.bound_hit_count &&
@@ -288,6 +321,10 @@ fn plan_session_config(plan : TrialPlan) -> SessionConfigRecord {
     moving_session_config_record()
   } else if plan.crowding is Some(_) {
     crowding_session_config_record()
+  } else if plan.triplet is Some(condition) {
+    triplet_session_config_record(condition.protocol)
+  } else if plan.clear_stimulus is Some(_) {
+    clear_session_config_record()
   } else {
     single_session_config_record()
   }
@@ -295,8 +332,12 @@ fn plan_session_config(plan : TrialPlan) -> SessionConfigRecord {
 
 ///|
 fn plan_supports_session(plan : TrialPlan) -> Bool {
-  if plan.moving is Some(_) || plan.crowding is Some(_) {
+  if plan.moving is Some(_) ||
+    plan.crowding is Some(_) ||
+    plan.clear_stimulus is Some(_) {
     plan.source.build() == science_050_build
+  } else if plan.triplet is Some(condition) {
+    condition.protocol.is_full() && plan.source.build() == science_050_build
   } else {
     true
   }
@@ -323,21 +364,21 @@ fn checkpoint_staircase(
       (committed || state.contrast == plan.contrast) &&
       (match state.session {
         Some(_) =>
-          plan.triplet is None &&
-          plan.clear_stimulus is None &&
           plan_supports_session(plan) &&
           session_state_valid(state, plan_session_config(plan))
         None => true
       }) &&
       (match (plan.triplet, state.spacing_lambda) {
-        (
-          Some({ protocol: FlankerSpacing, spacing: Some(spacing), .. }),
-          Some(value),
-        ) =>
-          valid_spacing(value) &&
+        (Some({ protocol, spacing: Some(spacing), .. }), Some(value)) if protocol.is_spacing() =>
+          (if protocol.is_full() {
+            valid_full_spacing(value)
+          } else {
+            valid_spacing(value)
+          }) &&
           state.contrast == 0.4 &&
           (committed || value == spacing.value)
-        (Some({ protocol: FlankerSpacing, .. }), _) => false
+        (Some({ protocol, spacing: Some(_), .. }), _) if protocol.is_spacing() =>
+          false
         (_, None) => true
         _ => false
       })
@@ -432,9 +473,11 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   }
   let session_expected = match storage.mode {
     SingleTarget => uses_science_session(storage.build)
-    MovingGabor | Crowding | CrowdingDirection =>
+    MovingGabor | Crowding | CrowdingDirection | ClearFullImage =>
       storage.build == science_050_build
-    _ => false
+    Triplet(protocol) =>
+      protocol.is_full() && storage.build == science_050_build
+    ClearImage => false
   }
   guard (match trial.staircase {
     Some(state) => (state.session is Some(_)) == session_expected

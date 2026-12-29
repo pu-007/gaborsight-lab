@@ -456,6 +456,7 @@ fn session_update(
       let label = match storage.mode {
         Triplet(protocol) => protocol.id() + "-"
         ClearImage => "clear-demo-"
+        ClearFullImage => "clear-full-"
         SingleTarget => ""
         MovingGabor => "moving-"
         Crowding => "crowding-"
@@ -675,8 +676,9 @@ fn trial_controls(
     "拥挤"
   } else {
     match protocol {
-      Some(CenterContrast | FlankerSpacing) => "三图"
-      _ => "单图"
+      Some(protocol) if protocol.is_unflanked() => "单图"
+      Some(_) => "三图"
+      None => "单图"
     }
   }
   let practice = session.can_practice()

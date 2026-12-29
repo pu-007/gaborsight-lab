@@ -11,6 +11,7 @@ priv enum TrainingMode {
   SingleTarget
   Triplet(TripletProtocol)
   ClearImage
+  ClearFullImage
   MovingGabor
   Crowding
   CrowdingDirection

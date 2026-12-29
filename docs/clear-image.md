@@ -1,4 +1,4 @@
-# 清晰图像四题演示
+# 清晰图像：四题演示与完整实验
 
 [训练模式](training.md) · [应用状态](application.md) · [三图协议交接](three-target.md)
 
@@ -6,7 +6,7 @@
 
 ## 运行与恢复
 
-Lab 主线从 Mooncakes 解析 Science 0.5.0，可运行单图、课堂预览、清晰图像四题演示与三图协议。页面使用 `scripts/science-stamp.mbtx` 核验的依赖来源；旧 0.1.0、固定源码、0.2.0、0.3.0 与 0.4.0 记录保留原键并以只读入口查看。
+Lab 主线从 Mooncakes 解析 Science 0.5.0，可运行单图、课堂预览、清晰图像四题演示与完整实验、三图演示与完整实验、移图、拥挤及拥挤方向识别。页面使用 `scripts/science-stamp.mbtx` 核验的依赖来源；旧 0.1.0、固定源码、0.2.0、0.3.0 与 0.4.0 记录保留原键并以只读入口查看。
 
 打开 <http://127.0.0.1:4178/>，选择「进入清晰图像演示」。先进入全屏并确认当次卡宽与视距，然后完成一题练习。练习用独立种子，完成后焦点移到「开始正式清晰图像」。两个会话槽的载频为 2 和 4 cpd，固定视角包络 σᵤ 0.25°、σᵥ 0.5°、方向和相位 0°。两段各 500 ms，灰间隔 200 ms，应答窗 1500 ms。每段事先由 Science 生成 512×512 缓冲像素的居中窗口，灰底线性亮度 0.5，近邻量化。缓冲任一边小于 512 像素或刺激准备失败时，界面提示重试，检查点不会新增尝试。
 
@@ -24,6 +24,19 @@ Lab 主线从 Mooncakes 解析 Science 0.5.0，可运行单图、课堂预览、
 | 在 1 答错 | 请求 +0.1，应用后 1 | 初始阶段请求加 0.16 log₁₀ 单位，应用后 1 |
 
 Vue `4f2a801` 的 `single:clear` 路径默认 30 题。参考值默认 0.4，有单图阈值记忆时取其两倍，限制在 [0.2, 0.5]。方向按 0°、45°、90°、135° 抽取，包络 σ 按 0.7、1、1.4 倍抽取。阶梯按 log₁₀(Δ) 运算，步长初始 0.16，第 1 至 3 次反转时用 0.08，第 4 次起用 0.04。每次改变方向先记录当时的 Δ，触界也更新方向。第三次正确后持续连中会继续下降。呈现无效时跳过阶梯与试次落盘，反馈后仍会推进试次；呈现有效后的超时计错。结果有两次以上反转时取最近最多六次反转的线性均值，否则取最近最多十个已呈现 Δ 的均值。四次及以上反转会标高信心，并写入历史阈值。Lab 演示使用上表自己的线性规则、有效作答计数和停止条件，阈值始终为空。[归档 clear 协议](https://github.com/pu-007/gaborsight-archive/blob/4f2a8015618bddd58967801729bee731f097fd1a/src/core/protocols/index.ts#L169) · [归档阶梯](https://github.com/pu-007/gaborsight-archive/blob/4f2a8015618bddd58967801729bee731f097fd1a/src/core/staircase.ts)
+
+## 完整实验模式（与四题演示分开）
+
+首页额外提供「进入清晰图像实验」（`?mode=clear-full&session=a`）。它与演示使用同样的两时段同几何 Gabor 和固定参考 0.4，但采用独立协议、独立存储键与 Science `staircase.Session`：
+
+- 协议 ID：`clear_image_2ifc_full_v1`；参考来源 `fixed_protocol_reference`。
+- 阶梯变量：相对对比度增量 Δ；两段对比度仍由 Science `ContrastPair` 计算 `high = reference × (1 + Δ)`、`low = reference / (1 + Δ)`。
+- 会话配置：几何步长域，起始 Δ = 0.4，闭区间 0.02–1.0，下降乘数 0.8、上升乘数 1.25，三下一上，反转目标 2，有效上限 12，丢弃初始反转 0，至少使用 2 次反转。
+- 阈值：停止且达到估计条件时报告 Δ 的 log10 几何均值，`threshold_unit` 为 `relative_increment`，并记录 `log10_sd`、反转/有效计数与 `staircase_config`；零有效作答或未停止等情况按 Science 估计原因返回 `null` 阈值，不产生看似正常的数值。
+- 存储键：`gabor-sight:clear:full:v1:<a 或 b>:registry:<ZIP SHA-256>`。练习独立、不落盘；重启、失焦、全屏退出、超时和保存失败沿用演示的恢复与重试规则；打开检查点在新校准后重试，不改阶梯。
+- 导出：JSON `protocol` 为 `clear_image_2ifc_full_v1`，含 `staircase_variable`、`reference_source`、`max_valid_trials`、`step_domain`、逐尝试阶梯转移与估计字段；CSV 使用 `relative_increment` 列与 `staircase_config_json`，不再写演示的 `linear_increment_step` 列（列集与演示不同）。
+- 与演示隔离：演示协议 `clear_image_2ifc_linear_demo_v1`、存储键 `gabor-sight:clear:linear-demo:v1:<a 或 b>:registry:<ZIP SHA-256>`、四题固定线性规则与 `estimator_unavailable` 语义保持不变；两类记录不能互相恢复或混算。
+- 测试：`moon test cmd/web --target js --deny-warn` 覆盖完整配置合法性、阈值计算、导出字段、恢复与篡改拒绝、零有效作答；WSL 无头 Chromium 验证同源入口说明、校准、练习、首次正式作答与 `gabor-sight:clear:full:v1:a:registry:<SHA>` 检查点写入。
 
 ## 记录和复算
 
