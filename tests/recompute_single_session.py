@@ -15,6 +15,7 @@ CONFIG = {
     'start_level': Decimal('0.4'),
     'min_level': Decimal('0.1'),
     'max_level': Decimal('0.9'),
+    'step_domain': 'geometric',
     'decrease_ratio': Decimal('0.5'),
     'increase_ratio': Decimal('2.0'),
     'target_reversals': 2,
@@ -142,7 +143,9 @@ def compare_row(row, expected):
             parsed = json.loads(row[key])
             assert set(parsed) == set(value), (key, parsed)
             for field, number in value.items():
-                if isinstance(number, int):
+                if isinstance(number, str):
+                    assert parsed[field] == number, (key, field)
+                elif isinstance(number, int):
                     assert parsed[field] == number, (key, field)
                 else:
                     near(parsed[field], number)
@@ -308,7 +311,9 @@ def replay(slot, document, rows, width, height, dpr, stamp):
                 parsed = json.loads(row[key])
                 assert set(parsed) == set(CONFIG)
                 for field, number in CONFIG.items():
-                    if isinstance(number, int):
+                    if isinstance(number, str):
+                        assert parsed[field] == number
+                    elif isinstance(number, int):
                         assert parsed[field] == number
                     else:
                         near(parsed[field], number)

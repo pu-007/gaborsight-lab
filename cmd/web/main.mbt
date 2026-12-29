@@ -30,6 +30,7 @@ fn lab(
   clear_requested~ : Bool = false,
   moving_requested~ : Bool = false,
   crowding_requested~ : Bool = false,
+  crowding_direction_requested~ : Bool = false,
 ) -> @rabbita.Val[@rabbita.Html] {
   let initial : Preview = { protocol: Detection, target_first: true, }
   let training_page = training is Some(_)
@@ -58,6 +59,15 @@ fn lab(
         store.mode.triplet() is Some(_)
       ) => {
       let previous : TrialStorage = { ..store, build: science_030_build, }
+      previous.key() != store.key() &&
+      previous.key() != store.legacy_key() &&
+      !read_trial_checkpoint(previous.key()).is_empty()
+    }
+    _ => false
+  }
+  let has_legacy_040 = match storage {
+    Some(store) if store.build != science_040_build => {
+      let previous : TrialStorage = { ..store, build: science_040_build, }
       previous.key() != store.key() &&
       previous.key() != store.legacy_key() &&
       !read_trial_checkpoint(previous.key()).is_empty()
@@ -163,6 +173,8 @@ fn lab(
         @html.h1(
           if moving_requested {
             "中间视标向哪个方向偏移？"
+          } else if crowding_direction_requested {
+            "中心 E 朝哪个方向开口？"
           } else if crowding_requested {
             "哪一段的中心格有 E？"
           } else if clear_requested {
@@ -195,11 +207,22 @@ fn lab(
             ),
             @html.a(href="./", escape=true, "返回协议预览"),
           ]
+        } else if crowding_direction_requested {
+          [
+            @html.p(
+              if training_page {
+                "先做一题练习。单时段显示 5×5 Tumbling E 阵列，所有 E 的开口同向。等画面结束后选择中心 E 的开口方向：右按 → 或 1，下按 ↓ 或 2，左按 ← 或 3，上按 ↑ 或 4。每个会话最多 12 次有效作答或达到 2 次反转；中心对比度（Michelson）从 0.5 开始，每步 0.1，范围 0.1–0.9；连续答对三次降低，答错一次提高。"
+              } else {
+                "当前构建缺少经过核验的 Science 来源，拥挤方向识别暂不可用。"
+              },
+            ),
+            @html.a(href="./", escape=true, "返回协议预览"),
+          ]
         } else if crowding_requested {
           [
             @html.p(
               if training_page {
-                "先做一题练习。两个时段各显示 5×5 Tumbling E 阵列，外围 E 保持不变，只有中心格可能多出一个 E。等两段结束后按 1 或 2 选择中心格有 E 的时段。每个会话最多四道正式题；中心对比度（Michelson）从 0.5 开始，每步 0.1，范围 0.1–0.9。"
+                "先做一题练习。两个时段各显示 5×5 Tumbling E 阵列，外围 E 保持不变，只有中心格可能多出一个 E。等两段结束后按 1 或 2 选择中心格有 E 的时段。每个会话最多 12 次有效作答或达到 2 次反转；中心对比度（Michelson）从 0.5 开始，每步 0.1，范围 0.1–0.9；连续答对三次降低，答错一次提高。"
               } else {
                 "当前构建缺少经过核验的 Science 来源，拥挤训练暂不可用。"
               },
@@ -260,6 +283,10 @@ fn lab(
                   "移图训练 · 会话 " + storage.slot.name() + " · 6 cpd"
                 } else if storage.mode == Crowding {
                   "拥挤训练 · 会话 " + storage.slot.name() + " · 5×5 E"
+                } else if storage.mode == CrowdingDirection {
+                  "拥挤方向识别 · 会话 " +
+                  storage.slot.name() +
+                  " · 5×5 E"
                 } else if storage.mode.triplet() is Some(protocol) {
                   protocol.label() +
                   " · 会话 " +
@@ -326,6 +353,18 @@ fn lab(
               } else {
                 []
               },
+              ..if has_legacy_040 {
+                [
+                  @html.a(
+                    href=storage.mode.href(storage.slot) +
+                      "&history=registry-040",
+                    escape=true,
+                    "查看 0.4.0 旧会话",
+                  ),
+                ]
+              } else {
+                []
+              },
               ..if has_legacy_single_source {
                 [
                   @html.a(
@@ -384,6 +423,9 @@ fn main {
         if history == "registry-030" {
           return legacy_history(single_storage(slot, science_030_build))
         }
+        if history == "registry-040" {
+          return legacy_history(single_storage(slot, science_040_build))
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true)
         }
@@ -405,6 +447,12 @@ fn main {
         if history == "registry-030" {
           return legacy_history({
             ..single_storage(slot, science_030_build),
+            mode: ClearImage,
+          })
+        }
+        if history == "registry-040" {
+          return legacy_history({
+            ..single_storage(slot, science_040_build),
             mode: ClearImage,
           })
         }
@@ -431,6 +479,11 @@ fn main {
             triplet_storage(protocol, slot, build=science_030_build),
           )
         }
+        if history == "registry-040" {
+          return legacy_history(
+            triplet_storage(protocol, slot, build=science_040_build),
+          )
+        }
         let training = triplet_renderer().bind(renderer => {
           triplet_science().map(build => {
             triplet_training(protocol, slot, renderer, build)
@@ -443,18 +496,33 @@ fn main {
         )
       }
       "moving" => {
+        if history == "registry-040" {
+          return legacy_history(moving_storage(slot, science_040_build))
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, moving_requested=true)
         }
         return lab(training=moving_training(slot, build), moving_requested=true)
       }
       "crowding" => {
+        if history == "registry-040" {
+          return legacy_history(crowding_storage(slot, science_040_build))
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, crowding_requested=true)
         }
         return lab(
           training=crowding_training(slot, build),
           crowding_requested=true,
+        )
+      }
+      "crowding-direction" => {
+        guard installed_science() is Some(build) else {
+          return lab(source_pending=true, crowding_direction_requested=true)
+        }
+        return lab(
+          training=crowding_direction_training(slot, build),
+          crowding_direction_requested=true,
         )
       }
       _ => None

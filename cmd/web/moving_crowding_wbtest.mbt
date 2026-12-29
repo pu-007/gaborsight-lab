@@ -280,3 +280,245 @@ fn modes_record(storage : TrialStorage, trial : Trial) -> String {
   }
   @json.to_json(record).stringify()
 }
+
+///|
+fn moving_answer_with(
+  trial : Trial,
+  correct : Bool,
+  advance : StaircaseAdvance,
+) -> Trial {
+  let begun = trial_transition(trial, Begin(Some(1), true, 100))
+  let started = {
+    ..begun,
+    active: Some({ ..begun.active.unwrap(), calibration: Some(modes_cal()), }),
+  }
+  let id = started.active.unwrap().id
+  let answering = moving_finish_first(started, id)
+  let at = answering.active.unwrap().response_started_at.unwrap() + 5.0
+  let target = answering.plan.target
+  let choice = if correct { target } else { opposite_interval(target) }
+  trial_transition(answering, Respond(id, choice, false, false, at), advance~)
+}
+
+///|
+fn crowding_answer_with(
+  trial : Trial,
+  correct : Bool,
+  advance : StaircaseAdvance,
+) -> Trial {
+  let begun = trial_transition(trial, Begin(Some(1), true, 100))
+  let started = {
+    ..begun,
+    active: Some({ ..begun.active.unwrap(), calibration: Some(modes_cal()), }),
+  }
+  let id = started.active.unwrap().id
+  let target = started.plan.target
+  let answering = finish_intervals(started, id)
+  let at = answering.active.unwrap().response_started_at.unwrap() + 5.0
+  let choice = if correct { target } else { opposite_interval(target) }
+  trial_transition(answering, Respond(id, choice, false, false, at), advance~)
+}
+
+///|
+fn next_opening(opening : CrowdingOpening) -> CrowdingOpening {
+  match opening {
+    CrowdingOpening::Right => CrowdingOpening::Down
+    CrowdingOpening::Down => CrowdingOpening::Left
+    CrowdingOpening::Left => CrowdingOpening::Up
+    CrowdingOpening::Up => CrowdingOpening::Right
+  }
+}
+
+///|
+fn direction_answer_with(
+  trial : Trial,
+  correct : Bool,
+  advance : StaircaseAdvance,
+) -> Trial raise {
+  let begun = trial_transition(trial, Begin(Some(1), true, 100))
+  let started = {
+    ..begun,
+    active: Some({ ..begun.active.unwrap(), calibration: Some(modes_cal()), }),
+  }
+  let id = started.active.unwrap().id
+  let answering = moving_finish_first(started, id)
+  assert_true(answering.stage == Answer)
+  assert_true(answering.active.unwrap().gap_started_at is None)
+  let condition = answering.plan.crowding.unwrap()
+  let opening = if correct {
+    condition.opening
+  } else {
+    next_opening(condition.opening)
+  }
+  let at = answering.active.unwrap().response_started_at.unwrap() + 5.0
+  trial_transition(
+    answering,
+    RespondOpening(id, opening, false, false, at),
+    advance~,
+  )
+}
+
+///|
+test "moving session with Science 0.5.0 estimates threshold and replays" {
+  let training = moving_training(SessionA, science_050_build)
+  assert_true(training.storage.mode == MovingGabor)
+  assert_true(training.storage.key().contains("moving_gabor"))
+  let mut trial = training.fresh
+  assert_true(trial.staircase.unwrap().session is Some(_))
+  for correct in [true, true, true, false, true, true, true] {
+    trial = moving_answer_with(trial, correct, moving_session_advance)
+  }
+  assert_eq(trial.accepted_responses, 7)
+  assert_true(trial.next_plan is None)
+  assert_eq(trial.stop_reason(), "reversal_target")
+  let estimate = session_estimate(trial).unwrap()
+  assert_eq(estimate.reason, @staircase.Estimated)
+  match estimate.threshold {
+    Some(value) => assert_true((value - 0.9486832980505138).abs() <= 1.0e-12)
+    None => fail("expected moving threshold")
+  }
+  assert_true(training_checkpoint(training.storage, trial))
+  let json = session_json(SessionA, trial)
+  assert_true(json.contains("\"protocol\": \"moving_gabor_direction_1afc_v1\""))
+  assert_true(json.contains("\"threshold_unit\": \"deg\""))
+  assert_true(json.contains("\"step_domain\": \"linear\""))
+  assert_true(
+    json.contains("\"staircase_algorithm_version\": \"staircase-session-v1\""),
+  )
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("applied_level_step"))
+  assert_true(csv.contains("\"decrease_step\""))
+  assert_eq(csv.split("\r\n").count(), 9)
+  let raw = modes_record(training.storage, trial)
+  assert_true(restore_trial(training.storage, raw) is Some(_))
+  let first = trial.attempts[0]
+  let forged = {
+    ..trial,
+    attempts: [{ ..first, step: Some(0.5), }, ..trial.attempts[1:]],
+  }
+  assert_true(
+    restore_trial(training.storage, modes_record(training.storage, forged))
+    is None,
+  )
+}
+
+///|
+test "crowding session with Science 0.5.0 estimates threshold and replays" {
+  let training = crowding_training(SessionA, science_050_build)
+  assert_true(training.storage.mode == Crowding)
+  assert_true(training.fresh.staircase.unwrap().session is Some(_))
+  let mut trial = training.fresh
+  for correct in [true, true, true, false, true, true, true] {
+    trial = crowding_answer_with(trial, correct, crowding_session_advance)
+  }
+  assert_eq(trial.accepted_responses, 7)
+  assert_true(trial.next_plan is None)
+  assert_eq(trial.stop_reason(), "reversal_target")
+  let estimate = session_estimate(trial).unwrap()
+  assert_eq(estimate.reason, @staircase.Estimated)
+  match estimate.threshold {
+    Some(value) => assert_true((value - 0.4472135954999579).abs() <= 1.0e-12)
+    None => fail("expected crowding threshold")
+  }
+  assert_true(training_checkpoint(training.storage, trial))
+  let json = session_json(SessionA, trial)
+  assert_true(json.contains("\"protocol\": \"crowding_letter_array_2ifc_v1\""))
+  assert_true(json.contains("\"threshold_unit\": \"michelson_ratio\""))
+  assert_true(json.contains("\"step_domain\": \"linear\""))
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("applied_level_step"))
+  assert_true(csv.contains("\"decrease_step\""))
+  assert_true(
+    restore_trial(training.storage, modes_record(training.storage, trial))
+    is Some(_),
+  )
+}
+
+///|
+test "crowding opening direction protocol records four-way answers and exports" {
+  let training = crowding_direction_training(SessionA, science_050_build)
+  assert_true(training.storage.mode == CrowdingDirection)
+  assert_true(training.storage.key().contains("crowding-direction"))
+  assert_true(
+    training.storage.key() !=
+    crowding_storage(SessionA, science_050_build).key(),
+  )
+  assert_true(training.fresh.plan.crowding_direction == Some(true))
+  assert_true(training.fresh.plan.gap_ms == 0.0)
+  assert_true(training.fresh.staircase.unwrap().session is Some(_))
+  let mut trial = training.fresh
+  for correct in [true, true, true, false, true, true, true] {
+    trial = direction_answer_with(trial, correct, crowding_direction_advance)
+  }
+  assert_eq(trial.accepted_responses, 7)
+  assert_true(trial.next_plan is None)
+  assert_eq(trial.stop_reason(), "reversal_target")
+  assert_true(trial.attempts[0].outcome is ValidOpening(CrowdingOpening::Right))
+  let estimate = session_estimate(trial).unwrap()
+  assert_eq(estimate.reason, @staircase.Estimated)
+  match estimate.threshold {
+    Some(value) => assert_true((value - 0.4472135954999579).abs() <= 1.0e-12)
+    None => fail("expected direction threshold")
+  }
+  assert_true(training_checkpoint(training.storage, trial))
+  let json = session_json(SessionA, trial)
+  assert_true(
+    json.contains("\"protocol\": \"crowding_opening_direction_4afc_v1\""),
+  )
+  assert_true(json.contains("\"opening_key_mapping\""))
+  assert_true(json.contains("\"selected_opening\""))
+  assert_true(json.contains("\"threshold_unit\": \"michelson_ratio\""))
+  let csv = session_csv(SessionA, trial)
+  assert_true(csv.contains("response_opening"))
+  assert_true(csv.contains("opening_key_mapping"))
+  assert_eq(csv.split("\r\n").count(), 9)
+  let raw = modes_record(training.storage, trial)
+  assert_true(restore_trial(training.storage, raw) is Some(_))
+  let first = trial.attempts[0]
+  let forged = {
+    ..trial,
+    attempts: [
+      { ..first, selected_opening: Some(CrowdingOpening::Left), },
+      ..trial.attempts[1:],
+    ],
+  }
+  assert_true(
+    restore_trial(training.storage, modes_record(training.storage, forged))
+    is None,
+  )
+  let begun = trial_transition(training.fresh, Begin(Some(1), true, 100))
+  let started = {
+    ..begun,
+    active: Some({ ..begun.active.unwrap(), calibration: Some(modes_cal()), }),
+  }
+  let id = started.active.unwrap().id
+  let answering = moving_finish_first(started, id)
+  assert_true(
+    trial_key(answering, "ArrowRight", false, false, 2000)
+    is Some(RespondOpening(1, CrowdingOpening::Right, false, false, 2000)),
+  )
+  assert_true(
+    trial_key(answering, "ArrowDown", false, false, 2000)
+    is Some(RespondOpening(1, CrowdingOpening::Down, false, false, 2000)),
+  )
+  assert_true(
+    trial_key(answering, "ArrowLeft", false, false, 2000)
+    is Some(RespondOpening(1, CrowdingOpening::Left, false, false, 2000)),
+  )
+  assert_true(
+    trial_key(answering, "ArrowUp", false, false, 2000)
+    is Some(RespondOpening(1, CrowdingOpening::Up, false, false, 2000)),
+  )
+  assert_true(
+    trial_key(answering, "2", false, false, 2000)
+    is Some(RespondOpening(1, CrowdingOpening::Down, false, false, 2000)),
+  )
+  assert_true(trial_key(answering, "w", false, false, 2000) is None)
+  let at = answering.active.unwrap().response_started_at.unwrap() + 5.0
+  let ignored = trial_transition(
+    answering,
+    Respond(id, First, false, false, at),
+    advance=crowding_direction_advance,
+  )
+  assert_true(ignored.stage == Answer)
+}

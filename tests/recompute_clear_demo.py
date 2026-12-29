@@ -16,6 +16,7 @@ CALIBRATION = ('card_mm', 'card_buffer_px', 'distance_mm', 'width_css_px',
 NUMBER = {'First': '1', 'Second': '2', None: ''}
 STAMP = None
 SESSION_CONFIG = dict(start_level=.4, min_level=.1, max_level=.9,
+                      step_domain='geometric',
                       decrease_ratio=.5, increase_ratio=2.0,
                       target_reversals=2, max_valid_trials=12,
                       discard_initial_reversals=0, min_used_reversals=2)

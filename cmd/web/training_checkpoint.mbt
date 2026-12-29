@@ -24,13 +24,81 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
         (plan, state, correct) => clear_advance(science, plan, state, correct),
       )
     }
-    MovingGabor => {
-      guard storage.build == science_040_build else { return false }
+    MovingGabor =>
+      if storage.build == science_040_build {
+        (
+          moving_initial(storage.slot),
+          (id, state) => {
+            Some(
+              moving_plan(
+                id,
+                try! @two_interval.State::new(state.cursor),
+                state.contrast,
+                build=storage.build,
+              ),
+            )
+          },
+          moving_advance,
+        )
+      } else if storage.build == science_050_build {
+        (
+          moving_session_initial(storage.slot),
+          (id, state) => {
+            Some(
+              moving_plan(
+                id,
+                try! @two_interval.State::new(state.cursor),
+                state.contrast,
+                build=storage.build,
+              ),
+            )
+          },
+          moving_session_advance,
+        )
+      } else {
+        return false
+      }
+    Crowding =>
+      if storage.build == science_040_build {
+        (
+          crowding_initial(storage.slot),
+          (id, state) => {
+            Some(
+              crowding_plan(
+                id,
+                try! @two_interval.State::new(state.cursor),
+                state.contrast,
+                build=storage.build,
+              ),
+            )
+          },
+          crowding_advance,
+        )
+      } else if storage.build == science_050_build {
+        (
+          crowding_session_initial(storage.slot),
+          (id, state) => {
+            Some(
+              crowding_plan(
+                id,
+                try! @two_interval.State::new(state.cursor),
+                state.contrast,
+                build=storage.build,
+              ),
+            )
+          },
+          crowding_session_advance,
+        )
+      } else {
+        return false
+      }
+    CrowdingDirection => {
+      guard storage.build == science_050_build else { return false }
       (
-        moving_initial(storage.slot),
+        crowding_direction_initial(storage.slot),
         (id, state) => {
           Some(
-            moving_plan(
+            crowding_direction_plan(
               id,
               try! @two_interval.State::new(state.cursor),
               state.contrast,
@@ -38,24 +106,7 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
             ),
           )
         },
-        moving_advance,
-      )
-    }
-    Crowding => {
-      guard storage.build == science_040_build else { return false }
-      (
-        crowding_initial(storage.slot),
-        (id, state) => {
-          Some(
-            crowding_plan(
-              id,
-              try! @two_interval.State::new(state.cursor),
-              state.contrast,
-              build=storage.build,
-            ),
-          )
-        },
-        crowding_advance,
+        crowding_direction_advance,
       )
     }
     Triplet(protocol) =>
@@ -107,22 +158,42 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       attempt.staircase_before == Some(state) else {
       return false
     }
-    if attempt.outcome is Valid(selected) {
-      let result = advance(plan, state, selected == plan.target)
-      guard attempt.staircase_after == Some(result.state) &&
-        attempt.step == Some(result.step) &&
-        attempt.session_step == result.session_step &&
-        attempt.session_moved == result.session_moved &&
-        attempt.session_reversal == result.session_reversal else {
-        return false
+    match attempt.outcome {
+      Valid(selected) => {
+        guard plan.crowding_direction != Some(true) else { return false }
+        let result = advance(plan, state, selected == plan.target)
+        guard attempt.staircase_after == Some(result.state) &&
+          attempt.step == Some(result.step) &&
+          attempt.session_step == result.session_step &&
+          attempt.session_moved == result.session_moved &&
+          attempt.session_reversal == result.session_reversal else {
+          return false
+        }
+        state = result.state
+        pending = result.next
       }
-      state = result.state
-      pending = result.next
-    } else {
-      guard attempt.session_step is None &&
-        attempt.session_moved is None &&
-        attempt.session_reversal is None else {
-        return false
+      ValidOpening(opening) => {
+        guard plan.crowding_direction == Some(true) &&
+          plan.crowding is Some(condition) else {
+          return false
+        }
+        let result = advance(plan, state, opening == condition.opening)
+        guard attempt.staircase_after == Some(result.state) &&
+          attempt.step == Some(result.step) &&
+          attempt.session_step == result.session_step &&
+          attempt.session_moved == result.session_moved &&
+          attempt.session_reversal == result.session_reversal else {
+          return false
+        }
+        state = result.state
+        pending = result.next
+      }
+      _ => {
+        guard attempt.session_step is None &&
+          attempt.session_moved is None &&
+          attempt.session_reversal is None else {
+          return false
+        }
       }
     }
   }

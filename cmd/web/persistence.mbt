@@ -9,7 +9,9 @@ priv struct SavedTrial {
 
 ///|
 fn TrialStorage::needs_calibration(self : TrialStorage) -> Bool {
-  self.frequency_cpd is Some(_) || self.mode == Crowding
+  self.frequency_cpd is Some(_) ||
+  self.mode == Crowding ||
+  self.mode == CrowdingDirection
 }
 
 ///|
@@ -42,6 +44,9 @@ fn TrialStorage::legacy_key(self : TrialStorage) -> String {
   }
   if self.mode == Crowding {
     return "gabor-sight:crowding:v1:" + self.slot.name()
+  }
+  if self.mode == CrowdingDirection {
+    return "gabor-sight:crowding-direction:v1:" + self.slot.name()
   }
   if self.mode.triplet() is Some(protocol) {
     return "gabor-sight:" +
@@ -91,12 +96,18 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
       plan.triplet is None &&
       plan.clear_stimulus is None &&
       plan.crowding is None &&
+      plan.crowding_direction is None &&
       plan.contrast == condition.shift_deg &&
       plan.contrast >= moving_min_deg &&
       plan.contrast <= moving_max_deg &&
       plan.gap_ms == 0.0 &&
       plan.id > 0 &&
-      plan.id <= moving_plan_count &&
+      plan.id <=
+      (if storage.build == science_040_build {
+        moving_plan_count
+      } else {
+        moving_max_valid_trials
+      }) &&
       plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
       cursor < 2147483647 &&
@@ -116,8 +127,45 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
     return plan ==
       moving_plan(plan.id, cursor_state, plan.contrast, build=storage.build)
   }
+  if storage.mode == CrowdingDirection {
+    guard plan.crowding is Some(condition) &&
+      plan.crowding_direction == Some(true) &&
+      plan.triplet is None &&
+      plan.clear_stimulus is None &&
+      plan.moving is None &&
+      plan.contrast == condition.contrast &&
+      plan.contrast >= crowding_min_contrast &&
+      plan.contrast <= crowding_max_contrast &&
+      plan.gap_ms == 0.0 &&
+      plan.id > 0 &&
+      plan.id <= crowding_max_valid_trials &&
+      plan.source.random_states is Some((cursor, _)) &&
+      cursor > 0 &&
+      cursor < 2147483647 &&
+      plan.stimulus_ms.is_finite() &&
+      plan.stimulus_ms > 0 &&
+      plan.response_ms.is_finite() &&
+      plan.response_ms > 0 &&
+      plan.max_frame_ms.is_finite() &&
+      plan.max_frame_ms >= 0 &&
+      plan.max_lateness_ms.is_finite() &&
+      plan.max_lateness_ms >= 0 else {
+      return false
+    }
+    let cursor_state = @two_interval.State::new(cursor) catch {
+      _ => return false
+    }
+    return plan ==
+      crowding_direction_plan(
+        plan.id,
+        cursor_state,
+        plan.contrast,
+        build=storage.build,
+      )
+  }
   if storage.mode == Crowding {
     guard plan.crowding is Some(condition) &&
+      plan.crowding_direction is None &&
       plan.triplet is None &&
       plan.clear_stimulus is None &&
       plan.moving is None &&
@@ -125,7 +173,12 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
       plan.contrast >= crowding_min_contrast &&
       plan.contrast <= crowding_max_contrast &&
       plan.id > 0 &&
-      plan.id <= crowding_plan_count &&
+      plan.id <=
+      (if storage.build == science_040_build {
+        crowding_plan_count
+      } else {
+        crowding_max_valid_trials
+      }) &&
       plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
       cursor < 2147483647 &&
@@ -204,12 +257,15 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
 /// 0.3.0 session records are validated against the current fixed Lab config
 /// and exact Science replay. A future config change must keep a separate
 /// read-only history route instead of admitting mismatched configs here.
-fn session_state_valid(state : StaircaseState) -> Bool {
+fn session_state_valid(
+  state : StaircaseState,
+  expected : SessionConfigRecord,
+) -> Bool {
   match state.session {
     None => true
     Some(record) => {
       guard record.algorithm_version == @staircase.algorithm_version &&
-        record.config == single_session_config_record() &&
+        session_config_same(record.config, expected) &&
         record.responses.length() == record.valid_count &&
         record.valid_count >= 0 &&
         record.reversal_count >= 0 &&
@@ -223,6 +279,26 @@ fn session_state_valid(state : StaircaseState) -> Bool {
       session.bound_hit_count() == record.bound_hit_count &&
       science_stop_name(session.stop_reason()) == record.stop_reason
     }
+  }
+}
+
+///|
+fn plan_session_config(plan : TrialPlan) -> SessionConfigRecord {
+  if plan.moving is Some(_) {
+    moving_session_config_record()
+  } else if plan.crowding is Some(_) {
+    crowding_session_config_record()
+  } else {
+    single_session_config_record()
+  }
+}
+
+///|
+fn plan_supports_session(plan : TrialPlan) -> Bool {
+  if plan.moving is Some(_) || plan.crowding is Some(_) {
+    plan.source.build() == science_050_build
+  } else {
+    true
   }
 }
 
@@ -249,9 +325,8 @@ fn checkpoint_staircase(
         Some(_) =>
           plan.triplet is None &&
           plan.clear_stimulus is None &&
-          plan.moving is None &&
-          plan.crowding is None &&
-          session_state_valid(state)
+          plan_supports_session(plan) &&
+          session_state_valid(state, plan_session_config(plan))
         None => true
       }) &&
       (match (plan.triplet, state.spacing_lambda) {
@@ -273,6 +348,12 @@ fn checkpoint_staircase(
 
 ///|
 fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
+  let outcome_matches_plan = match attempt.outcome {
+    ValidOpening(_) => plan.crowding_direction == Some(true)
+    Valid(_) => plan.crowding_direction != Some(true)
+    _ => true
+  }
+  outcome_matches_plan &&
   attempt.plan_id == plan.id &&
   attempt.target == plan.target &&
   attempt.source == plan.source &&
@@ -339,7 +420,7 @@ fn checkpoint_calibration(
   (
     attempt.calibration_epoch == last.calibration_epoch &&
     attempt.calibration == last.calibration &&
-    last.outcome is Valid(_)
+    (last.outcome is Valid(_) || last.outcome is ValidOpening(_))
   )
 }
 
@@ -349,8 +430,12 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
     checkpoint_plan(storage, trial.plan) else {
     return false
   }
-  let session_expected = storage.mode == SingleTarget &&
-    uses_science_session(storage.build)
+  let session_expected = match storage.mode {
+    SingleTarget => uses_science_session(storage.build)
+    MovingGabor | Crowding | CrowdingDirection =>
+      storage.build == science_050_build
+    _ => false
+  }
   guard (match trial.staircase {
     Some(state) => (state.session is Some(_)) == session_expected
     None => !session_expected
@@ -392,12 +477,19 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       return false
     }
     match attempt.outcome {
-      Valid(choice) if attempt.selected == Some(choice) => {
+      Valid(choice) if attempt.selected == Some(choice) &&
+        attempt.selected_opening is None => {
         accepted += 1
         last_committed = attempt.plan_id
       }
-      Invalid(_) if attempt.selected is None && attempt.staircase_after is None =>
-        ()
+      ValidOpening(opening) if attempt.selected_opening == Some(opening) &&
+        attempt.selected is None => {
+        accepted += 1
+        last_committed = attempt.plan_id
+      }
+      Invalid(_) if attempt.selected is None &&
+        attempt.selected_opening is None &&
+        attempt.staircase_after is None => ()
       _ => return false
     }
     previous = Some(attempt)
@@ -410,6 +502,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       open.id == trial.next_attempt_id &&
       open.outcome == InProgress &&
       open.selected is None &&
+      open.selected_opening is None &&
       open.staircase_after is None &&
       open.staircase_before == trial.staircase &&
       (
@@ -425,7 +518,7 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       checkpoint_attempt(trial.plan, attempt) &&
       checkpoint_staircase(trial.plan, trial.staircase, committed=false)
     (Complete, None, next_plan) =>
-      terminal is Some({ outcome: Valid(_), .. } as attempt) &&
+      terminal is Some({ outcome: Valid(_) | ValidOpening(_), .. } as attempt) &&
       trial.next_attempt_id == trial.attempts.length() &&
       attempt.staircase_after == trial.staircase &&
       checkpoint_attempt(trial.plan, attempt) &&

@@ -459,6 +459,7 @@ fn session_update(
         SingleTarget => ""
         MovingGabor => "moving-"
         Crowding => "crowding-"
+        CrowdingDirection => "crowding-direction-"
       }
       let filename = "gabor-sight-" +
         label +
@@ -549,7 +550,8 @@ fn session_update(
       match msg {
         FramePresented(id, _, _, _, _)
         | Boundary(id, _, _, _)
-        | Respond(id, _, _, _, _) if id != attempt.id =>
+        | Respond(id, _, _, _, _)
+        | RespondOpening(id, _, _, _, _) if id != attempt.id =>
           return (state, @cmd.none)
         _ => ()
       }
@@ -648,6 +650,7 @@ fn trial_controls(
   let clear = formal.plan.clear_stimulus is Some(_)
   let moving = formal.plan.moving is Some(_)
   let crowding = formal.plan.crowding is Some(_)
+  let direction = formal.plan.crowding_direction == Some(true)
   let protocol = formal.plan.triplet.map(condition => condition.protocol)
   let adjustment = protocol
     .map(TripletProtocol::adjustment_label)
@@ -666,6 +669,8 @@ fn trial_controls(
     "清晰图像"
   } else if moving {
     "移图"
+  } else if direction {
+    "拥挤方向"
   } else if crowding {
     "拥挤"
   } else {
@@ -693,6 +698,8 @@ fn trial_controls(
     Rendering(First) | Showing(First) =>
       if moving {
         "移图"
+      } else if direction {
+        "阵列"
       } else {
         "时段 01"
       }
@@ -701,6 +708,8 @@ fn trial_controls(
     Answer =>
       if moving {
         "中间视标偏移方向？左／下按 ← 或 1，右／上按 → 或 2。"
+      } else if direction {
+        "中心 E 朝哪个方向开口？右按 → 或 1，下按 ↓ 或 2，左按 ← 或 3，上按 ↑ 或 4。"
       } else if crowding {
         "按 1 选择中心格有 E 的时段 01，按 2 选择时段 02。"
       } else if clear {
@@ -710,59 +719,59 @@ fn trial_controls(
       }
     Complete =>
       match state.attempts.last() {
-        Some({ id, plan_id, outcome: Valid(selected), step, .. }) => {
-          let interval = if selected == First { "01" } else { "02" }
-          let choice = if moving {
-            if selected == First {
-              "左键"
-            } else {
-              "右键"
-            }
-          } else {
-            "时段 " + interval
-          }
-          let result = if formal.formal_session() {
-            let correct = if selected == state.plan.target {
-              "正确"
-            } else {
-              "错误"
-            }
-            if practice {
-              "练习完成。选择\{choice}，作答\{correct}。"
-            } else {
-              "已记录一次选择。第 \{id} 次尝试，选择\{choice}，作答\{correct}。"
-            }
-          } else {
-            "已记录一次选择。第 \{id} 次尝试，选择\{choice}。"
-          }
-          match step {
-            None => result
-            Some(step) => {
-              let change = if protocol is Some(_) || clear || moving || crowding {
-                let attempt = state.attempts.last().unwrap()
-                let value = (state : StaircaseState) => {
-                  state.spacing_lambda.unwrap_or(state.contrast)
+        Some({ id, plan_id, outcome, step, .. }) =>
+          match outcome {
+            Valid(_) | ValidOpening(_) => {
+              let choice = outcome_choice_text(state.plan, outcome)
+              let correct = match outcome_correct(state.plan, outcome) {
+                Some(true) => "正确"
+                Some(false) => "错误"
+                None => ""
+              }
+              let result = if formal.formal_session() {
+                if practice {
+                  "练习完成。选择\{choice}，作答\{correct}。"
+                } else if correct.is_empty() {
+                  "已记录一次选择。第 \{id} 次尝试，选择\{choice}。"
+                } else {
+                  "已记录一次选择。第 \{id} 次尝试，选择\{choice}，作答\{correct}。"
                 }
-                value(attempt.staircase_after.unwrap()) -
-                value(attempt.staircase_before.unwrap())
               } else {
-                step
+                "已记录一次选择。第 \{id} 次尝试，选择\{choice}。"
               }
-              let change = if change == 0 {
-                "保持"
-              } else if change > 0 {
-                "提高"
-              } else {
-                "降低"
-              }
-              if state.next_plan is None {
-                "\{result} 第 \{plan_id} 题，\{adjustment}\{change}。序列已完成。"
-              } else {
-                "\{result} 第 \{plan_id} 题，下题\{adjustment}\{change}。"
+              match step {
+                None => result
+                Some(step) => {
+                  let change = if protocol is Some(_) ||
+                    clear ||
+                    moving ||
+                    crowding {
+                    let attempt = state.attempts.last().unwrap()
+                    let value = (state : StaircaseState) => {
+                      state.spacing_lambda.unwrap_or(state.contrast)
+                    }
+                    value(attempt.staircase_after.unwrap()) -
+                    value(attempt.staircase_before.unwrap())
+                  } else {
+                    step
+                  }
+                  let change = if change == 0 {
+                    "保持"
+                  } else if change > 0 {
+                    "提高"
+                  } else {
+                    "降低"
+                  }
+                  if state.next_plan is None {
+                    "\{result} 第 \{plan_id} 题，\{adjustment}\{change}。序列已完成。"
+                  } else {
+                    "\{result} 第 \{plan_id} 题，下题\{adjustment}\{change}。"
+                  }
+                }
               }
             }
+            _ => "已记录一次选择。"
           }
-        }
         _ => "已记录一次选择。"
       }
   }
@@ -837,4 +846,35 @@ fn trial_controls(
       ..storage_feedback(session, emit),
     ],
   )
+}
+
+///|
+fn outcome_choice_text(plan : TrialPlan, outcome : AttemptOutcome) -> String {
+  match outcome {
+    Valid(selected) =>
+      if plan.moving is Some(_) {
+        if selected == First {
+          "左键"
+        } else {
+          "右键"
+        }
+      } else {
+        "时段 " + selected.number()
+      }
+    ValidOpening(opening) => "开口 " + crowding_opening_name(opening)
+    _ => ""
+  }
+}
+
+///|
+fn outcome_correct(plan : TrialPlan, outcome : AttemptOutcome) -> Bool? {
+  match outcome {
+    Valid(selected) => Some(selected == plan.target)
+    ValidOpening(opening) =>
+      match plan.crowding {
+        Some(condition) => Some(opening == condition.opening)
+        None => None
+      }
+    _ => None
+  }
 }

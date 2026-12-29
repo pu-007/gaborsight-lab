@@ -6,8 +6,11 @@ fn single_session_config_record() -> SessionConfigRecord {
     start_level: 0.4,
     min_level: 0.1,
     max_level: 0.9,
-    decrease_ratio: 0.5,
-    increase_ratio: 2.0,
+    step_domain: Some("geometric"),
+    decrease_ratio: Some(0.5),
+    increase_ratio: Some(2.0),
+    decrease_step: None,
+    increase_step: None,
     target_reversals: 2,
     max_valid_trials: 12,
     discard_initial_reversals: 0,
@@ -16,16 +19,59 @@ fn single_session_config_record() -> SessionConfigRecord {
 }
 
 ///|
+fn config_domain_name(config : SessionConfigRecord) -> String {
+  match config.step_domain {
+    None | Some("geometric") => "geometric"
+    Some(other) => other
+  }
+}
+
+///|
+fn session_config_same(
+  a : SessionConfigRecord,
+  b : SessionConfigRecord,
+) -> Bool {
+  a.start_level == b.start_level &&
+  a.min_level == b.min_level &&
+  a.max_level == b.max_level &&
+  a.target_reversals == b.target_reversals &&
+  a.max_valid_trials == b.max_valid_trials &&
+  a.discard_initial_reversals == b.discard_initial_reversals &&
+  a.min_used_reversals == b.min_used_reversals &&
+  config_domain_name(a) == config_domain_name(b) &&
+  (if config_domain_name(a) == "linear" {
+    a.decrease_step == b.decrease_step && a.increase_step == b.increase_step
+  } else if config_domain_name(a) == "geometric" {
+    a.decrease_ratio == b.decrease_ratio && a.increase_ratio == b.increase_ratio
+  } else {
+    false
+  })
+}
+
+///|
 fn science_session_config(
   config : SessionConfigRecord,
 ) -> @staircase.SessionConfig? {
+  let domain = match config.step_domain {
+    None | Some("geometric") =>
+      match (config.decrease_ratio, config.increase_ratio) {
+        (Some(decrease_ratio), Some(increase_ratio)) =>
+          @staircase.Geometric(decrease_ratio~, increase_ratio~)
+        _ => return None
+      }
+    Some("linear") =>
+      match (config.decrease_step, config.increase_step) {
+        (Some(decrease_step), Some(increase_step)) =>
+          @staircase.Linear(decrease_step~, increase_step~)
+        _ => return None
+      }
+    _ => return None
+  }
   let validated = @staircase.SessionConfig::new(
     start_level=config.start_level,
     min_level=config.min_level,
     max_level=config.max_level,
-    step_domain=@staircase.Geometric,
-    decrease_ratio=config.decrease_ratio,
-    increase_ratio=config.increase_ratio,
+    step_domain=domain,
     target_reversals=config.target_reversals,
     max_valid_trials=config.max_valid_trials,
     discard_initial_reversals=config.discard_initial_reversals,
@@ -34,6 +80,19 @@ fn science_session_config(
     _ => return None
   }
   Some(validated)
+}
+
+///|
+fn new_session_record(config : SessionConfigRecord) -> SessionRecord {
+  {
+    algorithm_version: @staircase.algorithm_version,
+    config,
+    responses: [],
+    valid_count: 0,
+    reversal_count: 0,
+    bound_hit_count: 0,
+    stop_reason: None,
+  }
 }
 
 ///|
@@ -106,21 +165,21 @@ fn session_estimate(trial : Trial) -> @staircase.Estimate? {
 }
 
 ///|
+fn trial_session_config(trial : Trial) -> SessionConfigRecord? {
+  match trial.staircase {
+    Some({ session: Some(record), .. }) => Some(record.config)
+    _ => None
+  }
+}
+
+///|
 fn single_session_initial(slot : SessionSlot) -> StaircaseState {
   let config = single_session_config_record()
   let base = single_initial(slot)
   {
     ..base,
     contrast: config.start_level,
-    session: Some({
-      algorithm_version: @staircase.algorithm_version,
-      config,
-      responses: [],
-      valid_count: 0,
-      reversal_count: 0,
-      bound_hit_count: 0,
-      stop_reason: None,
-    }),
+    session: Some(new_session_record(config)),
   }
 }
 
@@ -137,12 +196,17 @@ fn science_step_name(step : @staircase.Step) -> String {
 /// Apply one valid response to the recorded Science staircase session. The
 /// recorded `step` is the applied level change; the requested direction and
 /// movement flags come directly from Science `Transition`.
-fn single_session_advance(
+fn session_advance_with(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
+  expected : SessionConfigRecord,
+  next_plan : (Int32, @two_interval.State, Double) -> TrialPlan?,
 ) -> StaircaseAdvanceResult {
   guard before.session is Some(record) else {
+    return StaircaseAdvanceResult::fixed(before, 0.0, None)
+  }
+  guard session_config_same(record.config, expected) else {
     return StaircaseAdvanceResult::fixed(before, 0.0, None)
   }
   guard science_session_config(record.config) is Some(config) else {
@@ -179,13 +243,10 @@ fn single_session_advance(
   }
   let step = transition.level_after - transition.level_before
   let next = if after_session.stop_reason is None {
-    Some(
-      single_plan(
-        plan.id + 1,
-        try! @two_interval.State::new(cursor),
-        transition.level_after,
-        build=plan.source.build(),
-      ),
+    next_plan(
+      plan.id + 1,
+      try! @two_interval.State::new(cursor),
+      transition.level_after,
     )
   } else {
     None
@@ -198,6 +259,19 @@ fn single_session_advance(
     session_moved: Some(transition.moved),
     session_reversal: Some(transition.reversal),
   }
+}
+
+///|
+fn single_session_advance(
+  plan : TrialPlan,
+  before : StaircaseState,
+  correct : Bool,
+) -> StaircaseAdvanceResult {
+  session_advance_with(plan, before, correct, single_session_config_record(), (
+    id,
+    cursor,
+    contrast,
+  ) => Some(single_plan(id, cursor, contrast, build=plan.source.build())))
 }
 
 ///|

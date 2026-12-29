@@ -24,6 +24,27 @@ let moving_min_deg = 0.2
 let moving_max_deg = 1.5
 
 ///|
+let moving_max_valid_trials = 12
+
+///|
+fn moving_session_config_record() -> SessionConfigRecord {
+  {
+    start_level: moving_start_deg,
+    min_level: moving_min_deg,
+    max_level: moving_max_deg,
+    step_domain: Some("linear"),
+    decrease_ratio: None,
+    increase_ratio: None,
+    decrease_step: Some(0.1),
+    increase_step: Some(0.1),
+    target_reversals: 2,
+    max_valid_trials: moving_max_valid_trials,
+    discard_initial_reversals: 0,
+    min_used_reversals: 2,
+  }
+}
+
+///|
 fn moving_science_direction(
   direction : MovingDirection,
 ) -> @moving_gabor.Direction {
@@ -140,6 +161,17 @@ fn moving_initial(slot : SessionSlot) -> StaircaseState {
 }
 
 ///|
+fn moving_session_initial(slot : SessionSlot) -> StaircaseState {
+  let config = moving_session_config_record()
+  let base = moving_initial(slot)
+  {
+    ..base,
+    contrast: config.start_level,
+    session: Some(new_session_record(config)),
+  }
+}
+
+///|
 fn moving_advance(
   plan : TrialPlan,
   before : StaircaseState,
@@ -168,6 +200,19 @@ fn moving_advance(
 }
 
 ///|
+fn moving_session_advance(
+  plan : TrialPlan,
+  before : StaircaseState,
+  correct : Bool,
+) -> StaircaseAdvanceResult {
+  session_advance_with(plan, before, correct, moving_session_config_record(), (
+    id,
+    cursor,
+    shift,
+  ) => Some(moving_plan(id, cursor, shift, build=plan.source.build())))
+}
+
+///|
 fn moving_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
   {
     slot,
@@ -180,7 +225,12 @@ fn moving_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
 
 ///|
 fn moving_training(slot : SessionSlot, build : ScienceBuild) -> Training {
-  let initial = moving_initial(slot)
+  let session_build = build == science_050_build
+  let initial = if session_build {
+    moving_session_initial(slot)
+  } else {
+    moving_initial(slot)
+  }
   let practice = moving_plan(1, try! @two_interval.State::new(23L), 0.8, build~)
   let fresh = trial_state(
     moving_plan(
@@ -197,6 +247,10 @@ fn moving_training(slot : SessionSlot, build : ScienceBuild) -> Training {
     fresh,
     practice,
     renderer: moving_renderer(),
-    advance: moving_advance,
+    advance: if session_build {
+      moving_session_advance
+    } else {
+      moving_advance
+    },
   }
 }

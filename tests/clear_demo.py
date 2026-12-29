@@ -118,6 +118,25 @@ def visible_focus(page, expected_id, margin=0):
     return state
 
 
+def visible_focus_outline(page, selector):
+    expect(page.locator(selector)).to_be_focused()
+    state = page.evaluate("""selector => {
+        const el = document.querySelector(selector);
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        const edge = (parseFloat(s.outlineWidth) || 0) +
+            Math.max(0, parseFloat(s.outlineOffset) || 0);
+        return {selector, active: el === document.activeElement,
+                top: r.top, left: r.left, bottom: r.bottom, right: r.right,
+                edge, width: innerWidth, height: innerHeight,
+                visible: r.top - edge >= 0 && r.left - edge >= 0 &&
+                         r.bottom + edge <= innerHeight &&
+                         r.right + edge <= innerWidth};
+    }""", selector)
+    assert state['active'] and state['visible'], state
+    return state
+
+
 def confirm(page, dpr, distance, card=401):
     expect(page.locator('#card-width')).to_be_focused()
     page.wait_for_function('document.hasFocus() && !!document.fullscreenElement')
@@ -509,6 +528,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         shot(page, dest, f'{mode}-{slot}-stopped')
         activate(page, '#trial-history')
         page.wait_for_function('!document.fullscreenElement')
+        visible_focus_outline(page, '#enter')
         expect(page.locator('#session-result')).to_contain_text(result_text)
         expect(page.locator('#session-result')).to_contain_text('用户结束。')
         expect(page.locator('#session-result')).to_contain_text(threshold_text)
@@ -518,6 +538,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         assert all_records() == before
         summary = page.locator('#session-history summary').first
         tab_to(page, summary)
+        visible_focus_outline(page, '#session-history ol > li:first-child summary')
         page.keyboard.press('Enter')
         expect(page.locator('details[open]')).to_contain_text('视距 500 mm')
         history_text = page.locator('#session-history').inner_text()

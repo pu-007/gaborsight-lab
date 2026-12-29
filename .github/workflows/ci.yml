@@ -39,6 +39,7 @@ jobs:
           python_bin=$(command -v python)
           evidence="$PWD/_build/training-visual"
           moonx tests/single-demo.mbtx "$PWD" "$evidence" "$python_bin" "$chromium" "$RUNNER_TEMP/science-stamp.json"
+          "$python_bin" -B tests/evidence_manifest.py "$evidence"
           "$python_bin" -B tests/recompute_single_session.py \
             "$evidence/1440x900-dpr1" "$evidence/1920x1080-dpr2" \
             --stamp "$RUNNER_TEMP/science-stamp.json" --mutations
@@ -47,6 +48,7 @@ jobs:
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
           python_bin=$(command -v python)
           moonx tests/modes-browser.mbtx "$PWD" "$PWD/_build/modes-visual" "$python_bin" "$chromium" "$RUNNER_TEMP/science-stamp.json"
+          "$python_bin" -B tests/evidence_manifest.py "$PWD/_build/modes-visual"
           "$python_bin" -B tests/recompute_modes_demo.py \
             "$PWD/_build/modes-visual/1440x900-dpr1" "$PWD/_build/modes-visual/1920x1080-dpr2" \
             --stamp "$RUNNER_TEMP/science-stamp.json" --mutations
@@ -82,6 +84,7 @@ jobs:
           "$python_bin" -B tests/recompute_clear_demo.py \
             "$PWD/_build/combined-visual/1440x900-dpr1" "$PWD/_build/combined-visual/1920x1080-dpr2" \
             --combined --stamp "$RUNNER_TEMP/science-stamp.json"
+          "$python_bin" -B tests/evidence_manifest.py "$PWD/_build/combined-visual"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

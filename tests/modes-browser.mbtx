@@ -101,7 +101,7 @@ let workflow =
   #|            page.on('console', lambda msg: consoles.append([msg.type, msg.text]))
   #|            consoles.append(['browser', context.new_cdp_session(page).send('Browser.getVersion')['product']])
   #|
-  #|            # Moving Gabor: single interval, four directions, left/right key mapping.
+  #|            # Moving Gabor: single interval, four directions, session threshold.
   #|            page.goto(origin + '/?mode=moving&session=a')
   #|            expect(page.locator('#trial-session')).to_contain_text('移图训练')
   #|            calibrate()
@@ -117,35 +117,45 @@ let workflow =
   #|            expect(page.locator('#trial-start')).to_be_focused()
   #|            moving_key = 'gabor-sight:moving_gabor:v1:a' + suffix
   #|            assert read_record(moving_key) is None
-  #|            for attempt in range(1, 5):
+  #|            responses = [True, True, True, False, True, True, True]
+  #|            for attempt, correct in enumerate(responses, 1):
   #|                activate(page.locator('#trial-start'))
   #|                wait_phase('first')
   #|                expect(page.locator('#trial-status')).to_contain_text('偏移方向', timeout=3000)
   #|                target = read_record(moving_key)['trial']['plan']['target']
-  #|                page.keyboard.press('ArrowLeft' if target == 'First' else 'ArrowRight')
+  #|                right = 'ArrowLeft' if target == 'First' else 'ArrowRight'
+  #|                wrong = 'ArrowRight' if target == 'First' else 'ArrowLeft'
+  #|                page.keyboard.press(right if correct else wrong)
   #|                expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
   #|            expect(page.locator('#trial-history')).to_be_focused()
   #|            shot('moving-history')
   #|            moving_saved = read_record(moving_key)['trial']
-  #|            assert len(moving_saved['attempts']) == 4
+  #|            assert len(moving_saved['attempts']) == 7
   #|            first = moving_saved['attempts'][0]
   #|            assert first['outcome'] == ['Valid', 'First'], first
   #|            assert 'gap_started_at' not in first and 'second_requested_at' not in first, first
   #|            directions = [attempt['plan_snapshot']['moving']['direction'] for attempt in moving_saved['attempts']]
-  #|            assert directions == ['Left', 'Right', 'Up', 'Down'], directions
+  #|            assert directions == ['Left', 'Right', 'Up', 'Down', 'Left', 'Right', 'Up'], directions
+  #|            assert moving_saved['staircase']['session']['responses'] == responses
+  #|            assert moving_saved['staircase']['session']['config']['step_domain'] == 'linear'
   #|            page.keyboard.press('Enter')
-  #|            expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 0 次')
+  #|            expect(page.locator('#session-result')).to_contain_text('有效 7 次，无效 0 次')
   #|            expect(page.locator('#session-result')).to_contain_text('移图结果')
+  #|            expect(page.locator('#session-result')).to_contain_text('阈值估计：0.948683°')
   #|            moving_json = json.loads(download('JSON', 'moving.json'))
   #|            assert moving_json['protocol'] == 'moving_gabor_direction_1afc_v1'
-  #|            assert moving_json['result']['stop_reason'] == 'plan_exhausted'
-  #|            assert moving_json['result']['threshold_reason'] == 'estimator_unavailable'
+  #|            result = moving_json['result']
+  #|            assert result['stop_reason'] == 'reversal_target'
+  #|            assert result['threshold_reason'] == 'estimated'
+  #|            assert result['threshold_unit'] == 'deg'
+  #|            assert abs(result['threshold'] - 0.9486832980505138) < 1e-12
   #|            download('CSV', 'moving.csv')
   #|            with (case / 'moving.csv').open(newline='') as stream:
   #|                moving_rows = list(csv.DictReader(stream))
-  #|            assert len(moving_rows) == 4
-  #|            assert [row['moving_direction'] for row in moving_rows] == ['left', 'right', 'up', 'down']
+  #|            assert len(moving_rows) == 7
+  #|            assert [row['moving_direction'] for row in moving_rows] == ['left', 'right', 'up', 'down', 'left', 'right', 'up']
   #|            assert all(row['key_mapping'] == 'left_down_to_left_key;right_up_to_right_key' for row in moving_rows)
+  #|            assert all(row['session_step'] in ('Hold', 'Decrease', 'Increase') for row in moving_rows)
   #|
   #|            # Crowding: two intervals, 5x5 E array, center target in one interval.
   #|            page.goto(origin + '/?mode=crowding&session=a')
@@ -164,33 +174,102 @@ let workflow =
   #|            expect(page.locator('#trial-start')).to_be_focused()
   #|            crowding_key = 'gabor-sight:crowding:v1:a' + suffix
   #|            assert read_record(crowding_key) is None
-  #|            for attempt in range(1, 5):
+  #|            for attempt, correct in enumerate(responses, 1):
   #|                activate(page.locator('#trial-start'))
   #|                for phase in ('first', 'gap', 'second'):
   #|                    wait_phase(phase)
   #|                expect(page.locator('#trial-status')).to_contain_text('中心格有 E', timeout=3000)
   #|                target = read_record(crowding_key)['trial']['plan']['target']
-  #|                page.keyboard.press('1' if target == 'First' else '2')
+  #|                right = '1' if target == 'First' else '2'
+  #|                wrong = '2' if target == 'First' else '1'
+  #|                page.keyboard.press(right if correct else wrong)
   #|                expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
   #|            expect(page.locator('#trial-history')).to_be_focused()
   #|            shot('crowding-history')
   #|            crowding_saved = read_record(crowding_key)['trial']
-  #|            assert len(crowding_saved['attempts']) == 4
+  #|            assert len(crowding_saved['attempts']) == 7
   #|            openings = [attempt['plan_snapshot']['crowding']['opening'] for attempt in crowding_saved['attempts']]
-  #|            assert openings == ['Right', 'Down', 'Left', 'Up'], openings
+  #|            assert openings == ['Right', 'Down', 'Left', 'Up', 'Right', 'Down', 'Left'], openings
+  #|            assert crowding_saved['staircase']['session']['responses'] == responses
   #|            page.keyboard.press('Enter')
-  #|            expect(page.locator('#session-result')).to_contain_text('有效 4 次，无效 0 次')
+  #|            expect(page.locator('#session-result')).to_contain_text('有效 7 次，无效 0 次')
   #|            expect(page.locator('#session-result')).to_contain_text('拥挤结果')
+  #|            expect(page.locator('#session-result')).to_contain_text('阈值估计：0.447214（Michelson 对比度）')
   #|            crowding_json = json.loads(download('JSON', 'crowding.json'))
   #|            assert crowding_json['protocol'] == 'crowding_letter_array_2ifc_v1'
-  #|            assert crowding_json['result']['stop_reason'] == 'plan_exhausted'
-  #|            assert crowding_json['result']['threshold_reason'] == 'estimator_unavailable'
+  #|            result = crowding_json['result']
+  #|            assert result['stop_reason'] == 'reversal_target'
+  #|            assert result['threshold_reason'] == 'estimated'
+  #|            assert result['threshold_unit'] == 'michelson_ratio'
+  #|            assert abs(result['threshold'] - 0.4472135954999579) < 1e-12
   #|            download('CSV', 'crowding.csv')
   #|            with (case / 'crowding.csv').open(newline='') as stream:
   #|                crowding_rows = list(csv.DictReader(stream))
-  #|            assert len(crowding_rows) == 4
-  #|            assert [row['crowding_opening'] for row in crowding_rows] == ['right', 'down', 'left', 'up']
+  #|            assert len(crowding_rows) == 7
+  #|            assert [row['crowding_opening'] for row in crowding_rows] == ['right', 'down', 'left', 'up', 'right', 'down', 'left']
   #|            assert all(row['grid_n'] == '5' for row in crowding_rows)
+  #|
+  #|            # Crowding opening direction: single interval, four-way opening answer.
+  #|            page.goto(origin + '/?mode=crowding-direction&session=a')
+  #|            expect(page.locator('#trial-session')).to_contain_text('拥挤方向识别')
+  #|            calibrate()
+  #|            activate(page.locator('#trial-practice'))
+  #|            wait_phase('first')
+  #|            stats = canvas_stats()
+  #|            assert stats and stats['non'] > 0 and stats['background'] == 188, stats
+  #|            shot('direction-first')
+  #|            expect(page.locator('#trial-status')).to_contain_text('中心 E 朝哪个方向开口', timeout=3000)
+  #|            page.keyboard.press('1')
+  #|            expect(page.locator('#trial-status')).to_contain_text('练习完成')
+  #|            expect(page.locator('#trial-start')).to_be_focused()
+  #|            direction_key = 'gabor-sight:crowding-direction:v1:a' + suffix
+  #|            assert read_record(direction_key) is None
+  #|            key_for = {'Right': '1', 'Down': '2', 'Left': '3', 'Up': '4'}
+  #|            following = {'Right': 'Down', 'Down': 'Left', 'Left': 'Up', 'Up': 'Right'}
+  #|            chosen_openings = []
+  #|            for attempt, correct in enumerate(responses, 1):
+  #|                activate(page.locator('#trial-start'))
+  #|                wait_phase('first')
+  #|                expect(page.locator('#trial-status')).to_contain_text('中心 E 朝哪个方向开口', timeout=3000)
+  #|                plan = read_record(direction_key)['trial']['plan']
+  #|                opening = plan['crowding']['opening']
+  #|                chosen = opening if correct else following[opening]
+  #|                chosen_openings.append(chosen)
+  #|                page.keyboard.press(key_for[chosen])
+  #|                expect(page.locator('#trial-status')).to_contain_text(f'第 {attempt} 次尝试')
+  #|            expect(page.locator('#trial-history')).to_be_focused()
+  #|            shot('direction-history')
+  #|            direction_saved = read_record(direction_key)['trial']
+  #|            assert len(direction_saved['attempts']) == 7
+  #|            first = direction_saved['attempts'][0]
+  #|            assert first['outcome'] == ['ValidOpening', 'Right'], first
+  #|            assert first['selected_opening'] == 'Right'
+  #|            assert 'gap_started_at' not in first and 'second_requested_at' not in first, first
+  #|            assert direction_saved['plan']['crowding_direction'] is True
+  #|            assert direction_saved['plan']['gap_ms'] == 0
+  #|            assert [a['selected_opening'] for a in direction_saved['attempts']] == chosen_openings
+  #|            assert direction_saved['staircase']['session']['responses'] == responses
+  #|            page.keyboard.press('Enter')
+  #|            expect(page.locator('#session-result')).to_contain_text('有效 7 次，无效 0 次')
+  #|            expect(page.locator('#session-result')).to_contain_text('拥挤方向结果')
+  #|            expect(page.locator('#session-result')).to_contain_text('阈值估计：0.447214（Michelson 对比度）')
+  #|            direction_json = json.loads(download('JSON', 'direction.json'))
+  #|            assert direction_json['protocol'] == 'crowding_opening_direction_4afc_v1'
+  #|            result = direction_json['result']
+  #|            assert result['stop_reason'] == 'reversal_target'
+  #|            assert result['threshold_reason'] == 'estimated'
+  #|            assert result['threshold_unit'] == 'michelson_ratio'
+  #|            assert result['opening_key_mapping'] == 'right:ArrowRight_or_1;down:ArrowDown_or_2;left:ArrowLeft_or_3;up:ArrowUp_or_4'
+  #|            assert abs(result['threshold'] - 0.4472135954999579) < 1e-12
+  #|            download('CSV', 'direction.csv')
+  #|            with (case / 'direction.csv').open(newline='') as stream:
+  #|                direction_rows = list(csv.DictReader(stream))
+  #|            assert len(direction_rows) == 7
+  #|            assert [row['crowding_opening'] for row in direction_rows] == ['right', 'down', 'left', 'up', 'right', 'down', 'left']
+  #|            assert [row['response_opening'] for row in direction_rows] == [value.lower() for value in chosen_openings]
+  #|            assert all(row['protocol'] == 'crowding_opening_direction_4afc_v1' for row in direction_rows)
+  #|            assert all(row['opening_key_mapping'] == 'right:ArrowRight_or_1;down:ArrowDown_or_2;left:ArrowLeft_or_3;up:ArrowUp_or_4' for row in direction_rows)
+  #|            assert all(row['selected'] == '' for row in direction_rows)
   #|
   #|            # Session b covers interruption, timeout and restart for the two new modes.
   #|            page.goto(origin + '/?mode=moving&session=b')
@@ -268,6 +347,34 @@ let workflow =
   #|            crowding_opening_state = timed_out['staircase']
   #|            assert timed_out.get('active') is None and timed_out['next_attempt_id'] == 1
   #|            shot('crowding-timeout')
+  #|
+  #|            page.goto(origin + '/?mode=crowding-direction&session=b')
+  #|            expect(page.locator('#trial-session')).to_contain_text('拥挤方向识别')
+  #|            calibrate()
+  #|            activate(page.locator('#trial-practice'))
+  #|            wait_phase('first')
+  #|            expect(page.locator('#trial-status')).to_contain_text('中心 E 朝哪个方向开口', timeout=3000)
+  #|            page.keyboard.press('1')
+  #|            expect(page.locator('#trial-status')).to_contain_text('练习完成')
+  #|            expect(page.locator('#trial-start')).to_be_focused()
+  #|            direction_b_key = 'gabor-sight:crowding-direction:v1:b' + suffix
+  #|            activate(page.locator('#trial-start'))
+  #|            wait_phase('first')
+  #|            expect(page.locator('#trial-status')).to_contain_text('中心 E 朝哪个方向开口', timeout=3000)
+  #|            expect(page.locator('#trial-status')).to_contain_text('应答窗口已过', timeout=5000)
+  #|            timed_out = read_record(direction_b_key)['trial']
+  #|            assert len(timed_out['attempts']) == 1
+  #|            assert timed_out['attempts'][0]['outcome'] == ['Invalid', 'ResponseTimeout']
+  #|            direction_b_plan = timed_out['plan']
+  #|            direction_b_state = timed_out['staircase']
+  #|            assert timed_out.get('active') is None and timed_out['next_attempt_id'] == 1
+  #|            page.reload()
+  #|            expect(page.locator('#trial-session')).to_contain_text('拥挤方向识别')
+  #|            reloaded = read_record(direction_b_key)['trial']
+  #|            assert reloaded['plan'] == direction_b_plan
+  #|            assert reloaded['staircase'] == direction_b_state
+  #|            assert len(reloaded['attempts']) == 1
+  #|            shot('direction-timeout')
   #|            context.close()
   #|            assert not errors, errors
   #|            (case / 'console.json').write_text(json.dumps(consoles))

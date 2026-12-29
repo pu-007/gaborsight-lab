@@ -14,6 +14,7 @@ fn TrainingMode::href(self : TrainingMode, slot : SessionSlot) -> String {
     SingleTarget => "?mode=single&session=" + slot.name()
     MovingGabor => "?mode=moving&session=" + slot.name()
     Crowding => "?mode=crowding&session=" + slot.name()
+    CrowdingDirection => "?mode=crowding-direction&session=" + slot.name()
   }
 }
 
@@ -49,6 +50,11 @@ fn training_links() -> @rabbita.Html {
         href=TrainingMode::Crowding.href(SessionA),
         escape=true,
         "进入拥挤训练",
+      ),
+      @html.a(
+        href=TrainingMode::CrowdingDirection.href(SessionA),
+        escape=true,
+        "进入拥挤方向识别",
       ),
     ],
   )

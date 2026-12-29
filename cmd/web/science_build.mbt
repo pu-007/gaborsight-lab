@@ -64,8 +64,20 @@ let science_040_build : ScienceBuild = {
 }
 
 ///|
+let science_050_build : ScienceBuild = {
+  revision: None,
+  artifact: Some({
+    version: "0.5.0",
+    kind: "registry",
+    sha256: "44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869",
+  }),
+}
+
+///|
 fn uses_science_session(build : ScienceBuild) -> Bool {
-  build == science_030_build || build == science_040_build
+  build == science_030_build ||
+  build == science_040_build ||
+  build == science_050_build
 }
 
 ///|

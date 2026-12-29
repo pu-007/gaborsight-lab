@@ -13,6 +13,7 @@ priv enum TrainingMode {
   ClearImage
   MovingGabor
   Crowding
+  CrowdingDirection
 }
 
 ///|

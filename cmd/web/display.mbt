@@ -12,7 +12,12 @@ extern "js" fn set_fullscreen(enter : Bool, done : (Bool, Bool) -> Unit) =
 
 ///|
 extern "js" fn focus_control(id : String) =
-  #| id => document.getElementById(id)?.focus()
+  #| id => {
+  #|   const target = document.getElementById(id);
+  #|   if (!target) return;
+  #|   target.focus();
+  #|   target.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  #| }
 
 ///|
 extern "js" fn root_is_fullscreen() -> Bool =

@@ -10,7 +10,7 @@ fn Interval::number(self : Interval) -> String {
 ///|
 fn AttemptOutcome::status(self : AttemptOutcome) -> String {
   match self {
-    Valid(_) => "valid"
+    Valid(_) | ValidOpening(_) => "valid"
     Invalid(_) => "invalid"
     InProgress => "open"
   }
@@ -72,6 +72,7 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   let clear = trial.plan.clear_stimulus is Some(_)
   let moving = trial.plan.moving is Some(_)
   let crowding = trial.plan.crowding is Some(_)
+  let direction = trial.plan.crowding_direction == Some(true)
   let valid = trial.accepted_responses
   let invalid = trial.attempts.length() - valid
   let stop = match trial.stop_reason() {
@@ -82,10 +83,17 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
     _ => "会话进行中。"
   }
   let estimate = session_estimate(trial)
+  let unit = if moving {
+    "°"
+  } else if crowding {
+    "（Michelson 对比度）"
+  } else {
+    ""
+  }
   let threshold = match estimate {
     Some(estimate) =>
       match estimate.threshold {
-        Some(value) => "阈值估计：" + round_six(value) + "。"
+        Some(value) => "阈值估计：" + round_six(value) + unit + "。"
         None => estimate_reason_message(estimate.reason)
       }
     None =>
@@ -97,6 +105,8 @@ fn result_view(trial : Trial, focusable~ : Bool = false) -> @rabbita.Html {
   }
   let mode = if moving {
     "移图"
+  } else if direction {
+    "拥挤方向"
   } else if crowding {
     "拥挤"
   } else {
@@ -213,6 +223,14 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
     }
     None => ()
   }
+  if trial.plan.crowding_direction == Some(true) {
+    result["opening_key_mapping"] = @json.to_json(
+      crowding_direction_key_mapping,
+    )
+    result["response_definition"] = @json.to_json(
+      "selected_opening records the answered centre-letter opening",
+    )
+  }
   match session_estimate(trial) {
     Some(estimate) => {
       result["threshold"] = optional_double_json(estimate.threshold)
@@ -228,13 +246,22 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
         estimate.used_reversal_count,
       )
       result["bound_hit_count"] = @json.to_json(estimate.bound_hit_count)
-      result["threshold_unit"] = @json.to_json("michelson_ratio")
+      result["threshold_unit"] = @json.to_json(
+        if moving is Some(_) {
+          "deg"
+        } else {
+          "michelson_ratio"
+        },
+      )
       result["staircase_algorithm_version"] = @json.to_json(
         @staircase.algorithm_version,
       )
       let staircase_stop : String? = trial_session_stop_reason(trial)
       result["staircase_stop_reason"] = optional_string_json(staircase_stop)
-      result["staircase_config"] = @json.to_json(single_session_config_record())
+      match trial_session_config(trial) {
+        Some(config) => result["staircase_config"] = @json.to_json(config)
+        None => ()
+      }
     }
     None => ()
   }
@@ -244,7 +271,11 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
       if moving is Some(_) {
         moving_protocol_id
       } else if crowding is Some(_) {
-        crowding_protocol_id
+        if trial.plan.crowding_direction == Some(true) {
+          crowding_direction_protocol_id
+        } else {
+          crowding_protocol_id
+        }
       } else if clear {
         clear_protocol_id
       } else {
@@ -351,11 +382,15 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
       "gap_deg", "key_mapping",
     ])
   }
+  let direction = trial.plan.crowding_direction == Some(true)
   if crowding {
     header.append([
       "protocol", "crowding_opening", "letter_size_deg", "gap_ratio", "center_spacing_deg",
       "edge_gap_deg", "grid_n", "contrast_definition",
     ])
+  }
+  if direction {
+    header.append(["response_opening", "opening_key_mapping"])
   }
   let session_pack = trial.staircase
     .map(fn(state) { state.session is Some(_) })
@@ -442,7 +477,11 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
         ])
       Some({ crowding: Some(condition), .. }) =>
         cells.append([
-          crowding_protocol_id,
+          if direction {
+            crowding_direction_protocol_id
+          } else {
+            crowding_protocol_id
+          },
           crowding_opening_name(condition.opening),
           condition.letter_size_deg.to_string(),
           condition.gap_ratio.to_string(),
@@ -453,10 +492,21 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
         ])
       _ => ()
     }
+    if direction {
+      let response = match attempt.selected_opening {
+        Some(opening) => crowding_opening_name(opening)
+        None => ""
+      }
+      cells.append([response, crowding_direction_key_mapping])
+    }
     if session_pack {
       match session_est {
         Some(estimate) => {
-          let config_json = @json.to_json(single_session_config_record()).stringify()
+          let config = match trial_session_config(trial) {
+            Some(config) => config
+            None => single_session_config_record()
+          }
+          let config_json = @json.to_json(config).stringify()
           let threshold_text = estimate.threshold
             .map(fn(value) { value.to_string() })
             .unwrap_or("")
@@ -536,10 +586,13 @@ fn session_history(
   let clear = trial.plan.clear_stimulus is Some(_)
   let moving = trial.plan.moving is Some(_)
   let crowding = trial.plan.crowding is Some(_)
+  let direction = trial.plan.crowding_direction == Some(true)
   let strength = if clear {
     "相对增量 Δ"
   } else if moving {
     "偏移幅值"
+  } else if direction {
+    "中心对比度"
   } else if crowding {
     "字母对比度"
   } else {
@@ -549,6 +602,8 @@ fn session_history(
     let target = match attempt.plan_snapshot {
       Some({ moving: Some(condition), .. }) =>
         "方向 " + moving_direction_name(condition.direction)
+      Some({ crowding: Some(condition), crowding_direction: Some(true), .. }) =>
+        "正确开口 " + crowding_opening_name(condition.opening)
       Some({ crowding: Some(_), .. }) =>
         "中心格时段 " + attempt.target.number()
       _ =>
@@ -562,6 +617,8 @@ fn session_history(
         } else {
           "有效 · 作答时段 " + choice.number()
         }
+      ValidOpening(opening) =>
+        "有效 · 作答开口 " + crowding_opening_name(opening)
       Invalid(reason) =>
         "无效 · " +
         (match reason {

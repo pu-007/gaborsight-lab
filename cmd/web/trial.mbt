@@ -14,6 +14,7 @@ fn synthetic_plan(target~ : Interval) -> TrialPlan {
     clear_stimulus: None,
     moving: None,
     crowding: None,
+    crowding_direction: None,
     stimulus_ms: 500,
     gap_ms: 200,
     response_ms: 1500,
@@ -167,6 +168,7 @@ fn trial_transition(
         interrupted_at: None,
         responded_at: None,
         selected: None,
+        selected_opening: None,
       }
       {
         ..state,
@@ -239,7 +241,8 @@ fn trial_transition(
       }
       match clock {
         FirstEnd =>
-          if state.plan.moving is Some(_) {
+          if state.plan.moving is Some(_) ||
+            state.plan.crowding_direction == Some(true) {
             let deadline = actual_at + state.plan.response_ms
             let attempt = {
               ..attempt,
@@ -273,6 +276,7 @@ fn trial_transition(
       }
     }
     Respond(id, selected, repeated, composing, responded_at) => {
+      guard state.plan.crowding_direction != Some(true) else { return state }
       guard !repeated && !composing && state.stage == Answer else {
         return state
       }
@@ -333,6 +337,69 @@ fn trial_transition(
         notice: "",
       }
     }
+    RespondOpening(id, opening, repeated, composing, responded_at) => {
+      guard state.plan.crowding_direction == Some(true) else { return state }
+      guard !repeated && !composing && state.stage == Answer else {
+        return state
+      }
+      guard state.active is Some(attempt) && attempt.id == id else {
+        return state
+      }
+      guard state.plan.crowding is Some(condition) else { return state }
+      guard responded_at.is_finite() && responded_at >= 0 else { return state }
+      let started = attempt.response_started_at.unwrap()
+      let deadline = attempt.response_deadline_at.unwrap()
+      guard responded_at >= started else { return state }
+      if responded_at >= deadline {
+        return invalid_attempt(state, ResponseTimeout, responded_at)
+      }
+      let before_staircase = state.staircase
+      let (
+        staircase_after,
+        step,
+        next_plan,
+        session_step,
+        session_moved,
+        session_reversal,
+      ) = match (before_staircase, advance) {
+        (Some(before), Some(apply)) => {
+          let result = apply(state.plan, before, opening == condition.opening)
+          (
+            Some(result.state),
+            Some(result.step),
+            result.next,
+            result.session_step,
+            result.session_moved,
+            result.session_reversal,
+          )
+        }
+        (None, _) => (None, None, None, None, None, None)
+        (Some(_), None) => return state
+      }
+      let finished = {
+        ..attempt,
+        outcome: ValidOpening(opening),
+        responded_at: Some(responded_at),
+        selected_opening: Some(opening),
+        staircase_after,
+        step,
+        session_step,
+        session_moved,
+        session_reversal,
+      }
+      let attempts = state.attempts.copy()
+      attempts.push(finished)
+      {
+        ..state,
+        stage: Complete,
+        staircase: staircase_after,
+        next_plan,
+        attempts,
+        active: None,
+        accepted_responses: state.accepted_responses + 1,
+        notice: "",
+      }
+    }
     Interrupt(reason, at) if state.active is Some(_) =>
       invalid_attempt(state, reason, at)
     Interrupt(_, _) => state
@@ -349,6 +416,16 @@ fn trial_key(
 ) -> TrialMsg? {
   guard state.stage == Answer && state.active is Some(attempt) else {
     return None
+  }
+  if state.plan.crowding_direction == Some(true) {
+    let opening = match key {
+      "ArrowRight" | "1" => CrowdingOpening::Right
+      "ArrowDown" | "2" => CrowdingOpening::Down
+      "ArrowLeft" | "3" => CrowdingOpening::Left
+      "ArrowUp" | "4" => CrowdingOpening::Up
+      _ => return None
+    }
+    return Some(RespondOpening(attempt.id, opening, repeat, composing, at))
   }
   let selected = match key {
     "1" => First

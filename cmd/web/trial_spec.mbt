@@ -46,6 +46,7 @@ priv enum AttemptOutcome {
   InProgress
   Invalid(InterruptReason)
   Valid(Interval)
+  ValidOpening(CrowdingOpening)
 }
 
 ///|
@@ -131,6 +132,7 @@ priv struct TrialPlan {
   clear_stimulus : ClearStimulus?
   moving : MovingCondition?
   crowding : CrowdingCondition?
+  crowding_direction : Bool?
   stimulus_ms : Double
   gap_ms : Double
   response_ms : Double
@@ -145,8 +147,11 @@ priv struct SessionConfigRecord {
   start_level : Double
   min_level : Double
   max_level : Double
-  decrease_ratio : Double
-  increase_ratio : Double
+  step_domain : String?
+  decrease_ratio : Double?
+  increase_ratio : Double?
+  decrease_step : Double?
+  increase_step : Double?
   target_reversals : Int32
   max_valid_trials : Int32
   discard_initial_reversals : Int32
@@ -259,6 +264,7 @@ priv struct TrialAttempt {
   interrupted_at : Double?
   responded_at : Double?
   selected : Interval?
+  selected_opening : CrowdingOpening?
 }
 
 ///|
@@ -284,6 +290,7 @@ priv enum TrialMsg {
   FramePresented(Int32, Interval, Double, Double, Bool)
   Boundary(Int32, TrialClock, Double, Double)
   Respond(Int32, Interval, Bool, Bool, Double)
+  RespondOpening(Int32, CrowdingOpening, Bool, Bool, Double)
   Interrupt(InterruptReason, Double)
 }
 
