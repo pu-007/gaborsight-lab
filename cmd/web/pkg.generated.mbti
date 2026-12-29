@@ -2,10 +2,15 @@
 package "pu-007/gaborsight-lab/cmd/web"
 
 import {
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn history_archive_live(String, String, Double) -> Bool
+
+pub fn history_page() -> @rabbita.Val[@html.Html]
 
 // Errors
 
