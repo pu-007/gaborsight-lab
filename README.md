@@ -37,7 +37,7 @@ moon build
 python3 -m http.server 4178 --bind 127.0.0.1
 ~~~
 
-打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science 0.4.0 和 Rabbita 0.18.0；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 0.1.0、0.2.0 与 0.3.0 会话保留只读查看入口。
+打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science 0.4.0 和 Rabbita 0.18.0；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 0.1.0、0.2.0 与 0.3.0 的单图、三图与清晰图像会话保留只读查看入口。
 
 浏览器回归在 WSL Linux 或 Linux CI 中进行。使用 Python 虚拟环境安装 `playwright==1.66.0` 和 Chromium，运行 `python tests/preview.py`。也可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试使用无头浏览器和隔离的临时配置。[复跑与视觉检查](docs/testing.md)
 

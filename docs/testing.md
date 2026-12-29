@@ -15,7 +15,7 @@ MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
 python -m http.server 4178 --bind 127.0.0.1
 ~~~
 
-打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.3.0 起构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键；旧 0.1.0、固定源码、0.2.0 与 0.3.0 记录保留原键，并从「查看旧会话」「查看 0.2.0 旧会话」或「查看 0.3.0 旧会话」只读查看、导出原始检查点与 JSON/CSV。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
+打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.3.0 起构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键；旧 0.1.0、固定源码、0.2.0 与 0.3.0 的单图、三图与清晰图像记录保留原键，并从「查看旧会话」「查看 0.2.0 旧会话」或「查看 0.3.0 旧会话」只读查看、导出原始检查点与 JSON/CSV（0.3.0 不含移图与拥挤模式）。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
 
 从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。`events` 是尚未创建的证据目录。当前构建下，单图、三图、清晰图像、移图与拥挤的下载复算都使用同一下载来源戳。
 
@@ -111,7 +111,7 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
 
 ## 复跑与下载复算
 
-在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。当前 0.3.0 依赖由 `scripts/science-stamp.mbtx check-registry` 在 CI 中核对实际下载 ZIP，并复跑单图（含新会话阈值估计）、三图、旧记录升级与五模式浏览器脚本。
+在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。当前 0.4.0 依赖由 `scripts/science-stamp.mbtx check-registry` 在 CI 中核对实际下载 ZIP，并复跑单图（含新会话阈值估计）、三图、旧记录升级与五模式浏览器脚本。
 
 在 WSL Linux 设置 `PYTHON` 为安装 Playwright 的 Linux Python 绝对路径，`CHROMIUM` 为 Chromium Headless Shell 的 Linux ELF 文件。CI 在 Linux 执行同一回归。每档新建浏览器配置，只有本档重启步骤复用配置。输出目录由脚本新建。合成样本只写入浏览器配置和证据目录。
 
