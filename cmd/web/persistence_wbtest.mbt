@@ -5,6 +5,7 @@ let test_storage : TrialStorage = {
   algorithm: "fixed",
   frequency_cpd: None,
   mode: SingleTarget,
+  config_fingerprint: None,
 }
 
 ///|

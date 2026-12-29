@@ -25,6 +25,7 @@ priv struct TrialStorage {
   algorithm : String
   frequency_cpd : Double?
   mode : TrainingMode
+  config_fingerprint : String?
 }
 
 ///|

@@ -25,7 +25,7 @@ fn SessionSlot::name(self : SessionSlot) -> String {
 ///|
 fn TrialStorage::key(self : TrialStorage) -> String {
   let base = self.legacy_key()
-  match self.build.artifact {
+  let with_build = match self.build.artifact {
     Some(value) => base + ":" + value.kind + ":" + value.sha256
     None if (self.mode == SingleTarget && self.build == triplet_legacy_build) ||
       (
@@ -34,6 +34,39 @@ fn TrialStorage::key(self : TrialStorage) -> String {
         self.build == training_source_build
       ) => base + ":source:" + self.build.revision.unwrap()
     None => base
+  }
+  match self.config_fingerprint {
+    Some(fingerprint) => with_build + ":cfg:" + fingerprint
+    None => with_build
+  }
+}
+
+///|
+/// Canonical storage identity for a mode, slot, build and configuration.
+/// Default standard configurations preserve the historical key exactly;
+/// changed configurations get a deterministic suffix so old records stay
+/// untouched and distinct configurations cannot collide.
+fn storage_for_config(
+  kind : ExperimentKind,
+  slot : SessionSlot,
+  build : ScienceBuild,
+  config : ExperimentConfig,
+) -> TrialStorage {
+  {
+    slot,
+    build,
+    algorithm: @two_interval.algorithm_version,
+    frequency_cpd: if kind.uses_frequency() {
+      Some(config.stimulus.frequency_cpd)
+    } else {
+      None
+    },
+    mode: kind.training_mode(),
+    config_fingerprint: if config_needs_suffix(config, slot) {
+      Some(config.fingerprint())
+    } else {
+      None
+    },
   }
 }
 
@@ -85,7 +118,97 @@ extern "js" fn write_trial_checkpoint(key : String, value : String) -> Bool =
   #| (key, value) => { try { localStorage.setItem(key, value); return true } catch (_) { return false } }
 
 ///|
-fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
+priv enum StorageConfigState {
+  ConfigAbsent
+  ConfigValid(ExperimentConfig)
+  ConfigInvalid
+}
+
+///|
+fn experiment_kind_for_mode(mode : TrainingMode) -> ExperimentKind? {
+  match mode {
+    SingleTarget => Some(Single)
+    ClearFullImage => Some(ClearFull)
+    MovingGabor => Some(Moving)
+    Crowding => Some(Crowding)
+    CrowdingDirection => Some(CrowdingDirection)
+    Triplet(protocol) =>
+      if protocol.is_full() {
+        Some(triplet_protocol_kind(protocol))
+      } else {
+        None
+      }
+    ClearImage => None
+  }
+}
+
+///|
+fn storage_config_state(
+  storage : TrialStorage,
+  snapshot : ExperimentConfig?,
+) -> StorageConfigState {
+  match experiment_kind_for_mode(storage.mode) {
+    None =>
+      match snapshot {
+        None => ConfigAbsent
+        Some(_) => ConfigInvalid
+      }
+    Some(kind) =>
+      match snapshot {
+        Some(config) =>
+          if config.kind != kind ||
+            config.protocol_id != kind.protocol_id() ||
+            config.protocol_version != 1 ||
+            !validate_config(config).is_empty() ||
+            storage.mode != kind.training_mode() ||
+            storage.frequency_cpd !=
+            (if kind.uses_frequency() {
+              Some(config.stimulus.frequency_cpd)
+            } else {
+              None
+            }) ||
+            (if config_needs_suffix(config, storage.slot) {
+              storage.config_fingerprint != Some(config.fingerprint())
+            } else {
+              storage.config_fingerprint is Some(_)
+            }) {
+            ConfigInvalid
+          } else {
+            ConfigValid(config)
+          }
+        None =>
+          if storage.config_fingerprint is Some(_) {
+            ConfigInvalid
+          } else {
+            let config = default_config_for(kind, storage.slot)
+            let config = match (kind.uses_frequency(), storage.frequency_cpd) {
+              (true, Some(frequency)) =>
+                {
+                  ..config,
+                  stimulus: { ..config.stimulus, frequency_cpd: frequency, },
+                }
+              _ => config
+            }
+            ConfigValid(config)
+          }
+      }
+  }
+}
+
+///|
+fn default_storage_config(storage : TrialStorage) -> ExperimentConfig? {
+  match storage_config_state(storage, None) {
+    ConfigValid(config) => Some(config)
+    _ => None
+  }
+}
+
+///|
+fn checkpoint_plan_with(
+  storage : TrialStorage,
+  plan : TrialPlan,
+  config : ExperimentConfig?,
+) -> Bool {
   guard plan.triplet.map(condition => condition.protocol) ==
     storage.mode.triplet() &&
     plan.source.build() == storage.build &&
@@ -102,24 +225,36 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
     guard plan.moving is None && plan.crowding is None && plan.triplet is None else {
       return false
     }
-    return clear_full_checkpoint_plan(clear_science_for(storage.build), plan)
+    let cfg = match config {
+      Some(config) => config
+      None => default_config_for(ClearFull, storage.slot)
+    }
+    return clear_full_checkpoint_plan(
+      clear_science_for(storage.build),
+      plan,
+      config=cfg,
+    )
   }
   if storage.mode == MovingGabor {
+    let cfg = match config {
+      Some(config) => config
+      None => default_config_for(Moving, storage.slot)
+    }
     guard plan.moving is Some(condition) &&
       plan.triplet is None &&
       plan.clear_stimulus is None &&
       plan.crowding is None &&
       plan.crowding_direction is None &&
       plan.contrast == condition.shift_deg &&
-      plan.contrast >= moving_min_deg &&
-      plan.contrast <= moving_max_deg &&
+      plan.contrast >= cfg.staircase.min_level &&
+      plan.contrast <= cfg.staircase.max_level &&
       plan.gap_ms == 0.0 &&
       plan.id > 0 &&
       plan.id <=
       (if storage.build == science_040_build {
         moving_plan_count
       } else {
-        moving_max_valid_trials
+        cfg.staircase.max_valid_trials
       }) &&
       plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
@@ -138,20 +273,30 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
       _ => return false
     }
     return plan ==
-      moving_plan(plan.id, cursor_state, plan.contrast, build=storage.build)
+      moving_plan(
+        plan.id,
+        cursor_state,
+        plan.contrast,
+        build=storage.build,
+        config=cfg,
+      )
   }
   if storage.mode == CrowdingDirection {
+    let cfg = match config {
+      Some(config) => config
+      None => default_config_for(CrowdingDirection, storage.slot)
+    }
     guard plan.crowding is Some(condition) &&
       plan.crowding_direction == Some(true) &&
       plan.triplet is None &&
       plan.clear_stimulus is None &&
       plan.moving is None &&
       plan.contrast == condition.contrast &&
-      plan.contrast >= crowding_min_contrast &&
-      plan.contrast <= crowding_max_contrast &&
+      plan.contrast >= cfg.staircase.min_level &&
+      plan.contrast <= cfg.staircase.max_level &&
       plan.gap_ms == 0.0 &&
       plan.id > 0 &&
-      plan.id <= crowding_max_valid_trials &&
+      plan.id <= cfg.staircase.max_valid_trials &&
       plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
       cursor < 2147483647 &&
@@ -174,23 +319,28 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
         cursor_state,
         plan.contrast,
         build=storage.build,
+        config=cfg,
       )
   }
   if storage.mode == Crowding {
+    let cfg = match config {
+      Some(config) => config
+      None => default_config_for(Crowding, storage.slot)
+    }
     guard plan.crowding is Some(condition) &&
       plan.crowding_direction is None &&
       plan.triplet is None &&
       plan.clear_stimulus is None &&
       plan.moving is None &&
       plan.contrast == condition.contrast &&
-      plan.contrast >= crowding_min_contrast &&
-      plan.contrast <= crowding_max_contrast &&
+      plan.contrast >= cfg.staircase.min_level &&
+      plan.contrast <= cfg.staircase.max_level &&
       plan.id > 0 &&
       plan.id <=
       (if storage.build == science_040_build {
         crowding_plan_count
       } else {
-        crowding_max_valid_trials
+        cfg.staircase.max_valid_trials
       }) &&
       plan.source.random_states is Some((cursor, _)) &&
       cursor > 0 &&
@@ -211,7 +361,13 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
       _ => return false
     }
     return plan ==
-      crowding_plan(plan.id, cursor_state, plan.contrast, build=storage.build)
+      crowding_plan(
+        plan.id,
+        cursor_state,
+        plan.contrast,
+        build=storage.build,
+        config=cfg,
+      )
   }
   guard plan.clear_stimulus is None &&
     plan.moving is None &&
@@ -225,23 +381,25 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
       return false
     }
     let protocol = condition.protocol
+    let cfg = match config {
+      Some(config) => config
+      None => default_config_for(triplet_protocol_kind(protocol), storage.slot)
+    }
     let mut spacing_lambda : Double? = None
     let mut id_limit : Int32 = single_plan_count
     if protocol.is_full() {
-      let config = triplet_session_config_record(protocol)
-      id_limit = config.max_valid_trials
+      id_limit = cfg.staircase.max_valid_trials
       if protocol.is_spacing() {
         guard condition.spacing is Some({ value, .. }) &&
-          valid_full_spacing(value) &&
-          value >= config.min_level &&
-          value <= config.max_level &&
-          plan.contrast == 0.4 else {
+          value >= cfg.staircase.min_level &&
+          value <= cfg.staircase.max_level &&
+          plan.contrast == cfg.stimulus.target_contrast else {
           return false
         }
         spacing_lambda = Some(value)
       } else {
-        guard plan.contrast >= config.min_level &&
-          plan.contrast <= config.max_level else {
+        guard plan.contrast >= cfg.staircase.min_level &&
+          plan.contrast <= cfg.staircase.max_level else {
           return false
         }
       }
@@ -269,11 +427,21 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
           session: None,
         },
         build=storage.build,
+        config=cfg,
       )
   }
-  plan.id > 0 &&
-  plan.contrast >= 0 &&
-  plan.contrast <= 1 &&
+  let cfg = match config {
+    Some(config) => config
+    None => default_config_for(Single, storage.slot)
+  }
+  let id_ok = if uses_science_session(storage.build) {
+    plan.id > 0 && plan.id <= cfg.staircase.max_valid_trials
+  } else {
+    plan.id > 0
+  }
+  id_ok &&
+  plan.contrast >= cfg.staircase.min_level &&
+  plan.contrast <= cfg.staircase.max_level &&
   plan.stimulus_ms.is_finite() &&
   plan.stimulus_ms > 0 &&
   plan.gap_ms.is_finite() &&
@@ -284,6 +452,11 @@ fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
   plan.max_frame_ms >= 0 &&
   plan.max_lateness_ms.is_finite() &&
   plan.max_lateness_ms >= 0
+}
+
+///|
+fn checkpoint_plan(storage : TrialStorage, plan : TrialPlan) -> Bool {
+  checkpoint_plan_with(storage, plan, default_storage_config(storage))
 }
 
 ///|
@@ -316,17 +489,24 @@ fn session_state_valid(
 }
 
 ///|
-fn plan_session_config(plan : TrialPlan) -> SessionConfigRecord {
-  if plan.moving is Some(_) {
-    moving_session_config_record()
-  } else if plan.crowding is Some(_) {
-    crowding_session_config_record()
-  } else if plan.triplet is Some(condition) {
-    triplet_session_config_record(condition.protocol)
-  } else if plan.clear_stimulus is Some(_) {
-    clear_session_config_record()
-  } else {
-    single_session_config_record()
+fn plan_session_config(
+  plan : TrialPlan,
+  config : ExperimentConfig?,
+) -> SessionConfigRecord {
+  match config {
+    Some(config) => config.staircase_record()
+    None =>
+      if plan.moving is Some(_) {
+        moving_session_config_record()
+      } else if plan.crowding is Some(_) {
+        crowding_session_config_record()
+      } else if plan.triplet is Some(condition) {
+        triplet_session_config_record(condition.protocol)
+      } else if plan.clear_stimulus is Some(_) {
+        clear_session_config_record()
+      } else {
+        single_session_config_record()
+      }
   }
 }
 
@@ -344,13 +524,28 @@ fn plan_supports_session(plan : TrialPlan) -> Bool {
 }
 
 ///|
-fn checkpoint_staircase(
+fn checkpoint_staircase_with(
   plan : TrialPlan,
   state : StaircaseState?,
   committed~ : Bool,
+  config : ExperimentConfig?,
 ) -> Bool {
   match (plan.source.random_states, state) {
-    (Some((before, after)), Some(state)) =>
+    (Some((before, after)), Some(state)) => {
+      let contrast_ok = match config {
+        Some(cfg) =>
+          match plan.triplet {
+            Some(condition) if condition.protocol.is_spacing() =>
+              state.contrast == cfg.stimulus.target_contrast
+            _ =>
+              state.contrast >= cfg.staircase.min_level &&
+              state.contrast <= cfg.staircase.max_level
+          }
+        None =>
+          state.contrast >= 0 &&
+          state.contrast <=
+          (if plan.moving is Some(_) { moving_max_deg } else { 1.0 })
+      }
       before > 0 &&
       before < 2147483647 &&
       after > 0 &&
@@ -358,37 +553,53 @@ fn checkpoint_staircase(
       state.cursor == (if committed { after } else { before }) &&
       state.streak >= 0 &&
       state.streak <= 2 &&
-      state.contrast >= 0 &&
-      state.contrast <=
-      (if plan.moving is Some(_) { moving_max_deg } else { 1.0 }) &&
+      contrast_ok &&
       (committed || state.contrast == plan.contrast) &&
       (match state.session {
         Some(_) =>
           plan_supports_session(plan) &&
-          session_state_valid(state, plan_session_config(plan))
+          session_state_valid(state, plan_session_config(plan, config))
         None => true
       }) &&
       (match (plan.triplet, state.spacing_lambda) {
-        (Some({ protocol, spacing: Some(spacing), .. }), Some(value)) if protocol.is_spacing() =>
-          (if protocol.is_full() {
-            valid_full_spacing(value)
-          } else {
-            valid_spacing(value)
-          }) &&
-          state.contrast == 0.4 &&
+        (Some({ protocol, spacing: Some(spacing), .. }), Some(value)) if protocol.is_spacing() => {
+          let spacing_ok = match config {
+            Some(cfg) =>
+              value.is_finite() &&
+              value >= cfg.staircase.min_level &&
+              value <= cfg.staircase.max_level
+            None =>
+              if protocol.is_full() {
+                valid_full_spacing(value)
+              } else {
+                valid_spacing(value)
+              }
+          }
+          let target = match config {
+            Some(cfg) => cfg.stimulus.target_contrast
+            None => 0.4
+          }
+          spacing_ok &&
+          state.contrast == target &&
           (committed || value == spacing.value)
+        }
         (Some({ protocol, spacing: Some(_), .. }), _) if protocol.is_spacing() =>
           false
         (_, None) => true
         _ => false
       })
+    }
     (None, None) => true
     _ => false
   }
 }
 
 ///|
-fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
+fn checkpoint_attempt_with(
+  plan : TrialPlan,
+  attempt : TrialAttempt,
+  config : ExperimentConfig?,
+) -> Bool {
   let outcome_matches_plan = match attempt.outcome {
     ValidOpening(_) => plan.crowding_direction == Some(true)
     Valid(_) => plan.crowding_direction != Some(true)
@@ -401,7 +612,12 @@ fn checkpoint_attempt(plan : TrialPlan, attempt : TrialAttempt) -> Bool {
   attempt.contrast == plan.contrast &&
   (if plan.triplet is Some(condition) {
     attempt.plan_snapshot == Some(plan) &&
-    checkpoint_staircase(plan, attempt.staircase_before, committed=false) &&
+    checkpoint_staircase_with(
+      plan,
+      attempt.staircase_before,
+      committed=false,
+      config,
+    ) &&
     (match attempt.calibration {
       Some(cal) =>
         try attempt.layout == Some(triplet_layout(cal, condition)) catch {
@@ -467,8 +683,17 @@ fn checkpoint_calibration(
 
 ///|
 fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
-  guard trial.frequency_cpd == storage.frequency_cpd &&
-    checkpoint_plan(storage, trial.plan) else {
+  let config : ExperimentConfig? = match
+    storage_config_state(storage, trial.config_snapshot) {
+    ConfigValid(config) => Some(config)
+    ConfigAbsent => None
+    ConfigInvalid => return false
+  }
+  let plan_ok = match config {
+    Some(_) => checkpoint_plan_with(storage, trial.plan, config)
+    None => checkpoint_plan(storage, trial.plan)
+  }
+  guard trial.frequency_cpd == storage.frequency_cpd && plan_ok else {
     return false
   }
   let session_expected = match storage.mode {
@@ -497,8 +722,14 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
     storage.build == triplet_legacy_build ||
     storage.build == training_source_build ||
     storage.build.artifact is Some(_)
-  if replay && !training_checkpoint(storage, trial) {
-    return false
+  if replay {
+    let replay_ok = match config {
+      Some(_) => training_checkpoint_with(storage, trial, config)
+      None => training_checkpoint(storage, trial)
+    }
+    if !replay_ok {
+      return false
+    }
   }
   let mut accepted = 0
   let mut last_committed = 0
@@ -514,7 +745,8 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
       ) &&
       (match attempt.plan_snapshot {
         Some(plan) =>
-          checkpoint_plan(storage, plan) && checkpoint_attempt(plan, attempt)
+          checkpoint_plan_with(storage, plan, config) &&
+          checkpoint_attempt_with(plan, attempt, config)
         None => !replay
       }) else {
       return false
@@ -552,25 +784,45 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
         !storage.needs_calibration() ||
         checkpoint_calibration(open, previous, triplet~)
       ) &&
-      checkpoint_attempt(trial.plan, open) &&
-      checkpoint_staircase(trial.plan, trial.staircase, committed=false)
+      checkpoint_attempt_with(trial.plan, open, config) &&
+      checkpoint_staircase_with(
+        trial.plan,
+        trial.staircase,
+        committed=false,
+        config,
+      )
     (Retry, None, None) =>
       terminal is Some({ outcome: Invalid(_), .. } as attempt) &&
       trial.next_attempt_id == trial.attempts.length() &&
       attempt.staircase_before == trial.staircase &&
-      checkpoint_attempt(trial.plan, attempt) &&
-      checkpoint_staircase(trial.plan, trial.staircase, committed=false)
+      checkpoint_attempt_with(trial.plan, attempt, config) &&
+      checkpoint_staircase_with(
+        trial.plan,
+        trial.staircase,
+        committed=false,
+        config,
+      )
     (Complete, None, next_plan) =>
       terminal is Some({ outcome: Valid(_) | ValidOpening(_), .. } as attempt) &&
       trial.next_attempt_id == trial.attempts.length() &&
       attempt.staircase_after == trial.staircase &&
-      checkpoint_attempt(trial.plan, attempt) &&
-      checkpoint_staircase(trial.plan, trial.staircase, committed=true) &&
+      checkpoint_attempt_with(trial.plan, attempt, config) &&
+      checkpoint_staircase_with(
+        trial.plan,
+        trial.staircase,
+        committed=true,
+        config,
+      ) &&
       (match next_plan {
         Some(next) =>
-          checkpoint_plan(storage, next) &&
+          checkpoint_plan_with(storage, next, config) &&
           next.id > trial.plan.id &&
-          checkpoint_staircase(next, trial.staircase, committed=false)
+          checkpoint_staircase_with(
+            next,
+            trial.staircase,
+            committed=false,
+            config,
+          )
         None => true
       })
     _ => false

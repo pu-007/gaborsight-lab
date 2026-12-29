@@ -209,6 +209,10 @@ priv struct LabSession {
   epoch : Int32
   trial : Trial
   practice : Trial?
+  practice_count : Int32
+  practice_completed : Int32
+  config : ExperimentConfig?
+  config_notice : String
   storage : TrialStorage?
   storage_blocked : Bool
   storage_notice : String
@@ -241,7 +245,7 @@ fn LabSession::can_practice(self : LabSession) -> Bool {
 
 ///|
 fn LabSession::practice_required(self : LabSession) -> Bool {
-  self.can_practice() && !(self.practice is Some({ stage: Complete, .. }))
+  self.can_practice() && self.practice_completed < self.practice_count
 }
 
 ///|
@@ -377,6 +381,7 @@ fn session_update(
   emit : @cmd.Emit[SessionMsg],
   renderer : TrialRenderer?,
   advance : StaircaseAdvance?,
+  practice_at : ((Int32) -> TrialPlan)?,
 ) -> (LabSession, @cmd.Cmd) {
   let cal_emit = emit.map(fn(msg) { Calibrate(msg) })
   let trial_emit = emit.map(fn(msg) { RunTrial(msg) })
@@ -501,9 +506,16 @@ fn session_update(
       }
       let running = if practice {
         let previous = state.practice.unwrap()
-        {
-          ..trial_state(previous.plan),
-          next_attempt_id: previous.next_attempt_id,
+        if previous.stage == Complete {
+          match practice_at {
+            Some(plan_at) => trial_state(plan_at(state.practice_completed + 1))
+            None => return (state, @cmd.none)
+          }
+        } else {
+          {
+            ..trial_state(previous.plan),
+            next_attempt_id: previous.next_attempt_id,
+          }
         }
       } else {
         state.trial
@@ -511,6 +523,20 @@ fn session_update(
       guard running.pending_plan() is Some(plan) &&
         state.epoch >= running.required_calibration_epoch else {
         return (state, @cmd.none)
+      }
+      if state.config is Some(cfg) {
+        match config_display_notice(cfg, inputs, display) {
+          Some(notice) => {
+            let failed = { ..running, notice, }
+            let state = if practice {
+              { ..state, practice: Some(failed), }
+            } else {
+              { ..state, trial: failed, }
+            }
+            return (state, trial_clear(renderer))
+          }
+          None => ()
+        }
       }
       let (prepare, _, _, _) = renderer
       let layout = match prepare(inputs, display, plan) {
@@ -583,7 +609,16 @@ fn session_update(
           practice_renderer(renderer),
           practice_emit,
         )
-        let next_state = { ..state, practice: Some(next), }
+        let completed = if running.stage != Complete && next.stage == Complete {
+          state.practice_completed + 1
+        } else {
+          state.practice_completed
+        }
+        let next_state = {
+          ..state,
+          practice: Some(next),
+          practice_completed: completed,
+        }
         return match next.stage {
           Complete =>
             (
@@ -696,16 +731,25 @@ fn trial_controls(
   let phase = session.phase()
   let state = if practice { session.practice.unwrap() } else { formal }
   let confirmed = session.calibration.confirmed is Some(_)
+  let display_notice = match
+    (session.config, session.calibration.confirmed, session.calibration.display) {
+    (Some(cfg), Some(inputs), Some(display)) =>
+      config_display_notice(cfg, inputs, display)
+    _ => None
+  }
   let can_start = confirmed &&
     session.epoch >= state.required_calibration_epoch &&
     session.pending_save is None &&
-    !session.practice_active()
+    !session.practice_active() &&
+    display_notice is None
   let label = match state.stage {
     Ready =>
-      if state.notice.is_empty() {
-        phase.description()
-      } else {
+      if !state.notice.is_empty() {
         state.notice
+      } else if display_notice is Some(notice) {
+        notice
+      } else {
+        phase.description()
       }
     Retry if can_start =>
       // Checkpoints saved before recalibration retain the original instruction.
@@ -805,6 +849,8 @@ fn trial_controls(
         on_click=emit(BeginPractice),
         if state.stage == Retry {
           "重试练习"
+        } else if state.stage == Complete {
+          "继续\{task}练习"
         } else {
           "开始\{task}练习"
         },
@@ -838,6 +884,17 @@ fn trial_controls(
         attrs=@html.Attrs::build().role("status"),
         phase.label(),
       ),
+      ..if !session.config_notice.is_empty() {
+        [
+          @html.p(
+            id="config-draft-notice",
+            class="warning",
+            session.config_notice,
+          ),
+        ]
+      } else {
+        []
+      },
       @html.div(
         id="trial-status",
         class=if clear && state.stage == Answer { "clear-answer" } else { "" },

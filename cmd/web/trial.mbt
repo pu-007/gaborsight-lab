@@ -28,9 +28,11 @@ fn trial_state(
   plan : TrialPlan,
   staircase? : StaircaseState,
   frequency_cpd? : Double,
+  config_snapshot? : ExperimentConfig,
 ) -> Trial {
   {
     frequency_cpd,
+    config_snapshot,
     stopped: None,
     plan,
     next_plan: None,
