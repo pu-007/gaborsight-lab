@@ -110,15 +110,7 @@ fn main {
   ignore(
     @process.run(
       args[3],
-      [
-        "-I",
-        "-c",
-        workflow,
-        args[1],
-        args[2],
-        args[4],
-        args[5],
-      ],
+      ["-I", "-c", workflow, args[1], args[2], args[4], args[5]],
       inherit_env=false,
       extra_env={ "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8" },
       accepted_exit_code=code => code == 0,
