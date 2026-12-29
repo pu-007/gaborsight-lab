@@ -537,7 +537,10 @@ async fn submit(
   scratch : String,
   login_env : Map[String, String],
 ) -> String {
-  let args = ["publish", "--frozen", "--target-dir", "\{scratch}/request"]
+  // The publish preflight extracts the candidate ZIP and runs `moon check`
+  // there without the prepared `.mooncakes` symlink. Keep --frozen off so
+  // that check can resolve the exact pinned dependencies from the registry.
+  let args = ["publish", "--target-dir", "\{scratch}/request"]
   if dry {
     args.push("--dry-run")
   }
