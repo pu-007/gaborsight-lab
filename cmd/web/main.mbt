@@ -441,6 +441,7 @@ fn main {
     let history = query_value("history")
     let legacy = history == "legacy"
     let training = match query_value("mode") {
+      "backup" => return backup_page()
       "single" => {
         if legacy {
           return legacy_history(single_storage(slot, single_legacy_build))

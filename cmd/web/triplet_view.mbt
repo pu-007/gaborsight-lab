@@ -69,6 +69,7 @@ fn training_links() -> @rabbita.Html {
         escape=true,
         "进入拥挤方向识别",
       ),
+      @html.a(href="?mode=backup", escape=true, "备份与恢复"),
     ],
   )
 }
