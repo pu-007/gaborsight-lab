@@ -1,7 +1,21 @@
 ///|
+fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
+  match storage_config_state(storage, trial.config_snapshot) {
+    ConfigInvalid => false
+    ConfigAbsent => training_checkpoint_with(storage, trial, None)
+    ConfigValid(config) =>
+      training_checkpoint_with(storage, trial, Some(config))
+  }
+}
+
+///|
 /// Start at the slot's seed. Each valid attempt advances once. Invalid
 /// attempts retain the expected draw, stimulus and staircase.
-fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
+fn training_checkpoint_with(
+  storage : TrialStorage,
+  trial : Trial,
+  config : ExperimentConfig?,
+) -> Bool {
   let (initial, plan_at, advance) : (
     StaircaseState,
     (Int32, StaircaseState) -> TrialPlan?,
@@ -26,27 +40,42 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
     }
     ClearFullImage => {
       guard storage.build == science_050_build else { return false }
+      let cfg = match config {
+        Some(config) => config
+        None => default_config_for(ClearFull, storage.slot)
+      }
       let science = clear_science_for(storage.build)
       (
-        clear_full_session_initial(storage.slot),
+        clear_full_session_initial(storage.slot, config=cfg),
         (id, state) => {
           clear_full_plan(
             science,
             id,
             try! @two_interval.State::new(state.cursor),
-            clear_reference,
+            cfg.stimulus.reference_contrast,
             state.contrast,
+            config=cfg,
           )
         },
         (plan, state, correct) => {
-          clear_full_advance(science, plan, state, correct)
+          clear_full_advance(science, plan, state, correct, config=cfg)
         },
       )
     }
     MovingGabor =>
-      if storage.build == science_040_build {
+      if storage.build == science_040_build ||
+        storage.build == science_050_build {
+        let cfg = match config {
+          Some(config) => config
+          None => default_config_for(Moving, storage.slot)
+        }
+        let session = storage.build == science_050_build
         (
-          moving_initial(storage.slot),
+          if session {
+            moving_session_initial(storage.slot, config=cfg)
+          } else {
+            moving_initial(storage.slot, config=cfg)
+          },
           (id, state) => {
             Some(
               moving_plan(
@@ -54,33 +83,33 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
                 try! @two_interval.State::new(state.cursor),
                 state.contrast,
                 build=storage.build,
+                config=cfg,
               ),
             )
           },
-          moving_advance,
-        )
-      } else if storage.build == science_050_build {
-        (
-          moving_session_initial(storage.slot),
-          (id, state) => {
-            Some(
-              moving_plan(
-                id,
-                try! @two_interval.State::new(state.cursor),
-                state.contrast,
-                build=storage.build,
-              ),
-            )
+          if session {
+            moving_session_advance_with(cfg)
+          } else {
+            moving_advance
           },
-          moving_session_advance,
         )
       } else {
         return false
       }
     Crowding =>
-      if storage.build == science_040_build {
+      if storage.build == science_040_build ||
+        storage.build == science_050_build {
+        let cfg = match config {
+          Some(config) => config
+          None => default_config_for(Crowding, storage.slot)
+        }
+        let session = storage.build == science_050_build
         (
-          crowding_initial(storage.slot),
+          if session {
+            crowding_session_initial(storage.slot, config=cfg)
+          } else {
+            crowding_initial(storage.slot, config=cfg)
+          },
           (id, state) => {
             Some(
               crowding_plan(
@@ -88,33 +117,27 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
                 try! @two_interval.State::new(state.cursor),
                 state.contrast,
                 build=storage.build,
+                config=cfg,
               ),
             )
           },
-          crowding_advance,
-        )
-      } else if storage.build == science_050_build {
-        (
-          crowding_session_initial(storage.slot),
-          (id, state) => {
-            Some(
-              crowding_plan(
-                id,
-                try! @two_interval.State::new(state.cursor),
-                state.contrast,
-                build=storage.build,
-              ),
-            )
+          if session {
+            crowding_session_advance_with(cfg)
+          } else {
+            crowding_advance
           },
-          crowding_session_advance,
         )
       } else {
         return false
       }
     CrowdingDirection => {
       guard storage.build == science_050_build else { return false }
+      let cfg = match config {
+        Some(config) => config
+        None => default_config_for(CrowdingDirection, storage.slot)
+      }
       (
-        crowding_direction_initial(storage.slot),
+        crowding_direction_initial(storage.slot, config=cfg),
         (id, state) => {
           Some(
             crowding_direction_plan(
@@ -122,32 +145,45 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
               try! @two_interval.State::new(state.cursor),
               state.contrast,
               build=storage.build,
+              config=cfg,
             ),
           )
         },
-        crowding_direction_advance,
+        crowding_direction_advance_with(cfg),
       )
     }
-    Triplet(protocol) =>
+    Triplet(protocol) => {
+      let cfg = match config {
+        Some(config) => config
+        None =>
+          default_config_for(triplet_protocol_kind(protocol), storage.slot)
+      }
       (
         if protocol.is_full() {
-          triplet_session_initial(protocol, storage.slot)
+          triplet_session_initial(protocol, storage.slot, config=cfg)
         } else {
-          triplet_initial(protocol, storage.slot)
+          triplet_initial(protocol, storage.slot, config=cfg)
         },
         (id, state) => {
-          Some(triplet_plan(protocol, id, state, build=storage.build))
+          Some(
+            triplet_plan(protocol, id, state, build=storage.build, config=cfg),
+          )
         },
         if protocol.is_full() {
-          triplet_session_advance
+          triplet_session_advance_with(cfg)
         } else {
           triplet_advance
         },
       )
-    SingleTarget =>
+    }
+    SingleTarget => {
+      let cfg = match config {
+        Some(config) => config
+        None => default_config_for(Single, storage.slot)
+      }
       if uses_science_session(storage.build) {
         (
-          single_session_initial(storage.slot),
+          single_session_initial(storage.slot, config=cfg),
           (id, state) => {
             Some(
               single_plan(
@@ -155,10 +191,11 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
                 try! @two_interval.State::new(state.cursor),
                 state.contrast,
                 build=storage.build,
+                config=cfg,
               ),
             )
           },
-          single_session_advance,
+          single_session_advance_with(cfg),
         )
       } else {
         (
@@ -170,12 +207,14 @@ fn training_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
                 try! @two_interval.State::new(state.cursor),
                 state.contrast,
                 build=storage.build,
+                config=cfg,
               ),
             )
           },
           single_advance,
         )
       }
+    }
   }
   let mut state = initial
   let mut pending = plan_at(1, state)

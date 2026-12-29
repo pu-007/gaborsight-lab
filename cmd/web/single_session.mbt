@@ -173,13 +173,20 @@ fn trial_session_config(trial : Trial) -> SessionConfigRecord? {
 }
 
 ///|
-fn single_session_initial(slot : SessionSlot) -> StaircaseState {
-  let config = single_session_config_record()
+fn single_session_initial(
+  slot : SessionSlot,
+  config? : ExperimentConfig,
+) -> StaircaseState {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Single, slot)
+  }
   let base = single_initial(slot)
   {
     ..base,
-    contrast: config.start_level,
-    session: Some(new_session_record(config)),
+    cursor: config.initial_seed(slot, 1L, 30000L),
+    contrast: config.staircase.start_level,
+    session: Some(new_session_record(config.staircase_record())),
   }
 }
 
@@ -274,16 +281,29 @@ fn session_advance_with(
 }
 
 ///|
+fn single_session_advance_with(config : ExperimentConfig) -> StaircaseAdvance {
+  (plan, before, correct) => {
+    session_advance_with(plan, before, correct, config.staircase_record(), (
+      id,
+      cursor,
+      contrast,
+    ) => {
+      Some(
+        single_plan(id, cursor, contrast, build=plan.source.build(), config~),
+      )
+    })
+  }
+}
+
+///|
 fn single_session_advance(
   plan : TrialPlan,
   before : StaircaseState,
   correct : Bool,
 ) -> StaircaseAdvanceResult {
-  session_advance_with(plan, before, correct, single_session_config_record(), (
-    id,
-    cursor,
-    contrast,
-  ) => Some(single_plan(id, cursor, contrast, build=plan.source.build())))
+  single_session_advance_with(default_config_for(Single, SessionA))(
+    plan, before, correct,
+  )
 }
 
 ///|

@@ -271,6 +271,9 @@ priv struct TrialAttempt {
 #derive(Eq, ToJson, FromJson)
 priv struct Trial {
   frequency_cpd : Double?
+  /// Immutable experiment configuration snapshot for this session. Older
+  /// checkpoints without this field keep their original fixed interpretation.
+  config_snapshot : ExperimentConfig?
   stopped : Bool?
   plan : TrialPlan
   next_plan : TrialPlan?
@@ -307,6 +310,7 @@ declare fn trial_state(
   plan : TrialPlan,
   staircase? : StaircaseState,
   frequency_cpd? : Double,
+  config_snapshot? : ExperimentConfig,
 ) -> Trial
 
 ///|

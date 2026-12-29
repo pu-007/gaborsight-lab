@@ -7,6 +7,7 @@ fn single_plan(
   cursor : @two_interval.State,
   contrast : Double,
   build~ : ScienceBuild,
+  config? : ExperimentConfig,
 ) -> TrialPlan {
   let plan = cursor.plan()
   let target = if plan.target_interval == @two_interval.First {
@@ -20,7 +21,11 @@ fn single_plan(
     algorithm_version: @two_interval.algorithm_version,
     random_states: Some((plan.state_before.value, plan.state_after.value)),
   }
-  { ..synthetic_plan(target~), id, source, contrast, }
+  let base = { ..synthetic_plan(target~), id, source, contrast, }
+  match config {
+    Some(cfg) => apply_plan_timing(base, cfg)
+    None => base
+  }
 }
 
 ///|
@@ -80,7 +85,23 @@ fn single_advance(
 }
 
 ///|
-fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
+fn single_renderer(
+  frequency_cpd : Double,
+  config? : ExperimentConfig,
+) -> TrialRenderer {
+  let cfg = match config {
+    Some(cfg) => cfg
+    None => default_config_for(Single, SessionA)
+  }
+  let frequency = match config {
+    Some(cfg) => cfg.stimulus.frequency_cpd
+    None => frequency_cpd
+  }
+  let sigma_u = cfg.stimulus.sigma_u_deg
+  let sigma_v = cfg.stimulus.sigma_v_deg
+  let direction = cfg.stimulus.direction_deg
+  let phase = cfg.stimulus.phase_deg
+  let background_linear = cfg.stimulus.background_linear
   let mut target = First
   let prepare_frame = (inputs : Inputs, display : Display, plan : TrialPlan) => {
     target = plan.target
@@ -94,7 +115,7 @@ fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
         reference_px=inputs.card_pixels,
         distance_mm=inputs.distance_mm,
       )
-      let background = @photometry.LinearLight::new(0.5)
+      let background = @photometry.LinearLight::new(background_linear)
       let window : @frame.Window = {
         left_px: left,
         top_px: top,
@@ -108,11 +129,11 @@ fn single_renderer(frequency_cpd : Double) -> TrialRenderer {
           canvas_height_px=height,
           window~,
           target={
-            frequency_cpd,
-            sigma_u_deg: 0.25,
-            sigma_v_deg: 0.5,
-            direction_deg: 0,
-            phase_deg: 0,
+            frequency_cpd: frequency,
+            sigma_u_deg: sigma_u,
+            sigma_v_deg: sigma_v,
+            direction_deg: direction,
+            phase_deg: phase,
             contrast,
           },
           background~,
@@ -239,14 +260,7 @@ extern "js" fn single_clear_pixels() =
 
 ///|
 fn single_storage(slot : SessionSlot, build : ScienceBuild) -> TrialStorage {
-  let frequency_cpd = if slot == SessionB { 4.0 } else { 2.0 }
-  {
-    slot,
-    build,
-    algorithm: @two_interval.algorithm_version,
-    frequency_cpd: Some(frequency_cpd),
-    mode: SingleTarget,
-  }
+  storage_for_config(Single, slot, build, default_config_for(Single, slot))
 }
 
 ///|
@@ -265,33 +279,56 @@ fn single_initial(slot : SessionSlot) -> StaircaseState {
 }
 
 ///|
-fn single_training(slot : SessionSlot, build : ScienceBuild) -> Training {
-  let storage = single_storage(slot, build)
+fn single_training(
+  slot : SessionSlot,
+  build : ScienceBuild,
+  config? : ExperimentConfig,
+) -> Training {
+  let config = match config {
+    Some(config) => config
+    None => default_config_for(Single, slot)
+  }
+  let storage = storage_for_config(Single, slot, build, config)
   let frequency_cpd = storage.frequency_cpd.unwrap()
   let session_build = uses_science_session(build)
   let initial = if session_build {
-    single_session_initial(slot)
+    single_session_initial(slot, config~)
   } else {
     single_initial(slot)
   }
   let seed = initial.cursor
   let start = try! @two_interval.State::new(seed)
-  let practice_seed = try! @two_interval.State::new(23L)
-  let practice = single_plan(1, practice_seed, 0.6, build~)
-  let fresh = trial_state(
-    single_plan(1, start, initial.contrast, build~),
-    staircase=initial,
-    frequency_cpd~,
+  let practice_at : (Int32) -> TrialPlan = index => {
+    let seed_value = config.practice_seed + (index - 1).to_int64()
+    let practice_seed = try! @two_interval.State::new(seed_value)
+    single_plan(1, practice_seed, config.practice_level(0.6), build~, config~)
+  }
+  let practice = practice_at(1)
+  let fresh = trial_with_config_snapshot(
+    trial_state(
+      single_plan(1, start, initial.contrast, build~, config~),
+      staircase=initial,
+      frequency_cpd~,
+    ),
+    config,
+    slot,
   )
   {
     storage,
     fresh,
     practice,
-    renderer: single_renderer(frequency_cpd),
+    practice_at,
+    practice_count: config.practice_trials,
+    renderer: single_renderer(frequency_cpd, config~),
     advance: if session_build {
-      single_session_advance
+      if config == default_config_for(Single, slot) {
+        single_session_advance
+      } else {
+        single_session_advance_with(config)
+      }
     } else {
       single_advance
     },
+    config: Some(config),
   }
 }

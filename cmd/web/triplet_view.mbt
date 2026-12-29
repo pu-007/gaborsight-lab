@@ -69,6 +69,22 @@ fn training_links() -> @rabbita.Html {
         escape=true,
         "进入拥挤方向识别",
       ),
+      ..[
+        Single,
+        ClearFull,
+        TripletCenterContrast,
+        TripletFlankerSpacing,
+        TripletUnflankedControl,
+        Moving,
+        Crowding,
+        CrowdingDirection,
+      ].map(kind => {
+        @html.a(
+          href=kind.config_href(SessionA),
+          escape=true,
+          "实验配置 · " + kind.label(),
+        )
+      }),
     ],
   )
 }
