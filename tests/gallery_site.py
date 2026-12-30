@@ -35,6 +35,7 @@ import sys
 import tempfile
 import threading
 import urllib.request
+import xml.etree.ElementTree as ET
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -120,6 +121,8 @@ def check_content_contracts(html: str) -> None:
         "垂直偏移时参考左右排列",
         "向左 / 向下按 ← 或 1，向右 / 向上按 → 或 2",
         "两段各显示一枚 Gabor",
+        "进入该有效试次的会话，含本次结束者",
+        "17e22c5",
     ]
     for needle in required:
         if needle not in html:
@@ -134,6 +137,9 @@ def check_content_contracts(html: str) -> None:
         "每次呈现一枚清晰、一枚更淡",
         "双对数折线图",
         "双对数纵轴",
+        "尚未结束",
+        "Hero 使用内联 SVG",
+        "全体曲线随次数下降",
     ]
     for needle in forbidden:
         if needle in html:
@@ -896,11 +902,11 @@ def check_content_in_dom(page):
     robust_text = robust.inner_text()
     for needle in [
         "79%", "95.5%", "99.5%", "0.0667", "0.0623", "0.0420",
-        "尚未结束", "曲线有波动",
+        "进入该有效试次的会话，含本次结束者", "n=108/76", "曲线有波动",
     ]:
         if needle not in robust_text:
             raise GalleryFailure(f"FIG.04 body missing {needle!r}")
-    for bad in ["整体误差", "提高估计率与 RMSE"]:
+    for bad in ["整体误差", "提高估计率与 RMSE", "尚未结束", "全体曲线随次数下降"]:
         if bad in robust_text:
             raise GalleryFailure(f"FIG.04 body still claims {bad!r}")
     robust_trigger = page.locator(
@@ -920,10 +926,13 @@ def check_content_in_dom(page):
             if key == "desc"
             else ["79.0%", "95.5%", "99.5%", "158/200", "199/200"]
         )
-        for needle in rate_needles + ["0.0667", "0.0623", "0.0420", "尚未结束"]:
+        for needle in rate_needles + [
+            "0.0667", "0.0623", "0.0420",
+            "进入该有效试次的会话，含本次结束者",
+        ]:
             if needle not in text:
                 raise GalleryFailure(f"FIG.04 {key} missing {needle!r}")
-        for bad in ["整体误差", "提高估计率与 RMSE"]:
+        for bad in ["整体误差", "提高估计率与 RMSE", "尚未结束", "全体曲线随次数下降"]:
             if bad in text:
                 raise GalleryFailure(f"FIG.04 {key} still claims {bad!r}")
 
@@ -1178,12 +1187,16 @@ def lightbox_geometry(page):
           };
           const wrap = document.getElementById('lightbox-image-wrap');
           const img = document.getElementById('lightbox-image');
+         const caption = document.querySelector('.lightbox-caption');
+         const hint = document.getElementById('lightbox-scroll-hint');
           const cs = getComputedStyle(wrap);
           return {
             viewport: [innerWidth, innerHeight],
             toolbar: rect('.lightbox-toolbar'),
             wrap: rect('#lightbox-image-wrap'),
             caption: rect('.lightbox-caption'),
+           title: rect('#lightbox-title'),
+           hint: rect('#lightbox-scroll-hint'),
             image: rect('#lightbox-image'),
             prev: rect('#lightbox-prev'),
             next: rect('#lightbox-next'),
@@ -1197,6 +1210,19 @@ def lightbox_geometry(page):
             wrapClient: [wrap.clientWidth, wrap.clientHeight],
             wrapScroll: [wrap.scrollWidth, wrap.scrollHeight],
             scrollPos: [wrap.scrollLeft, wrap.scrollTop],
+           captionScroll: [caption.scrollTop, caption.scrollLeft],
+           captionScrollMax: [
+             caption.scrollHeight - caption.clientHeight,
+             caption.scrollWidth - caption.clientWidth,
+           ],
+           captionClient: [caption.clientWidth, caption.clientHeight],
+           hintHidden: hint.hidden,
+           hintText: hint.textContent || '',
+           wrapDescribedBy: wrap.getAttribute('aria-describedby') || '',
+           counter: document.getElementById('lightbox-counter').textContent.trim(),
+           active: document.activeElement
+             ? (document.activeElement.id || document.activeElement.tagName)
+             : '',
             padding: [
               parseFloat(cs.paddingLeft), parseFloat(cs.paddingTop),
               parseFloat(cs.paddingRight), parseFloat(cs.paddingBottom),
@@ -1218,6 +1244,13 @@ def assert_toolbar_layout(state, label):
         )
     if wrap["width"] < 80 or wrap["height"] < 30:
         raise GalleryFailure(f"{label}: lightbox canvas too small: {wrap}")
+    hint = state.get("hint")
+    if (
+        hint is not None
+        and not state.get("hintHidden", True)
+        and hint["bottom"] > wrap["top"] + 1
+    ):
+        raise GalleryFailure(f"{label}: scroll hint overlaps the canvas")
     for key in ("prev", "next", "close", "fit", "actual", "top"):
         button = state[key]
         if button is None:
@@ -1234,11 +1267,40 @@ def assert_toolbar_layout(state, label):
 
 def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
     configurations = [
-        ("desktop", {"width": 1440, "height": 900}, 1, "fit"),
-        ("mobile", {"width": 390, "height": 844}, 1, "actual"),
-        ("zoom200", {"width": 720, "height": 450}, 2, "actual"),
+        ("desktop", {"width": 1440, "height": 900}, 1, "fit", False),
+        ("mobile", {"width": 390, "height": 844}, 1, "actual", True),
+        ("zoom200", {"width": 720, "height": 450}, 2, "actual", True),
     ]
-    for label, viewport, dpr, expected_default in configurations:
+
+    def record(page, name):
+        if screenshots is not None:
+            shot(page, screenshots, name)
+
+    def assert_scroll_reset(state, label, context_label):
+        if abs(state["scrollPos"][0]) > 0.5 or abs(state["scrollPos"][1]) > 0.5:
+            raise GalleryFailure(
+                f"{label}: {context_label} did not reset image scroll: "
+                f"{state['scrollPos']}"
+            )
+        if (
+            abs(state["captionScroll"][0]) > 0.5
+            or abs(state["captionScroll"][1]) > 0.5
+        ):
+            raise GalleryFailure(
+                f"{label}: {context_label} did not reset caption scroll: "
+                f"{state['captionScroll']}"
+            )
+
+    def assert_title_visible(state, label, context_label):
+        title = state["title"]
+        caption = state["caption"]
+        if title["top"] < caption["top"] - 1 or title["bottom"] > caption["bottom"] + 1:
+            raise GalleryFailure(
+                f"{label}: {context_label} left the title clipped in the caption: "
+                f"title={title}, caption={caption}"
+            )
+
+    for label, viewport, dpr, expected_default, expect_overflow in configurations:
         context = browser.new_context(
             viewport=viewport,
             device_scale_factor=dpr,
@@ -1280,19 +1342,35 @@ def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
             if (state["actualPressed"] == "true") != (expected_default == "actual"):
                 raise GalleryFailure(f"{label}: actual aria-pressed does not match default")
             assert_toolbar_layout(state, label)
+            if state["hintHidden"] != (not expect_overflow):
+                raise GalleryFailure(
+                    f"{label}: initial scroll hint visibility mismatch: "
+                    f"hidden={state['hintHidden']}, overflow={expect_overflow}"
+                )
+            if expect_overflow:
+                if "上一张" not in state["hintText"] or "下一张" not in state["hintText"]:
+                    raise GalleryFailure(
+                        f"{label}: horizontal scroll hint lacks toolbar switch guidance: "
+                        f"{state['hintText']!r}"
+                    )
+                if "lightbox-scroll-hint" not in state["wrapDescribedBy"]:
+                    raise GalleryFailure(
+                        f"{label}: overflow canvas is not described by the scroll hint"
+                    )
             if state["image"]["top"] < state["wrap"]["top"] + state["padding"][1] - 1.5:
                 raise GalleryFailure(f"{label}: image top clipped at initial scroll")
             if state["image"]["left"] < state["wrap"]["left"] + state["padding"][0] - 1.5:
                 raise GalleryFailure(f"{label}: image left clipped at initial scroll")
-            if screenshots is not None and expected_default == "actual":
-                shot(page, screenshots, f"lightbox-fig4-{label}-actual")
-            if screenshots is not None and expected_default == "fit":
-                shot(page, screenshots, f"lightbox-fig4-{label}-fit")
+            if expected_default == "actual":
+                record(page, f"lightbox-fig4-{label}-actual")
+            else:
+                record(page, f"lightbox-fig4-{label}-fit")
 
             page.locator("#lightbox-zoom-fit").click()
             page.wait_for_function(
                 "document.getElementById('lightbox').dataset.zoom === 'fit'"
             )
+            page.wait_for_timeout(80)
             fit_state = lightbox_geometry(page)
             assert_toolbar_layout(fit_state, f"{label}-fit")
             inner_width = (
@@ -1307,13 +1385,29 @@ def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
                 )
             if fit_state["fitPressed"] != "true" or fit_state["actualPressed"] != "false":
                 raise GalleryFailure(f"{label}: fit button state wrong")
-            if screenshots is not None and expected_default == "actual":
-                shot(page, screenshots, f"lightbox-fig4-{label}-fit")
+            if not fit_state["hintHidden"]:
+                raise GalleryFailure(f"{label}: fit mode should hide the horizontal scroll hint")
+            if fit_state["wrapDescribedBy"]:
+                raise GalleryFailure(f"{label}: fit canvas still references the scroll hint")
+            assert_scroll_reset(fit_state, label, "fit switch")
+            if expect_overflow:
+                fit_canvas_height = (
+                    fit_state["image"]["height"]
+                    + fit_state["padding"][1]
+                    + fit_state["padding"][3]
+                )
+                if fit_state["wrap"]["height"] > fit_canvas_height + 2.5:
+                    raise GalleryFailure(
+                        f"{label}: small-screen fit leaves an empty black band: "
+                        f"wrap={fit_state['wrap']['height']}, image={fit_canvas_height}"
+                    )
+            record(page, f"lightbox-fig4-{label}-fit")
 
             page.locator("#lightbox-zoom-actual").click()
             page.wait_for_function(
                 "document.getElementById('lightbox').dataset.zoom === 'actual'"
             )
+            page.wait_for_timeout(80)
             actual_state = lightbox_geometry(page)
             assert_toolbar_layout(actual_state, f"{label}-actual")
             if abs(actual_state["image"]["width"] - actual_state["natural"][0]) > 3:
@@ -1323,10 +1417,24 @@ def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
                 )
             if actual_state["fitPressed"] != "false" or actual_state["actualPressed"] != "true":
                 raise GalleryFailure(f"{label}: actual button state wrong")
-            if screenshots is not None and label == "mobile":
-                shot(page, screenshots, f"lightbox-fig4-{label}-actual-top")
+            if expect_overflow:
+                if actual_state["wrapScroll"][0] <= actual_state["wrapClient"][0] + 1:
+                    raise GalleryFailure(
+                        f"{label}: expected FIG.04 to overflow horizontally at actual size: "
+                        f"scroll={actual_state['wrapScroll'][0]}, "
+                        f"client={actual_state['wrapClient'][0]}"
+                    )
+                if actual_state["hintHidden"]:
+                    raise GalleryFailure(f"{label}: overflow canvas hides its scroll hint")
+                if "lightbox-scroll-hint" not in actual_state["wrapDescribedBy"]:
+                    raise GalleryFailure(f"{label}: overflow canvas lost aria-describedby")
+            else:
+                if not actual_state["hintHidden"]:
+                    raise GalleryFailure(f"{label}: non-overflow desktop canvas shows scroll hint")
+            record(page, f"lightbox-fig4-{label}-actual-top")
 
             page.locator("#lightbox-image-wrap").focus()
+            page.wait_for_timeout(40)
             page.keyboard.press("End")
             page.wait_for_timeout(80)
             page.keyboard.press("Home")
@@ -1342,40 +1450,144 @@ def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
                     f"{label}: image top clipped after Home in the scroll region"
                 )
 
-            page.evaluate(
+            if expect_overflow:
+                before = lightbox_geometry(page)
+                before_counter = before["counter"]
+                before_src = before["src"]
+                max_left = before["wrapScroll"][0] - before["wrapClient"][0]
+                if max_left <= 0:
+                    raise GalleryFailure(f"{label}: no horizontal range for keyboard scroll")
+                presses = 0
+                while presses < 120:
+                    current = lightbox_geometry(page)
+                    if current["scrollPos"][0] >= max_left - 1:
+                        break
+                    previous_left = current["scrollPos"][0]
+                    page.keyboard.press("ArrowRight")
+                    page.wait_for_timeout(35)
+                    after = lightbox_geometry(page)
+                    if after["counter"] != before_counter or after["src"] != before_src:
+                        raise GalleryFailure(
+                            f"{label}: ArrowRight on the overflowing canvas changed figure: "
+                            f"{before_counter} {before_src} -> "
+                            f"{after['counter']} {after['src']}"
+                        )
+                    if (
+                        after["scrollPos"][0] <= previous_left + 0.25
+                        and previous_left < max_left - 1
+                    ):
+                        raise GalleryFailure(
+                            f"{label}: ArrowRight did not scroll the focused canvas "
+                            f"(press {presses + 1}): {previous_left} -> "
+                            f"{after['scrollPos'][0]}"
+                        )
+                    presses += 1
+                final = lightbox_geometry(page)
+                if final["counter"] != before_counter or final["src"] != before_src:
+                    raise GalleryFailure(
+                        f"{label}: keyboard scrolling reached the edge on another figure: "
+                        f"{final['counter']} {final['src']}"
+                    )
+                if final["scrollPos"][0] < max_left - 1:
+                    raise GalleryFailure(
+                        f"{label}: keyboard arrows did not reach the right edge after "
+                        f"{presses} presses: {final['scrollPos'][0]} / {max_left}"
+                    )
+                if final["image"]["right"] > final["wrap"]["right"] + 1.5:
+                    raise GalleryFailure(
+                        f"{label}: right edge/legend still clipped after keyboard scroll"
+                    )
+                record(page, f"lightbox-fig4-{label}-actual-right")
+
+                page.keyboard.press("End")
+                page.wait_for_timeout(80)
+                bottom_state = lightbox_geometry(page)
+                if bottom_state["image"]["right"] > bottom_state["wrap"]["right"] + 1.5:
+                    raise GalleryFailure(
+                        f"{label}: bottom/right corner unreachable horizontally"
+                    )
+                if bottom_state["image"]["bottom"] > bottom_state["wrap"]["bottom"] + 1.5:
+                    raise GalleryFailure(
+                        f"{label}: bottom corner unreachable vertically"
+                    )
+                record(page, f"lightbox-fig4-{label}-actual-bottom")
+
+                page.keyboard.press("Home")
+                page.wait_for_timeout(80)
+                back_top = lightbox_geometry(page)
+                if back_top["scrollPos"][1] > 0.5:
+                    raise GalleryFailure(
+                        f"{label}: Home did not return the scroll region to the top: "
+                        f"{back_top['scrollPos']}"
+                    )
+                if back_top["image"]["top"] < back_top["wrap"]["top"] + back_top["padding"][1] - 1.5:
+                    raise GalleryFailure(
+                        f"{label}: image top clipped after Home in the scroll region"
+                    )
+
+                page.keyboard.press("ArrowLeft")
+                page.wait_for_timeout(60)
+                left_state = lightbox_geometry(page)
+                if left_state["scrollPos"][0] >= final["scrollPos"][0] - 0.5:
+                    raise GalleryFailure(
+                        f"{label}: ArrowLeft did not scroll the focused canvas left"
+                    )
+                if left_state["counter"] != before_counter or left_state["src"] != before_src:
+                    raise GalleryFailure(
+                        f"{label}: ArrowLeft on the overflowing canvas changed figure"
+                    )
+
+            page.locator("#lightbox-next").focus()
+            page.keyboard.press("Enter")
+            page.wait_for_function(
+                "document.getElementById('lightbox-image').getAttribute('src').endsWith('lab-history-trend.webp')"
+            )
+            page.wait_for_function(
                 """() => {
-                  const wrap = document.getElementById('lightbox-image-wrap');
-                  wrap.scrollLeft = wrap.scrollWidth;
-                  wrap.scrollTop = wrap.scrollHeight;
+                  const img = document.getElementById('lightbox-image');
+                  return img.complete && img.naturalWidth > 0;
                 }"""
             )
             page.wait_for_timeout(80)
-            bottom_state = lightbox_geometry(page)
-            if bottom_state["image"]["right"] > bottom_state["wrap"]["right"] + 1.5:
-                raise GalleryFailure(f"{label}: bottom/right corner unreachable horizontally")
-            if bottom_state["image"]["bottom"] > bottom_state["wrap"]["bottom"] + 1.5:
-                raise GalleryFailure(f"{label}: bottom corner unreachable vertically")
-            if screenshots is not None and label in ("mobile", "zoom200"):
-                shot(page, screenshots, f"lightbox-fig4-{label}-actual-bottom")
-
-            page.locator("#lightbox-top").click()
-            page.wait_for_timeout(80)
-            top_state = lightbox_geometry(page)
-            if top_state["scrollPos"] != [0, 0]:
+            switched = lightbox_geometry(page)
+            if switched["counter"] != "5 / 6":
                 raise GalleryFailure(
-                    f"{label}: top alignment did not reset scroll: {top_state['scrollPos']}"
+                    f"{label}: toolbar next changed to {switched['counter']!r}, expected '5 / 6'"
                 )
-            if top_state["image"]["top"] < top_state["wrap"]["top"] + top_state["padding"][1] - 1.5:
-                raise GalleryFailure(f"{label}: top alignment still clips image top")
+            assert_scroll_reset(switched, label, "toolbar image switch")
+            if switched["image"]["top"] < switched["wrap"]["top"] + switched["padding"][1] - 1.5:
+                raise GalleryFailure(f"{label}: switched image top is clipped")
+            record(page, f"lightbox-fig4-{label}-switch")
 
-            page.evaluate(
+            page.keyboard.press("ArrowLeft")
+            page.wait_for_function(
+                "document.getElementById('lightbox-image').getAttribute('src').endsWith('staircase-robustness.svg')"
+            )
+            page.wait_for_function(
                 """() => {
-                  const wrap = document.getElementById('lightbox-image-wrap');
-                  wrap.scrollLeft = wrap.scrollWidth;
-                  wrap.scrollTop = wrap.scrollHeight;
+                  const img = document.getElementById('lightbox-image');
+                  return img.complete && img.naturalWidth > 0;
                 }"""
             )
-            page.wait_for_timeout(40)
+            page.wait_for_timeout(80)
+            toolbar_back = lightbox_geometry(page)
+            if toolbar_back["counter"] != "4 / 6":
+                raise GalleryFailure(
+                    f"{label}: toolbar arrow did not switch back: "
+                    f"{toolbar_back['counter']!r}"
+                )
+            assert_scroll_reset(toolbar_back, label, "toolbar arrow switch")
+
+            page.locator("#lightbox-download").focus()
+            page.wait_for_timeout(80)
+            before_caption_switch = lightbox_geometry(page)
+            if (
+                before_caption_switch["captionScrollMax"][0] > 0.5
+                and before_caption_switch["captionScroll"][0] < 0.5
+            ):
+                raise GalleryFailure(
+                    f"{label}: focusing the download link did not scroll the caption"
+                )
             page.keyboard.press("ArrowRight")
             page.wait_for_function(
                 "document.getElementById('lightbox-image').getAttribute('src').endsWith('lab-history-trend.webp')"
@@ -1386,16 +1598,86 @@ def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
                   return img.complete && img.naturalWidth > 0;
                 }"""
             )
-            switched = lightbox_geometry(page)
-            if switched["scrollPos"] != [0, 0]:
+            page.wait_for_timeout(80)
+            caption_switched = lightbox_geometry(page)
+            if caption_switched["counter"] != "5 / 6":
                 raise GalleryFailure(
-                    f"{label}: switching image did not reset scroll: {switched['scrollPos']}"
+                    f"{label}: caption-link ArrowRight changed to "
+                    f"{caption_switched['counter']!r}"
                 )
-            if switched["image"]["top"] < switched["wrap"]["top"] + switched["padding"][1] - 1.5:
-                raise GalleryFailure(f"{label}: switched image top is clipped")
+            assert_scroll_reset(caption_switched, label, "caption-link image switch")
+            assert_title_visible(caption_switched, label, "caption-link image switch")
+            if caption_switched["active"] != "lightbox-title":
+                raise GalleryFailure(
+                    f"{label}: switching from a caption link left focus on "
+                    f"{caption_switched['active']!r}, expected lightbox-title"
+                )
+            record(page, f"lightbox-fig4-{label}-caption-switch")
+
+            page.keyboard.press("Escape")
+            page.wait_for_function("!document.getElementById('lightbox').open")
+            restored = trigger.evaluate("""el => document.activeElement === el""")
+            if not restored:
+                raise GalleryFailure(f"{label}: Escape did not restore trigger focus")
+
+            page.keyboard.press("Enter")
+            page.wait_for_function("document.getElementById('lightbox').open")
+            page.wait_for_function(
+                """() => {
+                  const img = document.getElementById('lightbox-image');
+                  return img.complete && img.naturalWidth > 0
+                    && img.getAttribute('src').endsWith('staircase-robustness.svg');
+                }"""
+            )
+            page.wait_for_timeout(80)
+            reopen_state = lightbox_geometry(page)
+            assert_scroll_reset(reopen_state, label, "reopen")
+            assert_title_visible(reopen_state, label, "reopen")
+            if reopen_state["active"] != "lightbox-close":
+                raise GalleryFailure(
+                    f"{label}: reopen focus is {reopen_state['active']!r}, expected close"
+                )
+            record(page, f"lightbox-fig4-{label}-reopen")
 
             page.locator("#lightbox-download").focus()
             page.wait_for_timeout(60)
+            wrap_box = page.locator("#lightbox-image-wrap").bounding_box()
+            page.mouse.move(
+                wrap_box["x"] + wrap_box["width"] / 2,
+                wrap_box["y"] + wrap_box["height"] / 2,
+            )
+            page.mouse.wheel(3000, 0)
+            page.wait_for_timeout(120)
+            page.mouse.wheel(0, 3000)
+            page.wait_for_timeout(120)
+            before_top = lightbox_geometry(page)
+            if expect_overflow and before_top["scrollPos"][0] <= 0.5:
+                raise GalleryFailure(f"{label}: wheel did not move the canvas right")
+            if expect_overflow and before_top["scrollPos"][1] <= 0.5:
+                raise GalleryFailure(f"{label}: wheel did not move the canvas down")
+            if (
+                before_top["captionScrollMax"][0] > 0.5
+                and before_top["captionScroll"][0] <= 0.5
+            ):
+                raise GalleryFailure(
+                    f"{label}: caption did not scroll before top alignment"
+                )
+
+            page.locator("#lightbox-top").click()
+            page.wait_for_timeout(80)
+            top_state = lightbox_geometry(page)
+            assert_scroll_reset(top_state, label, "top alignment")
+            if top_state["image"]["top"] < top_state["wrap"]["top"] + top_state["padding"][1] - 1.5:
+                raise GalleryFailure(f"{label}: top alignment still clips image top")
+            assert_title_visible(top_state, label, "top alignment")
+            if top_state["active"] != "lightbox-top":
+                raise GalleryFailure(
+                    f"{label}: top alignment focus is {top_state['active']!r}"
+                )
+            record(page, f"lightbox-fig4-{label}-align")
+
+            page.locator("#lightbox-download").focus()
+            page.wait_for_timeout(80)
             link_visibility = page.evaluate(
                 """() => {
                   const link = document.getElementById('lightbox-download');
@@ -1421,14 +1703,13 @@ def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
                     f"{label}: caption footnote link not scrolled into view: "
                     f"{link_visibility}"
                 )
+            record(page, f"lightbox-fig4-{label}-links")
 
             page.keyboard.press("Escape")
             page.wait_for_function("!document.getElementById('lightbox').open")
-            restored = trigger.evaluate(
-                """el => document.activeElement === el"""
-            )
+            restored = trigger.evaluate("""el => document.activeElement === el""")
             if not restored:
-                raise GalleryFailure(f"{label}: Escape did not restore trigger focus")
+                raise GalleryFailure(f"{label}: final Escape did not restore trigger focus")
             monitor.assert_clean()
         finally:
             context.close()
@@ -1489,6 +1770,56 @@ def check_hero_direct_entry(browser, gallery_url, screenshots):
         context.close()
 
 
+def check_staircase_robustness_svg(gallery: Path):
+    path = gallery / "assets" / "figures" / "staircase-robustness.svg"
+    root = ET.fromstring(path.read_text(encoding="utf-8"))
+    ns = {"svg": "http://www.w3.org/2000/svg"}
+    ticks = {}
+    for element in root.findall(".//svg:text", ns):
+        value = (element.text or "").strip()
+        if (
+            element.attrib.get("y") == "368.0"
+            and element.attrib.get("font-size") == "10"
+            and element.attrib.get("text-anchor") == "middle"
+            and value.isdigit()
+        ):
+            ticks[int(value)] = float(element.attrib["x"])
+    if sorted(ticks) != [1, 10, 20, 30, 40, 50, 60]:
+        raise GalleryFailure(f"FIG.04 tick set is not 1..60: {sorted(ticks)}")
+    for trial, expected in ((1, 560.0), (10, 618.0), (60, 940.0)):
+        if abs(ticks[trial] - expected) > 0.11:
+            raise GalleryFailure(
+                f"FIG.04 tick {trial} at {ticks[trial]}, expected {expected}"
+            )
+    lengths = {"#0072b2": 12, "#d55e00": 12, "#009e73": 30, "#cc79a7": 60}
+    polylines = {}
+    for element in root.findall(".//svg:polyline", ns):
+        points = [
+            tuple(float(part) for part in point.split(","))
+            for point in element.attrib.get("points", "").split()
+        ]
+        polylines[element.attrib.get("stroke", "")] = points
+    for color, expected_count in lengths.items():
+        points = polylines.get(color)
+        if points is None or len(points) != expected_count:
+            raise GalleryFailure(
+                f"FIG.04 curve {color} has {len(points) if points else 0} points, "
+                f"expected {expected_count}"
+            )
+        if abs(points[0][0] - ticks[1]) > 0.11:
+            raise GalleryFailure(f"FIG.04 {color} trial 1 is not aligned to tick 1")
+        if expected_count >= 10 and abs(points[9][0] - ticks[10]) > 0.11:
+            raise GalleryFailure(f"FIG.04 {color} trial 10 is not aligned to tick 10")
+    sixty = polylines["#cc79a7"]
+    if abs(sixty[59][0] - ticks[60]) > 0.11:
+        raise GalleryFailure("FIG.04 trial 60 is not aligned to tick 60")
+    if abs(sixty[10][0] - 624.4) > 0.11 or abs(sixty[10][0] - ticks[10]) < 0.5:
+        raise GalleryFailure(
+            "FIG.04 trial 11 is not distinct from the tick 10 position: "
+            f"trial11={sixty[10][0]}, tick10={ticks[10]}"
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=repo_root())
@@ -1504,6 +1835,7 @@ def main() -> int:
     prefix = "/" + args.prefix.strip("/") + "/"
     gallery_url = prefix + "gallery/"
     manifest = check_gallery_tree(repo)
+    check_staircase_robustness_svg(repo / "gallery")
     report: dict = {
         "gallery": prefix + "gallery/",
         "manifest_assets": len(manifest["assets"]),
@@ -1511,6 +1843,7 @@ def main() -> int:
         "checks": {},
     }
     print(f"static tree: ok ({len(manifest['assets'])} manifest assets)", flush=True)
+    print("staircase figure: ok (1/10/60 ticks aligned with points)", flush=True)
 
     with staged_site(args, repo) as site:
         server, origin_root = start_local_site(site, prefix)

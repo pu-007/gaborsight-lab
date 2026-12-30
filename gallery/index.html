@@ -49,12 +49,12 @@
         <div class="hero-copy">
           <p class="kicker">GABORSIGHT · VISUAL SCIENCE GALLERY</p>
           <h1 id="hero-title" class="h1-zh">视觉科学画廊</h1>
-          <p class="lead">从一枚 Gabor 刺激，到浏览器里的视觉心理物理实验，再到可复现的科学图版。无需阅读源码，先看真实采样如何生成。</p>
+          <p class="lead">从一枚 Gabor 刺激，到浏览器里的视觉实验，再到可复现的科学图版。</p>
           <div class="hero-actions">
             <a class="button primary" href="#gabor">看 Gabor 如何生成 <span aria-hidden="true">↓</span></a>
             <a class="button ghost" href="../">进入 Lab 实验 <span aria-hidden="true">↗</span></a>
           </div>
-          <p class="hero-meta">5 个章节 · 真实输出与合成数据标注 · 无外部追踪 · Hero 使用内联 SVG，下方图片按需加载</p>
+          <p class="hero-meta">5 个章节 · 真实输出与合成数据标注 · 无外部追踪</p>
         </div>
         <div class="hero-art" aria-hidden="true">
           <div class="aperture">
@@ -575,20 +575,20 @@
                 data-download="assets/figures/staircase-robustness.svg"
                 data-filename="staircase-robustness.svg"
                 data-title="FIG. 04 — 阶梯稳健性：模拟观察者"
-                data-desc="四组配置各 200 个确定性种子的估计率与误差。基线 Weibull 观察者 T=0.4、β=2、γ=0.5、δ=0.02，目标 0.3891 对应 79.37% 正确率。短线性配置 158/200（79.0%）、RMSE 0.0667；短几何 177/200（88.5%）、RMSE 0.1115。较长线性配置估计率 79%→95.5%→99.5%，RMSE 0.0667→0.0623→0.0420，代价是更多试次。右图只汇总当时尚未结束的会话，曲线有波动。模拟数据，不是人类被试。"
-                data-alt="阶梯稳健性图版：左侧柱状图显示四组配置各 200 个确定性种子的估计率为 158/200（79.0%）、177/200（88.5%）、191/200（95.5%）与 199/200（99.5%），并标注平均有效试次与 RMSE 0.0667、0.1115、0.0623、0.0420；右侧折线图只汇总当时尚未结束的会话，四条曲线有波动。">
+                data-desc="四组配置各 200 个确定性种子的估计率与误差。基线 Weibull 观察者 T=0.4、β=2、γ=0.5、δ=0.02，目标 0.3891 对应 79.37% 正确率。短线性配置 158/200（79.0%）、RMSE 0.0667；短几何 177/200（88.5%）、RMSE 0.1115。较长线性配置估计率 79%→95.5%→99.5%，RMSE 0.0667→0.0623→0.0420，代价是更多试次。右图横轴刻度与数据点统一按 1–60 映射，按有效试次统计进入该有效试次的会话，含本次结束者；各试次样本不同，曲线有波动。模拟数据，不是人类被试。"
+                data-alt="阶梯稳健性图版：左侧柱状图显示四组配置各 200 个确定性种子的估计率为 158/200（79.0%）、177/200（88.5%）、191/200（95.5%）与 199/200（99.5%），并标注平均有效试次与 RMSE 0.0667、0.1115、0.0623、0.0420；右侧折线图横轴刻度与数据点统一按 1–60 映射，按有效试次汇总进入该有效试次的会话，含本次结束者，各试次样本不同，四条曲线有波动。">
                 <img src="assets/figures/staircase-robustness.svg" width="980" height="460" loading="lazy" decoding="async"
-                  alt="阶梯稳健性图版：左侧柱状图显示四组配置各 200 个确定性种子的估计率为 158/200（79.0%）、177/200（88.5%）、191/200（95.5%）与 199/200（99.5%），并标注平均有效试次与 RMSE 0.0667、0.1115、0.0623、0.0420；右侧折线图只汇总当时尚未结束的会话，四条曲线有波动。">
+                  alt="阶梯稳健性图版：左侧柱状图显示四组配置各 200 个确定性种子的估计率为 158/200（79.0%）、177/200（88.5%）、191/200（95.5%）与 199/200（99.5%），并标注平均有效试次与 RMSE 0.0667、0.1115、0.0623、0.0420；右侧折线图横轴刻度与数据点统一按 1–60 映射，按有效试次汇总进入该有效试次的会话，含本次结束者，各试次样本不同，四条曲线有波动。">
                 <span class="zoom-hint" aria-hidden="true">查看大图</span>
               </button>
             </div>
             <div class="figure-copy">
               <p class="fig-meta"><span>FIG. 04</span><span class="badge">确定性模拟</span></p>
               <h3 id="fig-robust-title">阶梯稳健性：模拟观察者</h3>
-              <p class="figure-desc">四组配置 × 200 个固定种子：较长线性配置提高估计率（79% → 95.5% → 99.5%）、降低 RMSE（0.0667 → 0.0623 → 0.0420），代价是更多试次；短几何配置完成率更高，但 RMSE 反而更大。右图只汇总当时尚未结束的会话，样本随试次变化，曲线有波动。这解释了为什么短阶梯只用于熟悉流程。</p>
+              <p class="figure-desc">四组配置 × 200 个固定种子：较长线性配置提高估计率（79% → 95.5% → 99.5%）、降低 RMSE（0.0667 → 0.0623 → 0.0420），代价是更多试次；短几何配置完成率更高，但 RMSE 反而更大。右图横轴刻度与数据点统一按 1–60 映射，按有效试次汇总进入该有效试次的会话，含本次结束者，样本随试次变化，曲线有波动。这解释了为什么短阶梯只用于熟悉流程。</p>
               <dl class="figure-spec">
                 <div><dt>参数</dt><dd>基线 Weibull 观察者 T = 0.4、β = 2、γ = 0.5、δ = 0.02；目标水平 0.3891 @ 79.37% correct；4 配置 × 200 种子。</dd></div>
-                <div><dt>单位与边界</dt><dd>左：估计率 %、RMSE、平均有效试次（短线性 79% / 0.0667，较长线性 95.5% / 0.0623 与 99.5% / 0.0420）；右：mean |log10(level/target)| 对剩余会话有效试次，只汇总当时尚未结束的会话，曲线有波动。来自 <code>examples/staircase_robustness</code> 的模拟，不是人类数据。</dd></div>
+                <div><dt>单位与边界</dt><dd>左：估计率 %、RMSE、平均有效试次（短线性 79% / 0.0667，较长线性 95.5% / 0.0623 与 99.5% / 0.0420）；右：mean |log10(level/target)| 对有效试次，汇总进入该有效试次的会话，含本次结束者（如短线性第 10/11 次 n=108/76），样本随试次变化，曲线有波动。来自 <code>examples/staircase_robustness</code> 的模拟，不是人类数据。FIG.04 图源为 Science 修订提交 <code>17e22c5</code>（P6.2 本地候选，未推送），其余五项 Science 素材与 0.6.0 <code>9687f4c</code> 逐字节一致。</dd></div>
               </dl>
               <p class="figure-links"><a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/tutorials/staircase-reliability.md" target="_blank" rel="noopener">原始文档 <span aria-hidden="true">↗</span></a> <a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/gallery.md" target="_blank" rel="noopener">复现入口 <span aria-hidden="true">↗</span></a> <a href="assets/figures/staircase-robustness.svg" target="_blank" rel="noopener">原始 SVG <span aria-hidden="true">↗</span></a></p>
             </div>
@@ -708,7 +708,7 @@
           <div>
             <p class="kicker">BRAND &amp; SOURCES</p>
             <h3>品牌使用和来源说明</h3>
-            <p>品牌封面与 Gabor 图版取自 Workspace 品牌最终提交 <code>fe5ce38</code>；科学图版取自 Science 0.6.0 固定提交 <code>9687f4c</code>；Lab 实验截图取自 Lab 固定提交 <code>48de18a</code>。全部素材为 MIT 许可；品牌封面由 Noto Sans / Serif / Mono 在 SIL OFL 1.1 下渲染，字体文件不随本站分发。</p>
+            <p>品牌封面与 Gabor 图版取自 Workspace 品牌最终提交 <code>fe5ce38</code>；科学图版取自 Science 修订提交 <code>17e22c5</code>（P6.2 本地候选，未推送；FIG.04 修正横轴试次映射，其余五项素材与 0.6.0 <code>9687f4c</code> 逐字节一致）；Lab 实验截图取自 Lab 固定提交 <code>48de18a</code>。全部素材为 MIT 许可；品牌封面由 Noto Sans / Serif / Mono 在 SIL OFL 1.1 下渲染，字体文件不随本站分发。</p>
           </div>
           <div>
             <ul class="source-links">
@@ -729,7 +729,7 @@
         <p>本页面仅用于展示 GaborSight 开源项目的视觉资产、合成实验形态与科学图版，不提供医学诊断、视力检查或治疗建议；页面图像为网页展示图，不是已校准刺激；图表来自合成观察者、合成会话或开发机基准，不代表人类临床测试结果。</p>
       </div>
       <div class="footer-meta">
-        <p class="mono">Workspace fe5ce38 · Science 9687f4c · Lab 48de18a</p>
+        <p class="mono">Workspace fe5ce38 · Science 17e22c5 · Lab 48de18a</p>
         <p><a href="assets/manifest.json">来源与 SHA-256 清单</a> · <a href="../">返回 Lab</a> · <a href="https://github.com/pu-007/gaborsight-lab" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a></p>
         <p>页面不加载外部 CDN、字体、追踪或统计脚本；所有交互在本地浏览器完成。</p>
       </div>
@@ -753,6 +753,7 @@
           <button id="lightbox-close" class="toolbar-button close-button" type="button" aria-label="关闭大图（Esc）"><span aria-hidden="true">×</span> 关闭</button>
         </div>
       </div>
+      <p id="lightbox-scroll-hint" class="lightbox-scroll-hint" hidden>画布可横向滚动：聚焦画布后按 ← / → 滚动图像，换图请用工具栏「上一张 / 下一张」。</p>
       <figure class="lightbox-figure">
         <div id="lightbox-image-wrap" class="lightbox-image-wrap" tabindex="0" role="region" aria-label="图像滚动区域">
           <div id="lightbox-stage" class="lightbox-stage">
@@ -760,7 +761,7 @@
           </div>
         </div>
         <figcaption class="lightbox-caption" tabindex="0">
-          <h2 id="lightbox-title"></h2>
+          <h2 id="lightbox-title" tabindex="-1"></h2>
           <p id="lightbox-desc"></p>
           <p class="lightbox-links">
             <a id="lightbox-original" href="#" target="_blank" rel="noopener">打开原文件 <span aria-hidden="true">↗</span></a>
