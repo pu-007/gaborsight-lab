@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="460" viewBox="0 0 980 460" font-family="system-ui, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="24" y="28" font-size="18" font-weight="700" fill="#111827">Staircase robustness: baseline Weibull observer (200 deterministic seeds)</text>
+<text x="24" y="48" font-size="12" fill="#4b5563">target = 0.389 at 79.37% correct; bars show estimate rate (%), labels show RMSE / mean valid trials</text>
+<line x1="70" y1="352" x2="470" y2="352" stroke="#374151"/>
+<line x1="70" y1="96" x2="70" y2="352" stroke="#374151"/>
+<line x1="66" y1="352.0" x2="470" y2="352.0" stroke="#e5e7eb"/>
+<text x="62" y="356.0" text-anchor="end" font-size="10" fill="#374151">0%</text>
+<line x1="66" y1="300.8" x2="470" y2="300.8" stroke="#e5e7eb"/>
+<text x="62" y="304.8" text-anchor="end" font-size="10" fill="#374151">20%</text>
+<line x1="66" y1="249.6" x2="470" y2="249.6" stroke="#e5e7eb"/>
+<text x="62" y="253.6" text-anchor="end" font-size="10" fill="#374151">40%</text>
+<line x1="66" y1="198.4" x2="470" y2="198.4" stroke="#e5e7eb"/>
+<text x="62" y="202.4" text-anchor="end" font-size="10" fill="#374151">60%</text>
+<line x1="66" y1="147.2" x2="470" y2="147.2" stroke="#e5e7eb"/>
+<text x="62" y="151.2" text-anchor="end" font-size="10" fill="#374151">80%</text>
+<line x1="66" y1="96.0" x2="470" y2="96.0" stroke="#e5e7eb"/>
+<text x="62" y="100.0" text-anchor="end" font-size="10" fill="#374151">100%</text>
+<rect x="89.0" y="149.8" width="62.0" height="202.2" fill="#0072b2" opacity="0.85"/>
+<text x="120.0" y="143.8" text-anchor="middle" font-size="11" fill="#111827">79% (158/200)</text>
+<text x="120.0" y="368.0" text-anchor="middle" font-size="9" fill="#374151">lab-short-linear</text>
+<text x="120.0" y="381.0" text-anchor="middle" font-size="9" fill="#374151">trials 9.7</text>
+<text x="120.0" y="394.0" text-anchor="middle" font-size="9" fill="#374151">RMSE 0.067</text>
+<rect x="189.0" y="125.4" width="62.0" height="226.6" fill="#d55e00" opacity="0.85"/>
+<text x="220.0" y="119.4" text-anchor="middle" font-size="11" fill="#111827">88% (177/200)</text>
+<text x="220.0" y="368.0" text-anchor="middle" font-size="9" fill="#374151">lab-short-geometric</text>
+<text x="220.0" y="381.0" text-anchor="middle" font-size="9" fill="#374151">trials 9.2</text>
+<text x="220.0" y="394.0" text-anchor="middle" font-size="9" fill="#374151">RMSE 0.111</text>
+<rect x="289.0" y="107.5" width="62.0" height="244.5" fill="#009e73" opacity="0.85"/>
+<text x="320.0" y="101.5" text-anchor="middle" font-size="11" fill="#111827">96% (191/200)</text>
+<text x="320.0" y="368.0" text-anchor="middle" font-size="9" fill="#374151">research-linear-30</text>
+<text x="320.0" y="381.0" text-anchor="middle" font-size="9" fill="#374151">trials 19.3</text>
+<text x="320.0" y="394.0" text-anchor="middle" font-size="9" fill="#374151">RMSE 0.062</text>
+<rect x="389.0" y="97.3" width="62.0" height="254.7" fill="#cc79a7" opacity="0.85"/>
+<text x="420.0" y="91.3" text-anchor="middle" font-size="11" fill="#111827">100% (199/200)</text>
+<text x="420.0" y="368.0" text-anchor="middle" font-size="9" fill="#374151">research-linear-60</text>
+<text x="420.0" y="381.0" text-anchor="middle" font-size="9" fill="#374151">trials 29.8</text>
+<text x="420.0" y="394.0" text-anchor="middle" font-size="9" fill="#374151">RMSE 0.042</text>
+<text x="24" y="76" font-size="13" font-weight="700" fill="#111827">A · Estimated rate and error</text>
+<line x1="560" y1="352" x2="940" y2="352" stroke="#374151"/>
+<line x1="560" y1="96" x2="560" y2="352" stroke="#374151"/>
+<line x1="556" y1="352.0" x2="940" y2="352.0" stroke="#e5e7eb"/>
+<text x="552" y="356.0" text-anchor="end" font-size="10" fill="#374151">0.00</text>
+<line x1="556" y1="300.8" x2="940" y2="300.8" stroke="#e5e7eb"/>
+<text x="552" y="304.8" text-anchor="end" font-size="10" fill="#374151">0.06</text>
+<line x1="556" y1="249.6" x2="940" y2="249.6" stroke="#e5e7eb"/>
+<text x="552" y="253.6" text-anchor="end" font-size="10" fill="#374151">0.12</text>
+<line x1="556" y1="198.4" x2="940" y2="198.4" stroke="#e5e7eb"/>
+<text x="552" y="202.4" text-anchor="end" font-size="10" fill="#374151">0.18</text>
+<line x1="556" y1="147.2" x2="940" y2="147.2" stroke="#e5e7eb"/>
+<text x="552" y="151.2" text-anchor="end" font-size="10" fill="#374151">0.24</text>
+<line x1="556" y1="96.0" x2="940" y2="96.0" stroke="#e5e7eb"/>
+<text x="552" y="100.0" text-anchor="end" font-size="10" fill="#374151">0.30</text>
+<polyline fill="none" stroke="#0072b2" stroke-width="2" points="560.0,341.8 566.4,325.7 572.9,256.1 579.3,270.9 585.8,288.1 592.2,268.6 598.6,263.2 605.1,254.4 611.5,231.8 618.0,257.9 624.4,231.6 630.8,232.0"/>
+<polyline fill="none" stroke="#d55e00" stroke-width="2" points="560.0,341.8 566.4,291.7 572.9,98.0 579.3,159.4 585.8,225.1 592.2,225.6 598.6,188.9 605.1,173.1 611.5,164.2 618.0,209.4 624.4,120.5 630.8,118.9"/>
+<polyline fill="none" stroke="#009e73" stroke-width="2" points="560.0,341.8 566.4,333.3 572.9,306.6 579.3,310.2 585.8,315.1 592.2,304.8 598.6,301.4 605.1,299.1 611.5,291.7 618.0,298.8 624.4,295.1 630.8,290.1 637.3,289.8 643.7,286.9 650.2,285.8 656.6,281.5 663.1,276.0 669.5,274.2 675.9,273.6 682.4,271.5 688.8,272.1 695.3,270.0 701.7,261.4 708.1,258.5 714.6,268.7 721.0,267.6 727.5,275.8 733.9,276.3 740.3,270.3 746.8,248.3"/>
+<polyline fill="none" stroke="#cc79a7" stroke-width="2" points="560.0,341.8 566.4,337.4 572.9,330.9 579.3,330.5 585.8,331.3 592.2,324.4 598.6,323.6 605.1,323.5 611.5,319.9 618.0,321.3 624.4,320.1 630.8,317.6 637.3,317.1 643.7,316.6 650.2,316.8 656.6,315.3 663.1,313.0 669.5,312.6 675.9,311.3 682.4,311.0 688.8,310.2 695.3,309.9 701.7,310.1 708.1,308.6 714.6,307.7 721.0,306.5 727.5,302.1 733.9,302.3 740.3,304.4 746.8,303.6 753.2,301.5 759.7,300.1 766.1,299.9 772.5,299.8 779.0,301.8 785.4,298.3 791.9,298.8 798.3,299.3 804.7,294.4 811.2,290.7 817.6,290.2 824.1,293.2 830.5,291.4 836.9,294.9 843.4,291.1 849.8,289.2 856.3,296.1 862.7,292.8 869.2,297.1 875.6,302.3 882.0,296.4 888.5,303.5 894.9,304.0 901.4,281.8 907.8,277.3 914.2,278.0 920.7,276.2 927.1,268.1 933.6,263.2 940.0,230.8"/>
+<text x="560.0" y="368.0" text-anchor="middle" font-size="10" fill="#374151">0</text>
+<text x="624.4" y="368.0" text-anchor="middle" font-size="10" fill="#374151">10</text>
+<text x="688.8" y="368.0" text-anchor="middle" font-size="10" fill="#374151">20</text>
+<text x="753.2" y="368.0" text-anchor="middle" font-size="10" fill="#374151">30</text>
+<text x="817.6" y="368.0" text-anchor="middle" font-size="10" fill="#374151">40</text>
+<text x="882.0" y="368.0" text-anchor="middle" font-size="10" fill="#374151">50</text>
+<text x="940.0" y="368.0" text-anchor="middle" font-size="10" fill="#374151">60</text>
+<text x="750.0" y="384.0" text-anchor="middle" font-size="10" fill="#374151">valid trial (remaining sessions)</text>
+<text x="522" y="224.0" text-anchor="middle" transform="rotate(-90 522 224.0)" font-size="10" fill="#374151">mean |log10(level / target)|</text>
+<text x="560" y="76" font-size="13" font-weight="700" fill="#111827">B · Baseline convergence trajectory</text>
+<rect x="24" y="415" width="12" height="12" fill="#0072b2"/>
+<text x="41" y="425" font-size="10" fill="#374151">lab-short-linear</text>
+<rect x="284" y="415" width="12" height="12" fill="#d55e00"/>
+<text x="301" y="425" font-size="10" fill="#374151">lab-short-geometric</text>
+<rect x="24" y="431" width="12" height="12" fill="#009e73"/>
+<text x="41" y="441" font-size="10" fill="#374151">research-linear-30</text>
+<rect x="284" y="431" width="12" height="12" fill="#cc79a7"/>
+<text x="301" y="441" font-size="10" fill="#374151">research-linear-60</text>
+</svg>

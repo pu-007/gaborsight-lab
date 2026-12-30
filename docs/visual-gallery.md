@@ -1,0 +1,147 @@
+# Visual Gallery 视觉科学画廊
+
+[文档目录](README.md) · [在线 Demo 与 GitHub Pages](pages.md) · [首页](../README.md) · [训练模式](training.md) · [历史中心](history.md)
+
+在线地址：<https://pu-007.github.io/gaborsight-lab/gallery/>
+
+`gallery/` 是一个独立的静态展示页面，位于 GitHub Pages 项目子路径 `/gaborsight-lab/gallery/` 下。它既是三仓统一品牌的展示页，也向不阅读源码的访问者解释 Gabor 刺激、Lab 视觉心理物理实验形态与已有科学图版。
+
+本次开发在独立 Lab 分支 `p6-lab-gallery` 上完成，基线为 `48de18a3a90efa7e776783b99bcbd5843ff641f4`（`main` / `p6-lab-home` 的共同起点）。未修改 `index.html` 根入口、`cmd/web/main.mbt`、`lab.css`、`home.css`、`ui-tokens.css`、`scripts/build-site.mbtx`、Pages workflow、发布脚本、Workspace 品牌工作树或原始品牌素材。
+
+## 页面内容
+
+| 章节 | 内容 | 素材与交互 |
+| --- | --- | --- |
+| Hero | 画廊标题、定位与章节导航 | 仅文字、CSS 网格背景与内联 SVG 品牌孔径标记；无首屏位图请求 |
+| 01 Visual Identity | Science / Lab / Workspace 三仓 2:1 完整封面、定位、设计概念、GitHub 与原图下载 | 1280×640 原始 PNG，不裁切；按钮打开灯箱，支持 Escape、焦点恢复、组内 ←/→ 切换与 Tab 循环 |
+| 02 Anatomy of a Gabor | 正弦载波、方向、空间频率、对比度、高斯包络、相位 | 三张真实 `@stimulus.Gabor` 输出的 481×481 图版；原生单选组（键盘方向键/点击）切换 0°·2 cpd、90°·4 cpd、30°·2.5 cpd，叠加约 2.5σ 包络示意并明确“展示图，不是已校准刺激” |
+| 03 Visual Experiments | 单图、三图侧向掩蔽、清晰对比、位移、拥挤与方向辨别 | Lab 合成校准渲染帧的定坐标裁切、Lab 协议预览裁切与 Science `contrast_pair` 现有示例；每项说明“看到了什么 / 要完成什么判断”，并链接回 Lab 原有训练路由 |
+| 04 From Data to Insight | 6 张已有科学图版：Weibull 曲线、合成 CSF、阶梯轨迹、模拟观察者稳健性、Lab 历史趋势、渲染性能缩放 | 5 张 Science 0.6.0 原始 SVG + 1 张 Lab 历史截图裁切；逐图给出参数、单位、数据边界、原始文档与复现入口 |
+| 05 Explore More | 返回 Lab、Science、Workspace 故事、Mooncakes、GitHub、品牌与来源说明 | 相对路径返回 `../`，外链仅 https，无外部 CDN/字体/追踪 |
+| Lightbox / 页脚 | 大图查看、原文件/下载链接、数据边界与固定提交说明 | 原生 `<dialog>`，`showModal`；全部按钮、链接与图片均有清晰焦点和 ALT |
+
+### 设计与交互约束
+
+- **品牌延续**：暖纸 `#F3F0E7`、深墨 `#101826`、深绿 `#155D52`、青色 `#2FB5B2`、琥珀 `#E7A33C`、奶白 `#F5F1E6`；深浅色模式通过 `prefers-color-scheme` 自动切换，浅色为暖纸/深墨章节交替，深色为深底/更深观测场。
+- **按需加载**：首屏不含位图（品牌孔径为内联 SVG）；全部内容图片使用 `loading="lazy" decoding="async"` 与显式 `width`/`height`；`gallery/assets/` 共 17 个资产 + 清单，约 642 KB，按滚动需要加载。
+- **无外部依赖**：不加载 CDN、外部字体或统计脚本；CSS 使用系统字体栈；页面仅一个本地 `gallery.css` 和一个本地 `gallery.js`。
+- **少量原生 JS 的理由**：Lab 的训练应用是 MoonBit + Rabbita，但画廊是独立的静态展览页，不需要训练状态机、存储或构建产物；用约 200 行无依赖 JS 实现 `<dialog>` 灯箱、焦点恢复/陷阱与动效开关，避免为静态页面加载或再维护第二套 Rabbita 应用。实验入口全部指向 Lab 原有路由，不复制任何训练实现。
+- **可访问性**：语义化章节标题、跳转到主要内容链接、图片 ALT、显式表单分组（`fieldset`/`legend`/原生单选框）、键盘可达、`aria-pressed` 动效开关、清晰 `:focus-visible` 焦点样式、灯箱焦点陷阱与关闭后焦点恢复、移动端 ≥44 px 触控目标（内容按钮/导航）。
+- **动效与刺激**：无自动播放动画、无闪烁刺激、无高频装饰；仅在用户偏好允许时保留轻量悬停过渡。`prefers-reduced-motion: reduce` 会默认关闭过渡/平滑滚动，并提供“减少动态”按钮在本地 `localStorage` 持久化，也可再次关闭。灯箱在打开时不会自动启动任何实验。
+- **科学边界**：页面明确声明 Gabor 图版为网页展示图而非已校准刺激；实验截图与科学图版来自合成校准、合成观察者、合成教学数据或开发机基准，不代表人类临床测试结果，不构成医疗建议。
+
+## 文件结构
+
+```text
+gallery/
+  index.html              静态页面（相对路径，全部章节与灯箱、<dialog>）
+  gallery.css             品牌 token、深浅色、响应式与减少动效样式
+  gallery.js              仅灯箱与动效开关；无框架、无网络请求
+  assets/
+    manifest.json         17 个资产的固定提交、来源、裁剪框、尺寸、字节数与 SHA-256
+    branding/             3 张 1280×640 品牌封面原图（来自 wt-17 固定提交 cee3d93）
+    gabor/                3 张 481×481 真实 Science Gabor 图版
+    experiments/          5 个实验形态图（Lab 合成校准裁切 + 协议预览 + Science contrast_pair）
+    figures/              6 张科学图版（5 个 Science SVG + Lab 历史趋势裁切）
+scripts/gallery-assets.py 从固定 Git 提交提取/派生全部资产并写 manifest；支持 --check
+tests/gallery_site.py     WSL Linux 无头 Chromium 子路径验证（含截图与 JSON 报告）
+docs/visual-gallery.md    本说明与品牌更新/Pages 接线步骤
+```
+
+`gallery/index.html` 内所有资源均为相对路径（`assets/...`），返回 Lab 使用 `../`，章节锚点为 `#identity` 等；不存在根绝对路径、`_build/` 或本机路径引用。
+
+## 素材来源、授权、固定提交与摘要
+
+完整逐文件摘要（每个资产的 SHA-256、源文件 SHA-256、裁剪框、格式、尺寸、字节数、角色与说明）以仓库内 [`gallery/assets/manifest.json`](../gallery/assets/manifest.json) 为准，并由 `scripts/gallery-assets.py --check` 与 `tests/gallery_site.py` 双重校验。固定提交如下：
+
+| 仓库 | 固定提交 | 许可 | 提供的素材 |
+| --- | --- | --- | --- |
+| `pu-007/gaborsight-workspace` | `cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7`（`p5-social-preview` 初版提交） | MIT；封面字体 Noto Sans/Serif/Mono 为 SIL OFL 1.1 | 3 张 2:1 品牌封面 PNG（1280×640）、3 张真实 Science 0.6.0 Gabor 图版 PNG（481×481） |
+| `pu-007/gaborsight-science` | `9687f4c82bc9e3dfa822293c0aaa899fa19de201`（0.6.0 发布源） | MIT | `contrast-pair.webp`（实验形态示例）、`weibull-curves.svg`、`csf-synthetic.svg`、`staircase-trajectory.svg`、`staircase-robustness.svg`、`benchmark-scaling.svg` |
+| `pu-007/gaborsight-lab` | `48de18a3a90efa7e776783b99bcbd5843ff641f4`（本次基线） | MIT | 5 个合成数据截图的定坐标裁切（单图帧、三图预览卡片、移图帧、拥挤帧、历史趋势） |
+
+说明：
+
+- 品牌素材以**固定 Git 对象**读取，不读取 `wt-17` 或其他工作树的未提交改动；因此当前 Workspace 封面的独立视觉返工不会泄漏到画廊，待主对话确认最终 SHA 后按下文更新即可。
+- 派生裁切只做像素裁剪与 WebP/PNG 编码（记录精确 `[left, top, right, bottom]` 框与质量），不做重采样、调色或内容修改。裁切框全部记录在 `manifest.json`。
+- Lab 截图来自仓库内已有的隔离无头 Chromium 合成数据截图，不含个人信息；`contrast-pair.webp` 是 Science `examples/contrast_pair` 的实际输出，页面上已明确标注它不是 Lab 界面截图。
+- Gabor 图版由 Science `@stimulus.Gabor` 在 481×481 网格（x、y ∈ [−1.6°, +1.6°]）采样：分别为 2 cpd / 0° / 相位 0° / σu 0.50° / σv 0.25°、4 cpd / 90° / 相位 0° / σu 0.34° / σv 0.22°、2.5 cpd / 30° / 相位 60° / σu 0.42° / σv 0.24°；背景线性光 0.5、名义对比度 0.40，经项目记录在案的青—板岩—琥珀色图映射与 4×4 Bayer 抖动显示。它们是展示图，不是已校准刺激。
+- 科学图版的数据边界各见页面图注：Weibull 与阶梯稳健性为合成观察者，CSF 为合成教学数据，阶梯轨迹为合成示意而非库运行重放，Lab 历史趋势为合成会话截图，性能缩放为 Windows 11 开发机基准（非受控跨机对比）。
+- 字体：品牌封面由 Noto 字体渲染并已嵌入 PNG；本画廊不分发字体文件，页面正文使用系统字体栈。
+
+## 品牌资产更新方式
+
+当主对话确认最终品牌提交（例如新的 `p5-social-preview` 最终 SHA）后，在 Lab 仓库根（Linux/WSL 或带有 Python 3 + Pillow 的环境）执行：
+
+```sh
+# 用最终品牌提交重新提取 3 张封面与 3 张 Gabor 图版，并重建 manifest
+# --workspace-repo 指向 Workspace 仓库（普通检出或主工作树），脚本只读 Git 对象
+python3 -B scripts/gallery-assets.py \
+  --workspace-repo ../gaborsight-workspace \
+  --workspace-commit <最终40位SHA>
+
+# 校验当前 gallery/assets 与固定提交完全一致（不会写入文件）
+python3 -B scripts/gallery-assets.py --check
+```
+
+更新后同步修改页面与文档中展示的短提交标签（搜索 `gallery/index.html` 与 `docs/visual-gallery.md` 中的 `cee3d93`），并重新运行验证脚本。若只更新封面而不改其他仓，`--science-commit` 与 `--lab-commit` 保持默认值即可；脚本仍会重建并校验全部资产，确保 `manifest.json` 的摘要与文件一致。脚本默认从 Lab 工作树/主检出、同级 `gaborsight-science` 与 Workspace 读取固定提交，可用 `--science-repo`、`--lab-repo` 显式指定。
+
+## 最小 GitHub Pages 打包接入（由主对话统一修改）
+
+当前 `scripts/build-site.mbtx` 用固定 10 文件白名单校验 `_site`。本次任务不修改它，以下为最小接线步骤：
+
+1. **`scripts/build-site.mbtx`**（允许把 `gallery/` 加入输出白名单）：
+   - 在现有拷贝之后，把 `gallery/` 递归复制到 `{output}/gallery/`，并创建所需子目录（`gallery/assets/{branding,gabor,experiments,figures}`）。可复用已有 `list_files("gallery", "gallery")` 得到相对路径列表，再逐文件 `copy_file(file, "{output}/{file}")`；写文件前确保父目录存在（`@fs.mkdir(dir, recursive=true)` 或按上述四个子目录显式创建）。
+   - 把 `gallery_files` 合并进 `expected` 白名单（`expected = [ ...原有 10 个..., ..gallery_files ]`），保持原有 `actual_sorted == expected_sorted` 严格校验。
+   - 对 `gallery/index.html`、`gallery/gallery.css`、`gallery/gallery.js`、`gallery/assets/manifest.json` 运行 `check_public_text`，拒绝本机路径与 `sourceMappingURL=`。
+   - 建议不改 `gallery/` 源码；构建只做逐字节复制（原始 PNG/SVG/WebP 与 manifest 原样发布）。
+2. **`tests/public_demo.py`**：如希望首页 smoke 检查也允许画廊文件，将 `gallery/index.html`、`gallery/gallery.css`、`gallery/gallery.js`、`gallery/assets/manifest.json` 及 `gallery/assets/**` 的 17 个路径加入 `ALLOWED_FILES`（或在 `Monitor` 中允许 `gallery/` 前缀）；该项不影响现有首页测试。
+3. **`.github/workflows/pages.yml`**：在 `Build public static site` 之后、`Check static site inventory` 之前可选增加画廊验收，并在 inventory 检查加入 `test -f _site/gallery/index.html` 与 `test -f _site/gallery/assets/manifest.json`：
+   ```yaml
+   - name: Verify gallery under the Pages subpath
+     run: |
+       chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+       export CHROMIUM_PATH="$chromium"
+       python -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/
+   ```
+   若 CI 网络/时间预算有限，可保留 `tests/gallery_site.py --site _site --prefix /gaborsight-lab/` 作为本步骤；它自带本地临时服务、只访问同源 GET，不依赖外网。
+4. **导航入口**：由并行任务在根 `index.html` 或 Lab 首页预留 `./gallery/` 入口；画廊自身返回 Lab 使用 `../`，在 `/gaborsight-lab/gallery/` 子路径下解析为 `/gaborsight-lab/`。无需改 Lab 应用路由或 `cmd/web/main.mbt`。
+5. **本地联验**：
+   ```sh
+   moon build
+   moonx scripts/build-site.mbtx --output _site --commit local
+   # 临时验证脚本会把当前 gallery/ 覆盖到临时站点副本，不改仓库 _site
+   CHROMIUM_PATH="$HOME/.cache/ms-playwright/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell" \
+     python3 -B tests/gallery_site.py --site _site \
+       --prefix /gaborsight-lab/ --screenshots /tmp/gs-gallery-shots
+   ```
+   也可不传 `--site`，脚本会在已有 `_site` 或 `moon build` 产物时自动在临时目录构建静态站点。
+
+## 本地验证与验收
+
+验证脚本 `tests/gallery_site.py` 在 Linux/WSL 使用隔离无头 Chromium（与 `tests/browser.py` 相同，只从测试进程移除显示/会话变量，不连接桌面浏览器），在临时副本上以 `/gaborsight-lab/` 前缀服务，覆盖：
+
+- 静态素材校验：17 个 manifest 资产的字节数/SHA-256、引用完整性、无未列文件、无本机绝对路径、无外部脚本/样式/图片、全部图片有 ALT/尺寸/懒加载、`target="_blank"` 有 `noopener`。
+- 1440×900 DPR1（浅色/深色）、1920×1080 DPR2、390×844 DPR1（浅色/深色触摸）、200% 缩放等效视口 720×450 DPR2：无横向溢出、无裁切文字、触控目标 ≥40 px、全部可见图片加载成功且宽高比与声明一致。
+- 控制台错误、页面异常、请求失败、HTTP ≥400、MIME（HTML/CSS/JS/SVG/WebP/PNG/JSON）均为零；所有请求为同源 GET 且限制在 Pages 子路径内，无外部网络请求。
+- 灯箱：Enter 打开、组内 ←/→ 切换、Tab 焦点循环、Escape 关闭并恢复焦点、关闭按钮恢复焦点、打开 SVG 图版与原始/下载链接。
+- Gabor 单选组：方向键切换图版并懒加载隐藏图版；`prefers-reduced-motion` 与“减少动态”开关持久化。
+- 链接：所有实验入口链接集合精确匹配、逐路由解析为 `/gaborsight-lab/?...`、HTTP 200 且返回 Lab 入口；实际浏览器点击返回 Lab、打开所有实验路由与历史中心，确认 `#app` 渲染且无控制台/请求错误。
+- 截图：桌面浅色/深色、1920 DPR2、移动端浅色/深色、200% 缩放等效视口、灯箱打开状态；报告写入截图目录的 `report.json`。
+
+已在本机 WSL2 Linux（`6.18.58.1-microsoft-standard-WSL2`、Arch Linux）、Playwright 1.66.0、Chromium Headless Shell `161.0.8219.4`（Linux ELF）实际运行：
+
+```sh
+python3 -B scripts/gallery-assets.py --check
+# -> gallery assets ok: 17 assets, 642193 bytes
+python3 -B tests/gallery_site.py --site /tmp/gs-gallery-site \
+  --prefix /gaborsight-lab/ --screenshots /tmp/gs-gallery-shots
+# -> static tree: ok (17 manifest assets)
+# -> 6 viewport configurations: ok (15 visible images, 18 same-origin requests each)
+# -> interactions/links: ok；lab routes: ok (8 experiment routes + history + return)
+# -> gallery verification: ok
+```
+
+- 截图位于测试运行目录，包含 `desktop-light-1440x900-dpr1-{full,hero,gabor,figures}.png`、`desktop-dark-1440x900-dpr1-{full,hero,gabor,figures}.png`、`desktop-light-1920x1080-dpr2-{hero,gabor,figures}.png`、`mobile-light-390x844-dpr1-{full,hero}.png`、`mobile-dark-390x844-dpr1-{full,hero}.png`、`zoom-200-720x450-dpr2-hero.png`、`lightbox-open-1440x900-dpr1.png` 与 `report.json`。所有 1440/1920/390/720 视口的 `overflow=0`、裁切元素=0、触摸目标不足=0。
+- 实际查看截图后修订过一轮：修正反向行（`.exhibit.reverse` / `.figure-exhibit.reverse`）的网格列宽，使图像始终占较大列而文字列较窄；补齐移动端首屏截图顶部导航；补齐交互按钮 44 px 高度；修正第三张图版相位说明与图片 ALT。修订后重新运行上述全部验证通过。
+- **未验证范围**：GitHub Pages 实际公网部署与公网抓取（本次仅本地提交，不推送、不部署）；真实屏幕亮度、时序、视距或临床/人类被试测量（页面明确不做此类声明）。
