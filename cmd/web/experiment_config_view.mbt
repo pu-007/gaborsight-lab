@@ -773,8 +773,29 @@ fn config_input_row(
   let range = config_field_range(field)
   let unit = config_field_unit(kind, field)
   let described = "cfg-help-" + field
+  let default_text = if default_value.is_empty() {
+    "（空）"
+  } else {
+    default_value
+  }
+  let meta : Array[@rabbita.Html] = []
+  if !range.is_empty() {
+    meta.push(
+      @html.span(class="config-range", "允许范围：" + range + "。"),
+    )
+  }
+  meta.push(
+    @html.span(class="config-default", "默认值：" + default_text + "。"),
+  )
+  if !help.is_empty() {
+    meta.push(@html.span(class="config-note", help))
+  }
   @html.div(
-    class="config-field",
+    class=if error is Some(_) {
+      "config-field has-error"
+    } else {
+      "config-field"
+    },
     attrs=@html.Attrs::build().id("cfg-field-" + field),
     [
       @html.label(for_="cfg-" + field, [
@@ -791,16 +812,6 @@ fn config_input_row(
           .aria_invalid((error is Some(_)).to_string()),
         on_input=emit.map(value => EditField(field, value)),
       ),
-      @html.p(
-        id=described,
-        class="config-help",
-        "允许范围：" +
-        range +
-        "。默认值：" +
-        (if default_value.is_empty() { "（空）" } else { default_value }) +
-        "。" +
-        help,
-      ),
       ..match error {
         Some(message) =>
           [
@@ -812,13 +823,28 @@ fn config_input_row(
           ]
         None => []
       },
+      @html.div(id=described, class="config-help", meta),
     ],
   )
 }
 
 ///|
 fn config_summary_html(lines : Array[String]) -> Array[@rabbita.Html] {
-  lines.map(line => @html.p(line))
+  let rows : Array[@rabbita.Html] = []
+  for line in lines {
+    match line.split_once("：") {
+      Some((label, value)) =>
+        rows.push(
+          @html.div(class="config-summary-row", [
+            @html.span(class="config-summary-label", label.to_owned() + "："),
+            @html.span(class="config-summary-value", value.to_owned()),
+          ]),
+        )
+      None =>
+        rows.push(@html.p(class="config-summary-row config-summary-note", line))
+    }
+  }
+  [@html.div(class="config-summary-rows", rows)]
 }
 
 ///|
@@ -866,6 +892,7 @@ fn experiment_config_page(
         ]),
         @html.h1("实验配置 · " + kind.label()),
         @html.p(
+          class="config-lead",
           "当前模式：" +
           kind.label() +
           "。协议 " +
@@ -885,6 +912,7 @@ fn experiment_config_page(
           [
             @html.div(
               id="config-locked",
+              class="config-panel config-locked-panel",
               [
                 @html.h2("实验已开始，配置已锁定"),
                 @html.p(
@@ -910,7 +938,7 @@ fn experiment_config_page(
                     [
                       @html.p(
                         id="config-unreadable",
-                        class="warning",
+                        class="warning config-alert",
                         "本地已有无法校验的会话记录，配置已锁定；原始记录保持原状。",
                       ),
                     ]
@@ -918,6 +946,7 @@ fn experiment_config_page(
                 @html.div(class="tools", [
                   @html.button(
                     id="config-new",
+                    class="primary",
                     on_click=emit(StartNewConfig),
                     "新建配置（保留旧历史）",
                   ),
@@ -950,15 +979,18 @@ fn experiment_config_page(
                     @html.button(
                       id="cfg-preset-" + preset.key(),
                       class=if state.form.preset == preset {
-                        "selected"
+                        "preset-option selected"
                       } else {
-                        ""
+                        "preset-option"
                       },
                       attrs=@html.Attrs::build().aria_pressed(
                         (state.form.preset == preset).to_string(),
                       ),
                       on_click=emit(ChoosePreset(preset)),
-                      preset.label(),
+                      [
+                        @html.strong(preset.label()),
+                        @html.span(class="preset-hint", preset.short_hint()),
+                      ],
                     )
                   }),
                 ],
@@ -970,12 +1002,15 @@ fn experiment_config_page(
                 state.form.preset.description(),
               ),
             ]),
-            @html.section(
-              id="config-simple",
-              class="config-form-section",
-              [
-                @html.h2("简单配置"),
-                ..simple_config_fields(kind).map(field => {
+            @html.section(id="config-simple", class="config-form-section", [
+              @html.h2("简单配置"),
+              @html.p(
+                class="config-section-note",
+                "常用参数集中在此；修改任意字段会切换为「自定义实验」，错误会直接标在对应字段下方。",
+              ),
+              @html.div(
+                class="config-field-grid",
+                simple_config_fields(kind).map(field => {
                   config_input_row(
                     kind,
                     state.form,
@@ -985,8 +1020,8 @@ fn experiment_config_page(
                     emit,
                   )
                 }),
-              ],
-            ),
+              ),
+            ]),
             @html.div(id="config-advanced", class="config-advanced", [
               @html.details([
                 @html.summary(
@@ -1074,16 +1109,19 @@ fn experiment_config_page(
                     } else {
                       []
                     },
-                    ..advanced_config_fields(kind).map(field => {
-                      config_input_row(
-                        kind,
-                        state.form,
-                        default_form,
-                        errors,
-                        field,
-                        emit,
-                      )
-                    }),
+                    @html.div(
+                      class="config-field-grid",
+                      advanced_config_fields(kind).map(field => {
+                        config_input_row(
+                          kind,
+                          state.form,
+                          default_form,
+                          errors,
+                          field,
+                          emit,
+                        )
+                      }),
+                    ),
                   ],
                 ),
               ]),
@@ -1092,7 +1130,8 @@ fn experiment_config_page(
               [
                 @html.p(
                   id="config-error-summary",
-                  class="warning",
+                  class="warning config-alert",
+                  attrs=@html.Attrs::build().role("alert"),
                   "当前配置有 " +
                   error_count.to_string() +
                   " 项非法或缺失，已标在对应字段旁；不会自动裁剪。",
@@ -1131,7 +1170,7 @@ fn experiment_config_page(
               [
                 @html.p(
                   id="config-apply-error",
-                  class="warning",
+                  class="warning config-alert",
                   state.apply_error,
                 ),
               ]
@@ -1141,6 +1180,7 @@ fn experiment_config_page(
             @html.div(class="tools config-actions", [
               @html.button(
                 id="config-restore",
+                class="tertiary",
                 on_click=emit(RestoreDefaults),
                 "恢复默认配置",
               ),
@@ -1175,5 +1215,15 @@ fn ConfigPreset::key(self : ConfigPreset) -> String {
     StandardPractice => "standard"
     FullFlow => "full"
     Custom => "custom"
+  }
+}
+
+///|
+fn ConfigPreset::short_hint(self : ConfigPreset) -> String {
+  match self {
+    QuickDemo => "最多 4 次有效 · 熟悉流程"
+    StandardPractice => "12 次有效 · 2 次反转"
+    FullFlow => "30 次有效 · 4 次反转"
+    Custom => "手动设置全部参数"
   }
 }

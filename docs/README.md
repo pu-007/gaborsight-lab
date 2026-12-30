@@ -16,6 +16,7 @@
 12. [贡献与开发入口](contributing.md)：本地验证、反例补充、数据与文档规则。
 13. [第三方来源与许可](third-party.md)：MIT、Rabbita Apache-2.0、Science 依赖与截图来源。
 14. [在线 Demo 与 GitHub Pages](pages.md)：公开静态站点、构建/部署门禁、子路径、版本来源、隐私边界与公网复验。
+15. [视觉设计系统](design-system.md)：UI token、按钮/表单/提示、历史/备份/结果页规范、深浅色模式、科学边界与静态站接线清单。
 
 ## 复现预览截图
 

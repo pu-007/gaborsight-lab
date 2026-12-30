@@ -1,0 +1,173 @@
+/* GaborSight Lab design tokens.
+ *
+ * Brand foundation: warm paper, deep ink, deep green, teal and amber.
+ * All page styles consume these variables so light and dark modes stay in
+ * the same visual language. No remote fonts or external assets are used.
+ *
+ * Scientific boundary: tokens in this file only style interface chrome.
+ * The stimulus canvas (#surface), the clear-image full-screen prompt
+ * (.clear-answer) and the calibration reference card (#ruler/#card) use
+ * pinned measurement tokens below and are never filtered, transformed,
+ * animated or forced opaque/semi-transparent by interface themes.
+ */
+:root {
+  color-scheme: light;
+
+  /* Brand contract */
+  --gs-paper: #F3F0E7;
+  --gs-surface: #FFFDF9;
+  --gs-ink: #101826;
+  --gs-muted: #4F5D64;
+  --gs-primary: #155D52;
+  --gs-border: #D8D1C1;
+  --gs-accent: #2FB5B2;
+  --gs-radius: 10px;
+  --gs-focus: #A44A1D;
+
+  /* Surfaces and ink scale */
+  --gs-paper-2: #EAE5D7;
+  --gs-surface-2: #F7F3EA;
+  --gs-surface-3: #EFE9DC;
+  --gs-ink-soft: #24323B;
+  --gs-muted-2: #5F6E76;
+  --gs-primary-strong: #0E463D;
+  --gs-primary-soft: #DFEEE8;
+  --gs-on-primary: #FFFFFF;
+  --gs-border-strong: #A69D8A;
+  --gs-accent-soft: #DDF3F1;
+  --gs-amber: #E7A33C;
+  --gs-amber-soft: #FBF0D9;
+
+  /* Semantic status pairs (foreground / surface / border) */
+  --gs-ok-ink: #0E5B45;
+  --gs-ok-bg: #E2F1EA;
+  --gs-ok-border: #86C4AE;
+  --gs-warn-ink: #7A4708;
+  --gs-warn-bg: #FBF0DC;
+  --gs-warn-border: #D8A155;
+  --gs-bad-ink: #8E2D20;
+  --gs-bad-bg: #FAE8E4;
+  --gs-bad-border: #D69C92;
+  --gs-info-ink: #1B5572;
+  --gs-info-bg: #E6F1F7;
+  --gs-info-border: #98C0D4;
+
+  /* Charts (fills and strokes; labels always use ink/muted) */
+  --gs-grid: #E6E0D2;
+  --gs-chart-1: #2B6F66;
+  --gs-chart-2: #8E5A25;
+  --gs-chart-3: #3F6CA8;
+  --gs-chart-4: #7A4E8C;
+  --gs-chart-5: #8A6A12;
+  --gs-chart-6: #4E7A46;
+
+  /* Typography: system Chinese/English fallbacks, no remote web fonts. */
+  --gs-font-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans",
+    "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --gs-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono",
+    "DejaVu Sans Mono", Consolas, "Liberation Mono", monospace;
+  --gs-text-xs: 0.8125rem;
+  --gs-text-sm: 0.875rem;
+  --gs-text-md: 0.9375rem;
+  --gs-text-base: 1rem;
+  --gs-text-lg: 1.125rem;
+  --gs-text-xl: clamp(1.25rem, 1.8vw, 1.5rem);
+  --gs-text-2xl: clamp(1.6rem, 2.6vw, 2.15rem);
+  --gs-leading-tight: 1.22;
+  --gs-leading-snug: 1.4;
+  --gs-leading-body: 1.55;
+
+  /* Spacing scale (4/8 px base) */
+  --gs-space-1: 4px;
+  --gs-space-2: 8px;
+  --gs-space-3: 12px;
+  --gs-space-4: 16px;
+  --gs-space-5: 20px;
+  --gs-space-6: 24px;
+  --gs-space-8: 32px;
+  --gs-space-10: 40px;
+  --gs-space-12: 48px;
+  --gs-space-16: 64px;
+
+  /* Shape, elevation and controls */
+  --gs-radius-sm: 6px;
+  --gs-radius-md: var(--gs-radius);
+  --gs-radius-lg: 14px;
+  --gs-radius-xl: 18px;
+  --gs-radius-pill: 999px;
+  --gs-shadow-xs: 0 1px 2px rgba(16, 24, 38, 0.06);
+  --gs-shadow-sm: 0 6px 18px rgba(16, 24, 38, 0.06);
+  --gs-control-h: 44px;
+  --gs-control-pad: 16px;
+  --gs-content-width: 880px;
+  --gs-wide-width: 1040px;
+  --gs-history-width: 1380px;
+
+  /* Pinned measurement/calibration tokens: never re-themed in dark mode. */
+  --gs-measure-paper: #F3F0E7;
+  --gs-measure-surface: #FFFDF9;
+  --gs-measure-surface-2: #F7F3EA;
+  --gs-measure-ink: #101826;
+  --gs-measure-muted: #4F5D64;
+  --gs-measure-border: #A69D8A;
+  --gs-measure-border-soft: #D8D1C1;
+  --gs-measure-primary: #155D52;
+  --gs-measure-focus: #A44A1D;
+  --gs-measure-warn-ink: #7A4708;
+  --gs-measure-warn-bg: #FBF0DC;
+  --gs-measure-ok-ink: #0E5B45;
+  --gs-measure-ok-bg: #E2F1EA;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --gs-paper: #0E1417;
+    --gs-surface: #151F23;
+    --gs-ink: #EAF1EE;
+    --gs-muted: #A6BAB4;
+    --gs-primary: #45C2B9;
+    --gs-border: #2A3E43;
+    --gs-accent: #5AD0C9;
+    --gs-focus: #FFC38B;
+
+    --gs-paper-2: #0A1013;
+    --gs-surface-2: #1B282D;
+    --gs-surface-3: #223239;
+    --gs-ink-soft: #D8E4E0;
+    --gs-muted-2: #8FA39D;
+    --gs-primary-strong: #68D3CB;
+    --gs-primary-soft: #173B37;
+    --gs-on-primary: #061614;
+    --gs-border-strong: #4C656C;
+    --gs-accent-soft: #163A38;
+    --gs-amber: #F0B65A;
+    --gs-amber-soft: #3A2D17;
+
+    --gs-ok-ink: #6FD3B7;
+    --gs-ok-bg: #13342B;
+    --gs-ok-border: #2E6F5D;
+    --gs-warn-ink: #F2C078;
+    --gs-warn-bg: #3A2C14;
+    --gs-warn-border: #7A5A23;
+    --gs-bad-ink: #F0A091;
+    --gs-bad-bg: #3B1F1B;
+    --gs-bad-border: #85453B;
+    --gs-info-ink: #8CC6E6;
+    --gs-info-bg: #16303E;
+    --gs-info-border: #356377;
+
+    --gs-grid: #263A3F;
+    --gs-chart-1: #5AB5A7;
+    --gs-chart-2: #D09A63;
+    --gs-chart-3: #7CA8E0;
+    --gs-chart-4: #C095D2;
+    --gs-chart-5: #D8B25E;
+    --gs-chart-6: #8CC084;
+
+    --gs-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --gs-shadow-sm: 0 8px 22px rgba(0, 0, 0, 0.38);
+  }
+}

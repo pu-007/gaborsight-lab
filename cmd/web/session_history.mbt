@@ -147,7 +147,12 @@ fn Trial::threshold_reason(self : Trial) -> String {
 
 ///|
 fn stop_control(emit : @cmd.Emit[SessionMsg]) -> @rabbita.Html {
-  @html.button(id="trial-stop", on_click=emit(StopTrial), "结束本会话")
+  @html.button(
+    id="trial-stop",
+    class="danger",
+    on_click=emit(StopTrial),
+    "结束本会话",
+  )
 }
 
 ///|
@@ -252,13 +257,16 @@ fn result_view(
   } else {
     "\{mode}结果 · \{frequency} cpd"
   }
+  let missing_threshold = threshold.has_prefix("阈值缺失")
   @html.div(
     id=if focusable { "session-result" } else { "trial-result" },
+    class="result-card",
     [
       @html.h2(heading),
       ..if clear {
         [
           @html.p(
+            class="result-description",
             if clear_full {
               match trial.config_snapshot {
                 Some(cfg) => clear_full_protocol_copy(config=cfg).instructions
@@ -272,35 +280,57 @@ fn result_view(
       } else {
         []
       },
-      @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
-      @html.p(stop),
-      @html.p(threshold),
-      ..if contrast_sensitivity.applicable {
+      @html.div(
+        class="result-metrics",
         [
           @html.p(
-            id="contrast-sensitivity",
-            contrast_sensitivity_result_sentence(contrast_sensitivity),
+            class="result-metric result-counts",
+            "有效 \{valid} 次，无效 \{invalid} 次。",
           ),
-        ]
-      } else {
-        []
-      },
-      ..if trial.plan.triplet
-        .map(condition => condition.protocol == FlankerSpacingFull)
-        .unwrap_or(false) {
-        [@html.p(class="warning", triplet_spacing_experimental_note)]
-      } else {
-        []
-      },
-      ..match estimate {
-        Some(estimate) =>
-          [
-            @html.p(
-              "阶梯 \{@staircase.algorithm_version}：有效 \{estimate.valid_count} 次，反转 \{estimate.reversal_count} 次，使用 \{estimate.used_reversal_count} 次，边界命中 \{estimate.bound_hit_count} 次。",
-            ),
-          ]
-        None => []
-      },
+          @html.p(class="result-metric result-stop", stop),
+          @html.p(
+            class=if missing_threshold {
+              "result-metric result-threshold missing"
+            } else {
+              "result-metric result-threshold"
+            },
+            threshold,
+          ),
+          ..if contrast_sensitivity.applicable {
+            [
+              @html.p(
+                id="contrast-sensitivity",
+                class="result-metric result-sensitivity",
+                contrast_sensitivity_result_sentence(contrast_sensitivity),
+              ),
+            ]
+          } else {
+            []
+          },
+          ..if trial.plan.triplet
+            .map(condition => condition.protocol == FlankerSpacingFull)
+            .unwrap_or(false) {
+            [
+              @html.p(
+                class="warning result-metric result-warning",
+                triplet_spacing_experimental_note,
+              ),
+            ]
+          } else {
+            []
+          },
+          ..match estimate {
+            Some(estimate) =>
+              [
+                @html.p(
+                  class="result-metric result-staircase",
+                  "阶梯 \{@staircase.algorithm_version}：有效 \{estimate.valid_count} 次，反转 \{estimate.reversal_count} 次，使用 \{estimate.used_reversal_count} 次，边界命中 \{estimate.bound_hit_count} 次。",
+                ),
+              ]
+            None => []
+          },
+        ],
+      ),
     ],
     attrs=if focusable {
       @html.Attrs::build().tabindex(-1)
@@ -1017,48 +1047,55 @@ fn session_history(
           ]
         None => []
       },
-      @html.h2("会话历史"),
-      @html.p(
-        "尝试及当时的校准条件保存在本浏览器。退出全屏会清空本次校准表单。",
+      @html.section(
+        class="session-history-panel",
+        [
+          @html.h2("会话历史"),
+          @html.p(
+            "尝试及当时的校准条件保存在本浏览器。退出全屏会清空本次校准表单。",
+          ),
+          ..if !trial.formal_session() {
+            [
+              @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
+              @html.p(
+                if trial.stop_reason().is_empty() {
+                  "序列未完成。"
+                } else {
+                  "已完成预演的全部计划。"
+                },
+              ),
+              @html.p("有效样本不足，暂不估计阈值。"),
+            ]
+          } else {
+            []
+          },
+          @html.ol(outcomes),
+          @html.div(class="tools history-downloads", [
+            @html.button(
+              class="secondary",
+              disabled=!can_export,
+              on_click=emit(ExportJson),
+              "导出 JSON",
+            ),
+            @html.button(
+              class="secondary",
+              disabled=!can_export,
+              on_click=emit(ExportCsv),
+              "导出 CSV",
+            ),
+          ]),
+          ..if !can_export {
+            [
+              @html.p(
+                id="export-unavailable",
+                "尚无已保存的尝试；完成一次尝试后可导出。",
+              ),
+            ]
+          } else {
+            []
+          },
+        ],
       ),
-      ..if !trial.formal_session() {
-        [
-          @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
-          @html.p(
-            if trial.stop_reason().is_empty() {
-              "序列未完成。"
-            } else {
-              "已完成预演的全部计划。"
-            },
-          ),
-          @html.p("有效样本不足，暂不估计阈值。"),
-        ]
-      } else {
-        []
-      },
-      @html.ol(outcomes),
-      @html.div(class="tools history-downloads", [
-        @html.button(
-          disabled=!can_export,
-          on_click=emit(ExportJson),
-          "导出 JSON",
-        ),
-        @html.button(
-          disabled=!can_export,
-          on_click=emit(ExportCsv),
-          "导出 CSV",
-        ),
-      ]),
-      ..if !can_export {
-        [
-          @html.p(
-            id="export-unavailable",
-            "尚无已保存的尝试；完成一次尝试后可导出。",
-          ),
-        ]
-      } else {
-        []
-      },
     ],
   )
 }
