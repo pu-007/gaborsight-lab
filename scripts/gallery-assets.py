@@ -35,10 +35,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PIL import Image
-
 DEFAULT_WORKSPACE_COMMIT = "fe5ce38ae3fc571dcd7c3940836025141f62fc70"
-DEFAULT_SCIENCE_COMMIT = "9687f4c82bc9e3dfa822293c0aaa899fa19de201"
+DEFAULT_SCIENCE_COMMIT = "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3"
 DEFAULT_LAB_COMMIT = "48de18a3a90efa7e776783b99bcbd5843ff641f4"
 
 GALLERY_ASSETS = "gallery/assets"
@@ -250,6 +248,8 @@ def git_show(repo: Path, commit: str, path: str) -> bytes:
 
 
 def image_meta(data: bytes) -> tuple[int, int, str]:
+    from PIL import Image
+
     with Image.open(io.BytesIO(data)) as image:
         width, height = image.size
         fmt = (image.format or "").upper()
@@ -284,6 +284,8 @@ def svg_meta(data: bytes) -> tuple[int, int, str]:
 
 
 def build_assets(args: argparse.Namespace) -> tuple[dict[str, bytes], dict]:
+    from PIL import Image
+
     repos = repo_defaults(args)
     commits = {
         "workspace": args.workspace_commit,

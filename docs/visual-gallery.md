@@ -8,7 +8,7 @@
 
 P6 初版在独立 Lab 分支 `p6-lab-gallery` 上完成，基线为 `48de18a3a90efa7e776783b99bcbd5843ff641f4`；P6.1 修订在独立 Lab 分支 `p61-lab-gallery-c` 上完成，基线为 `dc51642a6f02f0f83c5c0793de14243a4c234667`。两轮均未修改 `index.html` 根入口、`cmd/web/main.mbt`、`lab.css`、`home.css`、`ui-tokens.css`、`scripts/build-site.mbtx`、Pages workflow、发布脚本、Workspace 品牌工作树或原始品牌素材。
 
-P6.2 修订在独立 Lab 分支 `p62-gallery` 上从本地 `73aa49b2cb973a1695546d815756cfe5d8279db2` 开树，写入范围仅为 `gallery/`、本说明与 `tests/gallery_site.py`；未改动 Science、构建器或 CI。FIG.04 采用 Science 修订提交 `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3`（P6.2 本地候选，未推送）的校正图版。
+P6.2 修订在独立 Lab 分支 `p62-gallery` 上从本地 `73aa49b2cb973a1695546d815756cfe5d8279db2` 开树，写入范围仅为 `gallery/`、本说明与 `tests/gallery_site.py`；未改动 Science、构建器或 CI。FIG.04 采用 Science 修订提交 `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3` 的校正图版。
 
 ## 页面内容
 
@@ -54,12 +54,12 @@ docs/visual-gallery.md    本说明与品牌更新/Pages 接线步骤
 
 ## 素材来源、授权、固定提交与摘要
 
-完整逐文件摘要（每个资产的 SHA-256、源文件 SHA-256、裁剪框、格式、尺寸、字节数、角色与说明）以仓库内 [`gallery/assets/manifest.json`](../gallery/assets/manifest.json) 为准，并由 `scripts/gallery-assets.py --check --science-repo ../gaborsight-science --science-commit 17e22c55bc4c6c2b14a7e6e4c665f49654579ce3` 与 `tests/gallery_site.py` 双重校验。固定提交如下：
+完整逐文件摘要（每个资产的 SHA-256、源文件 SHA-256、裁剪框、格式、尺寸、字节数、角色与说明）以仓库内 [`gallery/assets/manifest.json`](../gallery/assets/manifest.json) 为准，并由 `scripts/gallery-assets.py --check` 与 `tests/gallery_site.py` 双重校验。固定提交如下：
 
 | 仓库 | 固定提交 | 许可 | 提供的素材 |
 | --- | --- | --- | --- |
 | `pu-007/gaborsight-workspace` | `fe5ce38ae3fc571dcd7c3940836025141f62fc70`（采用 wt-17 未提交返工后的最终品牌提交） | MIT；封面字体 Noto Sans/Serif/Mono 为 SIL OFL 1.1 | 3 张 2:1 品牌封面 PNG（1280×640）、3 张真实 Science 0.6.0 Gabor 图版 PNG（481×481） |
-| `pu-007/gaborsight-science` | `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3`（P6.2 本地候选，未推送；基于 0.6.0 发布源 `9687f4c82bc9e3dfa822293c0aaa899fa19de201`） | MIT | `contrast-pair.webp`（实验形态示例）、`weibull-curves.svg`、`csf-synthetic.svg`、`staircase-trajectory.svg`、`staircase-robustness.svg`（校正为 1–60 同映射，7,665 字节，SHA-256 `cee32f5931781e4c5874bd4ccfd6f236ad3c9a0a997f5c14af4306b5356404aa`）、`benchmark-scaling.svg`；除 FIG.04 外五项与 0.6.0 逐字节一致 |
+| `pu-007/gaborsight-science` | `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3`（基于 0.6.0 发布源 `9687f4c82bc9e3dfa822293c0aaa899fa19de201`） | MIT | `contrast-pair.webp`（实验形态示例）、`weibull-curves.svg`、`csf-synthetic.svg`、`staircase-trajectory.svg`、`staircase-robustness.svg`（校正为 1–60 同映射，7,665 字节，SHA-256 `cee32f5931781e4c5874bd4ccfd6f236ad3c9a0a997f5c14af4306b5356404aa`）、`benchmark-scaling.svg`；除 FIG.04 外五项与 0.6.0 逐字节一致 |
 | `pu-007/gaborsight-lab` | `48de18a3a90efa7e776783b99bcbd5843ff641f4`（本次基线） | MIT | 5 个合成数据截图的定坐标裁切（单图帧、三图预览卡片、移图帧、拥挤帧、历史趋势） |
 
 说明：
@@ -68,7 +68,7 @@ docs/visual-gallery.md    本说明与品牌更新/Pages 接线步骤
 - 派生裁切只做像素裁剪与 WebP/PNG 编码（记录精确 `[left, top, right, bottom]` 框与质量），不做重采样、调色或内容修改。裁切框全部记录在 `manifest.json`。
 - Lab 截图来自仓库内已有的隔离无头 Chromium 合成数据截图，不含个人信息；`contrast-pair.webp` 是 Science `examples/contrast_pair` 的实际输出，页面上已明确标注它不是 Lab 界面截图。
 - Gabor 图版由 Science `@stimulus.Gabor` 在 481×481 网格（x、y ∈ [−1.6°, +1.6°]）采样：分别为 2 cpd / 0° / 相位 0° / σu 0.50° / σv 0.25°、4 cpd / 90° / 相位 0° / σu 0.34° / σv 0.22°、2.5 cpd / 30° / 相位 60° / σu 0.42° / σv 0.24°；背景线性光 0.5、载波名义对比度 0.40，经项目记录在案的青—板岩—琥珀色图映射与 4×4 Bayer 抖动显示。按 Science 约定，θ 是从 +x 逆时针计的空间频率向量方向，条纹与它垂直；0° 为竖纹、90° 为横纹，30° 图版中虚线包络绕原中心旋转 −30°，长轴朝右上且中心圆点不动。它们是展示图，不是已校准刺激。
-- Science 图版当前固定到本地候选提交 `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3`；该提交目前未推送，不得称为公开可达。0.6.0 已发布源 `9687f4c82bc9e3dfa822293c0aaa899fa19de201`、已发布包与标签均未改写；页面中的 GitHub 原始文档/复现链接仍指向 0.6.0 公开提交。FIG.04 修正只改了横轴刻度位置为与数据点同一 1–60 映射（1 在 x=560.0，10 在 x=618.0，60 在 x=940.0；短线性第 10/11 次 n=108/76），左侧柱值和数值口径未变。
+- Science 图版固定到公开提交 `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3`。FIG.04 的原始文档与复现入口使用同一修订，其他 Science 图版的文档链接沿用 0.6.0 发布源 `9687f4c82bc9e3dfa822293c0aaa899fa19de201`。FIG.04 修正只改了横轴刻度位置为与数据点同一 1–60 映射（1 在 x=560.0，10 在 x=618.0，60 在 x=940.0；短线性第 10/11 次 n=108/76），左侧柱值和数值口径未变。
 - 科学图版的数据边界各见页面图注：Weibull 与阶梯稳健性为合成观察者，CSF 为合成教学数据，阶梯轨迹为合成示意而非库运行重放，Lab 历史趋势为合成会话截图，性能缩放为 Windows 11 开发机基准（非受控跨机对比）。
 - 字体：品牌封面由 Noto 字体渲染并已嵌入 PNG；本画廊不分发字体文件，页面正文使用系统字体栈。
 
@@ -84,12 +84,10 @@ python3 -B scripts/gallery-assets.py \
   --workspace-commit <新的40位SHA>
 
 # 校验当前 gallery/assets 与固定提交完全一致（不会写入文件）
-python3 -B scripts/gallery-assets.py --check \
-  --science-repo ../gaborsight-science \
-  --science-commit 17e22c55bc4c6c2b14a7e6e4c665f49654579ce3
+python3 -B scripts/gallery-assets.py --check
 ```
 
-当前 Science 图源提交为 P6.2 本地候选 `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3`；校验或重建时需显式传入 `--science-commit`（脚本默认常量仍为 0.6.0 发布源 `9687f4c82bc9e3dfa822293c0aaa899fa19de201`；脚本本身不在 P6.2 画廊写入范围，默认常量应由后续脚本维护更新）。更新后同步修改页面与文档中展示的短提交标签（搜索 `gallery/index.html` 与 `docs/visual-gallery.md` 中的 `fe5ce38`、`9687f4c` 与 `17e22c5`），并重新运行验证脚本。脚本仍会重建并校验全部资产，确保 `manifest.json` 的摘要与文件一致，可用 `--science-repo`、`--lab-repo` 显式指定。
+脚本默认采用清单中的三个固定提交。普通 Workspace 目录中可直接运行 `--check`。独立检出可用 `--workspace-repo`、`--science-repo`、`--lab-repo` 指向包含相应 Git 对象的仓库。更新图源时同步核对脚本默认值、清单、页面复现链接与文档。
 
 ## GitHub Pages 打包接线（P6 集成已落实）
 
@@ -113,7 +111,7 @@ P6 主对话集成已经完成最小接线，下列内容保留为维护说明�
 
 验证脚本 `tests/gallery_site.py` 在 Linux/WSL 使用隔离无头 Chromium（与 `tests/browser.py` 相同，只从测试进程移除显示/会话变量，不连接桌面浏览器），在临时副本上以 `/gaborsight-lab/` 前缀服务，覆盖：
 
-- 静态素材校验：17 个 manifest 资产的字节数/SHA-256、引用完整性、无未列文件、无本机绝对路径、无外部脚本/样式/图片、全部图片有 ALT/尺寸/懒加载、`target="_blank"` 有 `noopener`；校验科学内容排在品牌封面之前、Hero 中文标题与「看 Gabor 如何生成」入口、θ 定义/−30° 包络、FIG.04/FIG.05/FIG.06 与移图/清晰对比措辞。
+- 静态素材校验：生成器默认提交与清单一致、各资产提交与所属仓库匹配、FIG.04 复现链接与 Science 图源一致、17 个 manifest 资产的字节数/SHA-256、引用完整性、无未列文件、无本机绝对路径、无外部脚本/样式/图片、全部图片有 ALT/尺寸/懒加载、`target="_blank"` 有 `noopener`；校验科学内容排在品牌封面之前、Hero 中文标题与「看 Gabor 如何生成」入口、θ 定义/−30° 包络、FIG.04/FIG.05/FIG.06 与移图/清晰对比措辞。
 - 1440×900 DPR1（浅色/深色）、1920×1080 DPR2、390×844 DPR1（浅色/深色触摸）、200% 缩放等效视口 720×450 DPR2：无横向溢出、无裁切文字、触控目标 ≥40 px、全部可见图片加载成功且宽高比与声明一致。
 - 控制台错误、页面异常、请求失败、HTTP ≥400、MIME（HTML/CSS/JS/SVG/WebP/PNG/JSON）均为零；所有请求为同源 GET 且限制在 Pages 子路径内，无外部网络请求。
 - 灯箱：Enter 打开、工具栏及图注链接处 ←/→ 切换、Tab 焦点循环、Escape 关闭并恢复焦点、关闭按钮恢复焦点、打开 SVG 图版与原始/下载链接；逐一核对 17 项 manifest 来源、3 张 Gabor 图版与 14 个灯箱图注/ALT/data 属性同步；灯箱工具栏独立于画布，提供适宽/原尺寸/顶对齐；390×844 与 720×450 DPR2 原尺寸 FIG.04 会用不断按键的 ArrowRight 走到右端，断言图号与 src 不变、右缘可见、提示含“上一张/下一张”，再从工具栏换图并验图像与图注滚动归零；切图、Esc 重开、顶对齐均重置图像与图注，焦点落在可见标题/按钮，图注链接聚焦后仍在可视区内，Esc 还焦触发器；适宽小屏不保留大块空黑边。

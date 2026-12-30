@@ -588,9 +588,9 @@
               <p class="figure-desc">四组配置 × 200 个固定种子：较长线性配置提高估计率（79% → 95.5% → 99.5%）、降低 RMSE（0.0667 → 0.0623 → 0.0420），代价是更多试次；短几何配置完成率更高，但 RMSE 反而更大。右图横轴刻度与数据点统一按 1–60 映射，按有效试次汇总进入该有效试次的会话，含本次结束者，样本随试次变化，曲线有波动。这解释了为什么短阶梯只用于熟悉流程。</p>
               <dl class="figure-spec">
                 <div><dt>参数</dt><dd>基线 Weibull 观察者 T = 0.4、β = 2、γ = 0.5、δ = 0.02；目标水平 0.3891 @ 79.37% correct；4 配置 × 200 种子。</dd></div>
-                <div><dt>单位与边界</dt><dd>左：估计率 %、RMSE、平均有效试次（短线性 79% / 0.0667，较长线性 95.5% / 0.0623 与 99.5% / 0.0420）；右：mean |log10(level/target)| 对有效试次，汇总进入该有效试次的会话，含本次结束者（如短线性第 10/11 次 n=108/76），样本随试次变化，曲线有波动。来自 <code>examples/staircase_robustness</code> 的模拟，不是人类数据。FIG.04 图源为 Science 修订提交 <code>17e22c5</code>（P6.2 本地候选，未推送），其余五项 Science 素材与 0.6.0 <code>9687f4c</code> 逐字节一致。</dd></div>
+                <div><dt>单位与边界</dt><dd>左：估计率 %、RMSE、平均有效试次（短线性 79% / 0.0667，较长线性 95.5% / 0.0623 与 99.5% / 0.0420）；右：mean |log10(level/target)| 对有效试次，汇总进入该有效试次的会话，含本次结束者（如短线性第 10/11 次 n=108/76），样本随试次变化，曲线有波动。来自 <code>examples/staircase_robustness</code> 的模拟，不是人类数据。FIG.04 图源为 Science 修订提交 <code>17e22c5</code>，其余五项 Science 素材与 0.6.0 <code>9687f4c</code> 逐字节一致。</dd></div>
               </dl>
-              <p class="figure-links"><a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/tutorials/staircase-reliability.md" target="_blank" rel="noopener">原始文档 <span aria-hidden="true">↗</span></a> <a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/gallery.md" target="_blank" rel="noopener">复现入口 <span aria-hidden="true">↗</span></a> <a href="assets/figures/staircase-robustness.svg" target="_blank" rel="noopener">原始 SVG <span aria-hidden="true">↗</span></a></p>
+              <p class="figure-links"><a href="https://github.com/pu-007/gaborsight-science/blob/17e22c55bc4c6c2b14a7e6e4c665f49654579ce3/docs/tutorials/staircase-reliability.md" target="_blank" rel="noopener">原始文档 <span aria-hidden="true">↗</span></a> <a href="https://github.com/pu-007/gaborsight-science/blob/17e22c55bc4c6c2b14a7e6e4c665f49654579ce3/docs/gallery.md" target="_blank" rel="noopener">复现入口 <span aria-hidden="true">↗</span></a> <a href="assets/figures/staircase-robustness.svg" target="_blank" rel="noopener">原始 SVG <span aria-hidden="true">↗</span></a></p>
             </div>
           </article>
 
@@ -708,7 +708,7 @@
           <div>
             <p class="kicker">BRAND &amp; SOURCES</p>
             <h3>品牌使用和来源说明</h3>
-            <p>品牌封面与 Gabor 图版取自 Workspace 品牌最终提交 <code>fe5ce38</code>；科学图版取自 Science 修订提交 <code>17e22c5</code>（P6.2 本地候选，未推送；FIG.04 修正横轴试次映射，其余五项素材与 0.6.0 <code>9687f4c</code> 逐字节一致）；Lab 实验截图取自 Lab 固定提交 <code>48de18a</code>。全部素材为 MIT 许可；品牌封面由 Noto Sans / Serif / Mono 在 SIL OFL 1.1 下渲染，字体文件不随本站分发。</p>
+            <p>品牌封面与 Gabor 图版取自 Workspace 品牌最终提交 <code>fe5ce38</code>；科学图版取自 Science 修订提交 <code>17e22c5</code>（FIG.04 修正横轴试次映射，其余五项素材与 0.6.0 <code>9687f4c</code> 逐字节一致）；Lab 实验截图取自 Lab 固定提交 <code>48de18a</code>。全部素材为 MIT 许可；品牌封面由 Noto Sans / Serif / Mono 在 SIL OFL 1.1 下渲染，字体文件不随本站分发。</p>
           </div>
           <div>
             <ul class="source-links">

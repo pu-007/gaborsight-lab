@@ -29,6 +29,7 @@ import json
 import mimetypes
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -158,6 +159,13 @@ def check_gallery_tree(repo: Path) -> dict:
     if manifest.get("schema") != "gaborsight-visual-gallery-assets-v1":
         raise GalleryFailure(f"unexpected manifest schema: {manifest.get('schema')}")
     commits = manifest.get("fixed_commits", {})
+    # Pages CI has only Lab. Compare the generator pins without requiring
+    # Pillow or the Workspace and Science Git histories for a full rebuild.
+    generator = runpy.run_path(str(repo_root() / "scripts/gallery-assets.py"))
+    for project in ("workspace", "science", "lab"):
+        default = generator[f"DEFAULT_{project.upper()}_COMMIT"]
+        if commits.get(f"pu-007/gaborsight-{project}") != default:
+            raise GalleryFailure(f"{project} generator default differs from manifest")
     for name, commit in commits.items():
         if not re.fullmatch(r"[0-9a-f]{40}", commit):
             raise GalleryFailure(f"invalid fixed commit for {name}: {commit}")
@@ -188,8 +196,14 @@ def check_gallery_tree(repo: Path) -> dict:
             raise GalleryFailure(f"sha256 mismatch for {relative}")
         if f"assets/{relative}" not in html:
             raise GalleryFailure(f"asset not referenced by index.html: {relative}")
-        if entry.get("source", {}).get("commit") not in commits.values():
-            raise GalleryFailure(f"asset source commit not in fixed_commits: {relative}")
+        source = entry.get("source", {})
+        commit = commits.get(source.get("repository"))
+        if not commit or source.get("commit") != commit:
+            raise GalleryFailure(f"asset source does not match its repository: {relative}")
+        if relative == "figures/staircase-robustness.svg":
+            reproduction = f"https://github.com/pu-007/gaborsight-science/blob/{commit}/docs/gallery.md"
+            if reproduction not in html:
+                raise GalleryFailure("FIG.04 reproduction link must match its Science source")
     actual = {
         path.relative_to(gallery / "assets").as_posix()
         for path in (gallery / "assets").rglob("*")
