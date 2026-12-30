@@ -253,7 +253,7 @@ fn crowding_training(
     None => default_config_for(Crowding, slot)
   }
   let storage = storage_for_config(Crowding, slot, build, config)
-  let session_build = build == science_050_build
+  let session_build = supports_adaptive_sessions(build)
   let initial = if session_build {
     crowding_session_initial(slot, config~)
   } else {

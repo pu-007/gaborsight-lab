@@ -152,7 +152,8 @@ def run_suite(browser, origin, root, dest, stamp):
         )
         verify_single_reexport(single_path, single_record)
         verify_center_reexport(
-            triplet_path, stamp, triplet_record['storage_key']
+            triplet_path, stamp, triplet_record['storage_key'],
+            triplet_record.get('source'),
         )
 
         # Duplicate import is a no-op and cannot be confirmed again.

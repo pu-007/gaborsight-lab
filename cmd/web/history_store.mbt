@@ -69,7 +69,7 @@ extern "js" fn history_now_ms() -> Double = "() => Date.now()"
 fn history_current_build() -> ScienceBuild {
   match compiled_science {
     Some(build) => build
-    None => science_050_build
+    None => science_060_build
   }
 }
 
@@ -166,7 +166,7 @@ fn history_source_for_storage(storage : TrialStorage) -> HistorySource {
         "移图训练",
         moving_protocol_id,
         "移图训练",
-        if storage.build == science_050_build {
+        if supports_adaptive_sessions(storage.build) {
           FullKind
         } else {
           DemoKind
@@ -179,7 +179,7 @@ fn history_source_for_storage(storage : TrialStorage) -> HistorySource {
         "拥挤训练",
         crowding_protocol_id,
         "拥挤训练",
-        if storage.build == science_050_build {
+        if supports_adaptive_sessions(storage.build) {
           FullKind
         } else {
           DemoKind
@@ -231,17 +231,19 @@ fn history_known_sources() -> Array[HistorySource] {
   let seen : Map[String, Bool] = Map([])
   let single_builds = [
     single_legacy_build, triplet_legacy_build, training_source_build, science_020_build,
-    science_030_build, science_040_build, science_050_build,
+    science_030_build, science_040_build, science_050_build, science_060_build,
   ]
   let triplet_builds = [
     triplet_legacy_build, science_020_build, science_030_build, science_040_build,
-    science_050_build,
+    science_050_build, science_060_build,
   ]
   let clear_builds = [
     training_source_build, science_020_build, science_030_build, science_040_build,
-    science_050_build,
+    science_050_build, science_060_build,
   ]
-  let adaptive_builds = [science_040_build, science_050_build]
+  let adaptive_builds = [
+    science_040_build, science_050_build, science_060_build,
+  ]
   for slot in [SessionA, SessionB] {
     for build in single_builds {
       history_push_source(out, seen, single_storage(slot, build))
@@ -253,11 +255,9 @@ fn history_known_sources() -> Array[HistorySource] {
     }
     for
       protocol in [CenterContrastFull, FlankerSpacingFull, UnflankedControlFull] {
-      history_push_source(
-        out,
-        seen,
-        triplet_storage(protocol, slot, build=science_050_build),
-      )
+      for build in [science_050_build, science_060_build] {
+        history_push_source(out, seen, triplet_storage(protocol, slot, build~))
+      }
     }
     for build in clear_builds {
       history_push_source(out, seen, {
@@ -265,19 +265,19 @@ fn history_known_sources() -> Array[HistorySource] {
         mode: ClearImage,
       })
     }
-    history_push_source(out, seen, {
-      ..single_storage(slot, science_050_build),
-      mode: ClearFullImage,
-    })
+    for build in [science_050_build, science_060_build] {
+      history_push_source(out, seen, {
+        ..single_storage(slot, build),
+        mode: ClearFullImage,
+      })
+    }
     for build in adaptive_builds {
       history_push_source(out, seen, moving_storage(slot, build))
       history_push_source(out, seen, crowding_storage(slot, build))
     }
-    history_push_source(
-      out,
-      seen,
-      crowding_direction_storage(slot, science_050_build),
-    )
+    for build in [science_050_build, science_060_build] {
+      history_push_source(out, seen, crowding_direction_storage(slot, build))
+    }
   }
   out
 }

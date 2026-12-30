@@ -828,7 +828,7 @@ fn experiment_config_page(
 ) -> @rabbita.Val[@rabbita.Html] {
   let build = match installed_science() {
     Some(build) => build
-    None => science_050_build
+    None => science_060_build
   }
   let initial = config_page_initial_state(kind, slot, build)
   let (state, emit) = @rabbita.create_state(initial, update=(state, msg, _) => {

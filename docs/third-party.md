@@ -8,7 +8,7 @@
   <https://mooncakes.io/docs/moonbit-community/rabbita>。通过 Mooncakes 依赖
   解析并在构建时使用；分发编译后的 JS 静态产物时应附 Apache-2.0 许可与适用版权
   声明。当前候选的 Mooncakes 源码包只分发本仓源码与文档，不打包第三方构建产物。
-- **Science `0.5.0`**：同一作者的 MIT MoonBit 库，由 Mooncakes 注册表解析；
+- **Science `0.6.0`**：同一作者的 MIT MoonBit 库，由 Mooncakes 注册表解析；
   `scripts/science-stamp.mbtx` 核对版本与 ZIP SHA-256。Lab 不复制 Science 公式
   或阶梯实现，只调用公开接口。
 - **MoonBit 工具链与标准库**：由开发者从官方安装，不在仓库内重新分发。生成

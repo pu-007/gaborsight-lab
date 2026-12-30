@@ -221,7 +221,7 @@ fn checkpoint_plan_with(
     return clear_checkpoint_plan(clear_science_for(storage.build), plan)
   }
   if storage.mode == ClearFullImage {
-    guard storage.build == science_050_build else { return false }
+    guard supports_adaptive_sessions(storage.build) else { return false }
     guard plan.moving is None && plan.crowding is None && plan.triplet is None else {
       return false
     }
@@ -515,9 +515,10 @@ fn plan_supports_session(plan : TrialPlan) -> Bool {
   if plan.moving is Some(_) ||
     plan.crowding is Some(_) ||
     plan.clear_stimulus is Some(_) {
-    plan.source.build() == science_050_build
+    supports_adaptive_sessions(plan.source.build())
   } else if plan.triplet is Some(condition) {
-    condition.protocol.is_full() && plan.source.build() == science_050_build
+    condition.protocol.is_full() &&
+    supports_adaptive_sessions(plan.source.build())
   } else {
     true
   }
@@ -699,9 +700,9 @@ fn valid_checkpoint(storage : TrialStorage, trial : Trial) -> Bool {
   let session_expected = match storage.mode {
     SingleTarget => uses_science_session(storage.build)
     MovingGabor | Crowding | CrowdingDirection | ClearFullImage =>
-      storage.build == science_050_build
+      supports_adaptive_sessions(storage.build)
     Triplet(protocol) =>
-      protocol.is_full() && storage.build == science_050_build
+      protocol.is_full() && supports_adaptive_sessions(storage.build)
     ClearImage => false
   }
   guard (match trial.staircase {

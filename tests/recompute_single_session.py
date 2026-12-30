@@ -8,6 +8,8 @@ import math
 from decimal import Decimal
 from pathlib import Path
 
+from contrast_reference import assert_result, expected as expected_contrast
+
 
 ALGORITHM = 'minstd-rand-2ifc-v1'
 SESSION_VERSION = 'staircase-session-v1'
@@ -301,6 +303,9 @@ def replay(slot, document, rows, width, height, dpr, stamp):
             used_reversal_count=final_estimate['used'],
             staircase_config_json=dict(CONFIG),
         )
+        expected.update(expected_contrast(
+            'single', 'single_target_2ifc', final_estimate['threshold'],
+            stamp['version']))
         expected.update({key: calibration[key] for key in CALIBRATION})
         # Calibration fields in CSV are numbers, not the epoch column.
         expected.update(calibration_epoch=str(calibration['calibration_epoch']))
@@ -368,9 +373,12 @@ def replay(slot, document, rows, width, height, dpr, stamp):
         'valid_count', 'invalid_count', 'frequency_cpd', 'log10_sd',
         'reversal_count', 'used_reversal_count', 'bound_hit_count',
         'threshold_unit', 'staircase_algorithm_version', 'staircase_stop_reason',
-        'staircase_config',
+        'staircase_config', 'contrast_sensitivity',
+        'contrast_sensitivity_unit', 'contrast_sensitivity_source',
+        'contrast_sensitivity_reason',
     }
     assert set(result) == expected_keys, set(result) ^ expected_keys
+    assert_result(result, 'single', 'single_target_2ifc', stamp['version'])
     return result
 
 

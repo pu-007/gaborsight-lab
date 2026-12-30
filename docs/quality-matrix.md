@@ -8,6 +8,8 @@
 - Science `ddcf32b159a00c14213122f7a21757ea053fb902`；Workspace `aa48c42489dfd13dd1c18669d7a5c2b9ba34255e`。
 - 本机验证环境：WSL2 Linux（Arch），`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d`，Python 3 + Playwright `1.66.1`，Playwright Chromium Headless Shell（`~/.cache/ms-playwright/chromium_headless_shell-1260`），无显示服务、无桌面连接，所有浏览器上下文均为临时隔离配置。CI 使用 Ubuntu、Playwright `1.66.0` 与 Chromium Headless Shell。
 
+> **P4 更新（2026-12-30）：** 当前 Lab 主线已升级到注册表 Science `0.6.0`（ZIP SHA-256 `3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc`，362 文件）并接入 `photometry.contrast_sensitivity`。在 WSL 隔离环境重新执行十组质量矩阵分组（`smoke,backup,integration,config` 77.9s 与 `cross-mode,resilience,tabs,history,a11y,visual` 200.3s，parallel 2）、`preview.py`、`single-demo`、`modes-browser`、`triplet-browser`、`clear_demo --combined`、`full_modes`、`full_mode_edges` 及 `scripts/release.mbtx check`（候选 ZIP 206 文件、4,367,486 字节、SHA-256 `9ce4337d…`）全部通过；本页 P2 基线 SHA、版本与耗时保留为历史记录。
+
 ## 一、覆盖矩阵
 
 既有覆盖已经充分的部分不重复实现；新增脚本只补缺口，并复用其下载和状态契约。

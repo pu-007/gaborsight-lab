@@ -145,8 +145,20 @@ let replay =
   #|    assert valid == trial['accepted_responses'] == valid_count and int(trial['staircase']['cursor']) == cursor
   #|    reason = 'estimator_unavailable' if valid else 'no_valid_attempts'
   #|    assert all(row['stop_reason']==stop and row['threshold_reason']==reason for row in rows)
-  #|    assert doc['result'] == dict(frequency_cpd=6,valid_count=valid,invalid_count=invalid,stop_reason=stop,
+  #|    expected_result = dict(frequency_cpd=6,valid_count=valid,invalid_count=invalid,stop_reason=stop,
   #|        threshold=None,threshold_reason=reason,threshold_unit=unit)
+  #|    if stamp:
+  #|        contrast_reason = 'threshold_missing' if mode == 'UnflankedControl' else 'not_applicable_protocol'
+  #|        contrast_source = f"pu-007/gaborsight-science@{stamp['version']}/photometry.contrast_sensitivity"
+  #|        expected_result.update(contrast_sensitivity=None,
+  #|            contrast_sensitivity_unit='contrast_sensitivity',
+  #|            contrast_sensitivity_source=contrast_source,
+  #|            contrast_sensitivity_reason=contrast_reason)
+  #|        assert all(row['contrast_sensitivity'] == ''
+  #|            and row['contrast_sensitivity_unit'] == 'contrast_sensitivity'
+  #|            and row['contrast_sensitivity_source'] == contrast_source
+  #|            and row['contrast_sensitivity_reason'] == contrast_reason for row in rows)
+  #|    assert doc['result'] == expected_result
   #|    return dict(valid=valid,invalid=invalid,cursor=cursor,contrast=contrast,spacing_lambda=spacing,stop=stop,threshold=None)
   #|
   #|report = {size:{label:verify(root/size,label,reason) for label in cases}

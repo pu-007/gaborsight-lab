@@ -12,6 +12,8 @@ import json
 import math
 from pathlib import Path
 
+from contrast_reference import CONTRAST_COLUMNS, assert_result
+
 from full_mode_reference import (
     assert_close,
     assert_equal,
@@ -148,20 +150,38 @@ def verify_single_reexport(export_path, original_record=None):
                  'used_reversal_count')
     assert_json_close(result.get('staircase_config'), SINGLE_CONFIG,
                       'staircase_config')
+    assert_result(result, 'single', 'single_target_2ifc', '0.6.0')
     if original_record is not None:
         assert_json_close(checkpoint, original_record.get('checkpoint'),
                           'roundtrip.checkpoint')
-        assert_json_close(result, original_record.get('result'),
+        original_result = {
+            key: value for key, value in original_record.get('result', {}).items()
+            if key not in CONTRAST_COLUMNS
+        }
+        current_result = {
+            key: value for key, value in result.items()
+            if key not in CONTRAST_COLUMNS
+        }
+        assert_json_close(current_result, original_result,
                           'roundtrip.result')
     return obj
 
 
-def verify_center_reexport(export_path, stamp, key):
+def verify_center_reexport(export_path, stamp, key, record_source=None):
     obj = load_json(export_path)
     plan_targets = [target[2] for target in
                     expected_targets(CENTER_FULL_SPEC['seed'], len(RESPONSES))]
+    package = None
+    if record_source is not None:
+        source_package = record_source.get('science_package')
+        assert isinstance(source_package, dict), 'record source package missing'
+        package = {
+            'version': source_package['version'],
+            'kind': source_package['kind'],
+            'sha256': source_package['sha256'],
+        }
     verify_json(CENTER_FULL_SPEC, obj, plan_targets, key, stamp,
-                1920, 1080, 2)
+                1920, 1080, 2, package=package)
     return obj
 
 
@@ -172,8 +192,16 @@ def verify_legacy_reexport(export_path, original_fixture_path, expected_protocol
     assert_equal(obj.get('protocol'), expected_protocol, 'protocol')
     assert_json_close(obj.get('checkpoint'), original.get('checkpoint'),
                       'legacy.checkpoint')
-    assert_json_close(obj.get('result'), original.get('result'),
-                      'legacy.result')
+    current_result = {
+        key: value for key, value in obj.get('result', {}).items()
+        if key not in CONTRAST_COLUMNS
+    }
+    original_result = {
+        key: value for key, value in original.get('result', {}).items()
+        if key not in CONTRAST_COLUMNS
+    }
+    assert_json_close(current_result, original_result, 'legacy.result')
+    assert_result(obj.get('result'), 'single', 'single_target_2ifc', '0.6.0')
     return obj
 
 

@@ -14,7 +14,7 @@ description = "An experimental MoonBit + Rabbita visual training application wit
 
 import {
   "moonbit-community/rabbita@0.18.0",
-  "pu-007/gaborsight-science@0.5.0",
+  "pu-007/gaborsight-science@0.6.0",
 }
 
 supported_targets = "js"

@@ -2,7 +2,7 @@
 
 No Lab or Science imports are used. Each protocol is regenerated from the
 documented constants, deterministic random seeds, session transitions and the
-supplied Science 0.5.0 identity stamp, then compared with both JSON and CSV.
+supplied Science identity stamp, then compared with both JSON and CSV.
 """
 
 import argparse
@@ -12,6 +12,10 @@ import json
 import math
 import tempfile
 from pathlib import Path
+
+from contrast_reference import (
+    CONTRAST_COLUMNS, assert_csv_row, expected as expected_contrast,
+)
 
 
 ALGORITHM = 'minstd-rand-2ifc-v1'
@@ -433,6 +437,7 @@ def check_common_cells(mode, plan, attempt, row, state_before, state_after,
     else:
         near(row['log10_sd'], estimate['log10_sd'])
     assert json.loads(row['staircase_config_json']) == config
+    assert_csv_row(row, mode, '', estimate['threshold'], STAMP['version'])
 
 
 def expected_result(mode, plan, attempts, estimate, state, final_plan_condition):
@@ -469,6 +474,7 @@ def expected_result(mode, plan, attempts, estimate, state, final_plan_condition)
             opening_key_mapping=DIRECTION_KEY_MAPPING,
             response_definition=RESPONSE_DEFINITION,
         )
+    result.update(expected_contrast(mode, '', estimate['threshold'], STAMP['version']))
     return result
 
 
@@ -618,7 +624,7 @@ def replay_protocol(mode, directory, width, height, dpr):
                                 'science_source_kind', 'science_package_sha256',
                                 'protocol', 'moving_direction', 'shift_axis',
                                 'flank_arrangement', 'carrier_direction_deg',
-                                'gap_deg', 'key_mapping'] + SESSION_CSV
+                                'gap_deg', 'key_mapping'] + SESSION_CSV + CONTRAST_COLUMNS
         elif mode == 'crowding':
             expected_header = BASE_CSV.copy()
             expected_header[17] = 'applied_level_step'
@@ -626,7 +632,7 @@ def replay_protocol(mode, directory, width, height, dpr):
                                 'science_package_sha256', 'protocol',
                                 'crowding_opening', 'letter_size_deg', 'gap_ratio',
                                 'center_spacing_deg', 'edge_gap_deg', 'grid_n',
-                                'contrast_definition'] + SESSION_CSV
+                                'contrast_definition'] + SESSION_CSV + CONTRAST_COLUMNS
         else:
             expected_header = BASE_CSV.copy()
             expected_header[17] = 'applied_level_step'
@@ -635,7 +641,7 @@ def replay_protocol(mode, directory, width, height, dpr):
                                 'crowding_opening', 'letter_size_deg', 'gap_ratio',
                                 'center_spacing_deg', 'edge_gap_deg', 'grid_n',
                                 'contrast_definition', 'response_opening',
-                                'opening_key_mapping'] + SESSION_CSV
+                                'opening_key_mapping'] + SESSION_CSV + CONTRAST_COLUMNS
         assert list(row) == expected_header, list(row)
         cursor = next_cursor
     assert trial['plan'] == expected_plan
@@ -765,7 +771,7 @@ def main():
     options = parser.parse_args()
     STAMP = json.loads(options.stamp.read_text())
     assert set(STAMP) == {'version', 'kind', 'sha256'}, STAMP
-    assert STAMP['version'] == '0.5.0', STAMP
+    assert STAMP['version'] == '0.6.0', STAMP
     for directory in options.directory:
         width, height, dpr = map(
             int, directory.name.replace('-dpr', 'x').split('x'))

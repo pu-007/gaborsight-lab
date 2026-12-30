@@ -23,7 +23,7 @@
 
 ### 评估较长试次与更多反转
 
-Science 0.6.0 候选文档的 `staircase_robustness` 使用确定性模拟观察者（基线阈值 0.4、斜率 2、猜测 0.5、失误 0.02，8 种观察者 × 4 配置 × 200 种子 = 32 组）：
+Science 0.6.0 文档的 `staircase_robustness` 使用确定性模拟观察者（基线阈值 0.4、斜率 2、猜测 0.5、失误 0.02，8 种观察者 × 4 配置 × 200 种子 = 32 组）：
 
 | 模拟配置 | 得到估计 | 平均有效试次 | RMSE | 平均 log10 SD |
 |---|---:|---:|---:|---:|
@@ -74,7 +74,7 @@ Science 0.6.0 候选文档的 `staircase_robustness` 使用确定性模拟观察
 
 ## 4. 校验规则
 
-`validate_config` 调用发布的 Science 0.5.0 公开构造器，并以显式规则补齐 Lab 侧约束：
+`validate_config` 调用发布的 Science 0.6.0 公开构造器，并以显式规则补齐 Lab 侧约束：
 
 - 架构/版本：`schema_version == 1`、`config_version == "lab-config-v1"`、`protocol_id` 与模式匹配、`protocol_version == 1`。
 - 阶梯（Science `staircase.SessionConfig::new`）：水平有限且为正、`min < max`、起始在闭区间内、几何乘数 `0 < decrease < 1` 与 `increase > 1`、线性步长有限且为正、目标反转 ≥1、有效上限 ≥1、丢弃 ≥0、最少使用 ≥1、丢弃 + 最少使用 ≤ 目标反转。另检查 `target_reversals <= max_valid_trials`；线性步长须小于范围宽度且起始处至少一个方向能移动；几何乘数在起始处至少一个方向能改变水平。

@@ -1640,6 +1640,14 @@ fn history_detail_view(
     history_meta_item("Science 来源", session.build_source),
     history_meta_item("归档来源键", session.source_key),
   ]
+  if contrast_sensitivity_protocol_applicable(session.trial) {
+    meta_items.push(
+      history_meta_item(
+        "对比敏感度（1/C）",
+        contrast_sensitivity_history_text(session),
+      ),
+    )
+  }
   let calibration_rows : Array[@rabbita.Html] = []
   let seen_cal : Map[String, Bool] = Map([])
   for attempt in session.trial.attempts {

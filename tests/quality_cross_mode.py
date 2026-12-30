@@ -33,6 +33,7 @@ from quality_harness import (
     serve,
     stored,
 )
+from contrast_reference import applicable as contrast_applicable
 from quality_reference import verify_download
 
 SEQUENCE = [
@@ -196,6 +197,19 @@ def run_flow(page, origin, dest, stamp, flows, all_specs):
         files = export_after_finish(page, spec, mode_dir)
         verify_download(spec, files['json'], files['csv'], stamp=stamp,
                         width=1440, height=900, dpr=1)
+        cs = page.locator('#contrast-sensitivity')
+        if contrast_applicable(spec['kind'], spec['protocol']):
+            expect(cs).to_have_count(1)
+            text = cs.inner_text()
+            assert '对比敏感度（1/C）' in text, (name, text)
+            assert '不表示视力或临床结果' in text, (name, text)
+            result = json.loads(files['json'].read_text())['result']
+            if result['contrast_sensitivity'] is None:
+                assert '未提供' in text, (name, text)
+            else:
+                assert '由 Michelson 检测阈值换算' in text, (name, text)
+        else:
+            expect(cs).to_have_count(0)
         original_keys[name] = stored(page, spec['prefix'])
         completed[name] = {
             'key': stored(page, spec['prefix'])[0],

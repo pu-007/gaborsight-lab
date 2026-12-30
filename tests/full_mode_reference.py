@@ -12,6 +12,10 @@ import io
 import json
 import math
 
+from contrast_reference import (
+    CONTRAST_COLUMNS, assert_csv_row, assert_result,
+)
+
 ALGORITHM = 'minstd-rand-2ifc-v1'
 STAIRCASE_ALGORITHM = 'staircase-session-v1'
 CLEAR_REFERENCE = 0.4
@@ -246,7 +250,7 @@ def expected_package(stamp, key):
         }
     else:
         assert suffix is not None, f'missing registry suffix in {key}'
-        package = {'version': '0.5.0', 'kind': 'registry', 'sha256': suffix}
+        package = {'version': '0.6.0', 'kind': 'registry', 'sha256': suffix}
     if suffix is not None:
         assert package['sha256'] == suffix, (
             f'package sha {package["sha256"]} != key suffix {suffix}'
@@ -576,7 +580,8 @@ def is_attempt_ready(attempt, index, spec, responses, sim, targets, package,
     return True
 
 
-def verify_json(spec, obj, plan_targets, key, stamp, width, height, dpr):
+def verify_json(spec, obj, plan_targets, key, stamp, width, height, dpr,
+                package=None):
     assert isinstance(obj, dict), 'export must be an object'
     assert_equal(obj.get('export_version'), 1, 'export_version')
     assert_equal(obj.get('protocol'), spec['protocol'], 'protocol')
@@ -590,7 +595,18 @@ def verify_json(spec, obj, plan_targets, key, stamp, width, height, dpr):
                  'checkpoint.protocol_version')
     trial = checkpoint.get('trial')
     assert isinstance(trial, dict), 'trial missing'
-    package = expected_package(stamp, key)
+    if package is None:
+        package = expected_package(stamp, key)
+    else:
+        package = dict(package)
+        assert set(package.keys()) == {'version', 'kind', 'sha256'}, (
+            f'unexpected package fields: {sorted(package)}'
+        )
+        if ':registry:' in key:
+            suffix = key.rsplit(':registry:', 1)[1]
+            assert_equal(package['sha256'], suffix,
+                         'package sha vs key suffix')
+    result_version = stamp['version'] if stamp is not None else '0.6.0'
     assert_close(trial.get('frequency_cpd'), spec['frequency'],
                  'trial.frequency_cpd')
     assert_equal(trial.get('stopped'), None, 'trial.stopped')
@@ -690,6 +706,7 @@ def verify_json(spec, obj, plan_targets, key, stamp, width, height, dpr):
             assert 'threshold_deg' not in result, (
                 'non-spacing triplet result has threshold_deg'
             )
+    assert_result(result, spec['kind'], spec['protocol'], result_version)
     return sim, estimate, package
 
 
@@ -731,7 +748,7 @@ def expected_csv_header(spec):
         'session_bound_hit_count', 'session_stop_reason', 'estimate_reason',
         'threshold', 'log10_sd', 'used_reversal_count',
         'staircase_config_json',
-    ]
+    ] + CONTRAST_COLUMNS
     return header
 
 
@@ -936,6 +953,8 @@ def verify_csv(spec, text, obj, key, stamp, width, height, dpr):
         assert_json_close(json.loads(row['staircase_config_json']),
                           result['staircase_config'],
                           f'{label}.staircase_config_json')
+        assert_csv_row(row, spec['kind'], spec['protocol'],
+                       result.get('threshold'), package['version'])
 
 
 def mutate_csv(text, row_index, column, value):
@@ -1024,6 +1043,7 @@ def validate_zero_valid_json(spec, obj, key, width, height, dpr):
     else:
         assert 'reference_source' not in result
     assert 'threshold_deg' not in result
+    assert_result(result, spec['kind'], spec['protocol'], package['version'])
     return package
 
 
@@ -1114,6 +1134,7 @@ def validate_insufficient_json(spec, obj, key, targets, width, height, dpr):
     else:
         assert 'reference_source' not in result
     assert 'threshold_deg' not in result
+    assert_result(result, spec['kind'], spec['protocol'], package['version'])
     return package
 
 

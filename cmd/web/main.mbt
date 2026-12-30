@@ -92,6 +92,15 @@ fn lab(
     }
     _ => false
   }
+  let has_legacy_050 = match storage {
+    Some(store) if store.build != science_050_build => {
+      let previous : TrialStorage = { ..store, build: science_050_build, }
+      previous.key() != store.key() &&
+      previous.key() != store.legacy_key() &&
+      !read_trial_checkpoint(previous.key()).is_empty()
+    }
+    _ => false
+  }
   let has_legacy_single_source = match storage {
     Some(store) if store.mode == SingleTarget &&
       store.build == training_source_build =>
@@ -515,6 +524,18 @@ fn lab(
               } else {
                 []
               },
+              ..if has_legacy_050 {
+                [
+                  @html.a(
+                    href=storage.mode.href(storage.slot) +
+                      "&history=registry-050",
+                    escape=true,
+                    "查看 0.5.0 旧会话",
+                  ),
+                ]
+              } else {
+                []
+              },
               ..if has_legacy_single_source {
                 [
                   @html.a(
@@ -594,6 +615,9 @@ fn main {
         if history == "registry-040" {
           return legacy_history(single_storage(slot, science_040_build))
         }
+        if history == "registry-050" {
+          return legacy_history(single_storage(slot, science_050_build))
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true)
         }
@@ -602,6 +626,12 @@ fn main {
         Some(single_training(slot, build, config~))
       }
       "clear-full" => {
+        if history == "registry-050" {
+          return legacy_history({
+            ..single_storage(slot, science_050_build),
+            mode: ClearFullImage,
+          })
+        }
         let (config, notice) = resolve_config_for_training(ClearFull, slot)
         config_notice = notice.unwrap_or("")
         let training = clear_full_training(slot, config~)
@@ -629,6 +659,12 @@ fn main {
         if history == "registry-040" {
           return legacy_history({
             ..single_storage(slot, science_040_build),
+            mode: ClearImage,
+          })
+        }
+        if history == "registry-050" {
+          return legacy_history({
+            ..single_storage(slot, science_050_build),
             mode: ClearImage,
           })
         }
@@ -663,6 +699,11 @@ fn main {
             triplet_storage(protocol, slot, build=science_040_build),
           )
         }
+        if history == "registry-050" {
+          return legacy_history(
+            triplet_storage(protocol, slot, build=science_050_build),
+          )
+        }
         let config = if protocol.is_full() {
           let (cfg, notice) = resolve_config_for_training(
             triplet_protocol_kind(protocol),
@@ -693,6 +734,9 @@ fn main {
         if history == "registry-040" {
           return legacy_history(moving_storage(slot, science_040_build))
         }
+        if history == "registry-050" {
+          return legacy_history(moving_storage(slot, science_050_build))
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, moving_requested=true)
         }
@@ -707,6 +751,9 @@ fn main {
         if history == "registry-040" {
           return legacy_history(crowding_storage(slot, science_040_build))
         }
+        if history == "registry-050" {
+          return legacy_history(crowding_storage(slot, science_050_build))
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, crowding_requested=true)
         }
@@ -718,6 +765,11 @@ fn main {
         )
       }
       "crowding-direction" => {
+        if history == "registry-050" {
+          return legacy_history(
+            crowding_direction_storage(slot, science_050_build),
+          )
+        }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, crowding_direction_requested=true)
         }

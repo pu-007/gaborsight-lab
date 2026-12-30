@@ -39,7 +39,7 @@ fn training_checkpoint_with(
       )
     }
     ClearFullImage => {
-      guard storage.build == science_050_build else { return false }
+      guard supports_adaptive_sessions(storage.build) else { return false }
       let cfg = match config {
         Some(config) => config
         None => default_config_for(ClearFull, storage.slot)
@@ -64,12 +64,12 @@ fn training_checkpoint_with(
     }
     MovingGabor =>
       if storage.build == science_040_build ||
-        storage.build == science_050_build {
+        supports_adaptive_sessions(storage.build) {
         let cfg = match config {
           Some(config) => config
           None => default_config_for(Moving, storage.slot)
         }
-        let session = storage.build == science_050_build
+        let session = supports_adaptive_sessions(storage.build)
         (
           if session {
             moving_session_initial(storage.slot, config=cfg)
@@ -98,12 +98,12 @@ fn training_checkpoint_with(
       }
     Crowding =>
       if storage.build == science_040_build ||
-        storage.build == science_050_build {
+        supports_adaptive_sessions(storage.build) {
         let cfg = match config {
           Some(config) => config
           None => default_config_for(Crowding, storage.slot)
         }
-        let session = storage.build == science_050_build
+        let session = supports_adaptive_sessions(storage.build)
         (
           if session {
             crowding_session_initial(storage.slot, config=cfg)
@@ -131,7 +131,7 @@ fn training_checkpoint_with(
         return false
       }
     CrowdingDirection => {
-      guard storage.build == science_050_build else { return false }
+      guard supports_adaptive_sessions(storage.build) else { return false }
       let cfg = match config {
         Some(config) => config
         None => default_config_for(CrowdingDirection, storage.slot)

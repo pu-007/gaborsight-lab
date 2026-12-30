@@ -12,10 +12,10 @@ from pathlib import Path
 
 from full_mode_reference import estimate_from_sim, simulate
 
-SCIENCE_050 = {
-    'version': '0.5.0',
+SCIENCE_CURRENT = {
+    'version': '0.6.0',
     'kind': 'registry',
-    'sha256': '44739b47b25f5a021ca83d9e1c8a21d313e17820ea76297964e2ee13eadfa869',
+    'sha256': '3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc',
 }
 SCIENCE_020_SHA = '303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689'
 ARCHIVE_INDEX_KEY = 'gabor-sight:history:index:v1'
@@ -299,7 +299,7 @@ def _compact(record):
 
 
 def archive_record(meta, raw_text, started, ended, archived, updated):
-    build = meta.get('build', SCIENCE_050)
+    build = meta.get('build', SCIENCE_CURRENT)
     return _compact({
         'schema_version': 1,
         'id': meta['id'],

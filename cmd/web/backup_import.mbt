@@ -377,7 +377,8 @@ fn backup_validate_entry(
         artifact.version != "0.2.0" &&
         artifact.version != "0.3.0" &&
         artifact.version != "0.4.0" &&
-        artifact.version != "0.5.0"
+        artifact.version != "0.5.0" &&
+        artifact.version != "0.6.0"
       None => false
     }
     if future_version {
@@ -412,7 +413,12 @@ fn backup_validate_entry(
   let expected_result = backup_expected_result_json(decoded.slot, trial)
   match wrapper_result {
     Some(actual) =>
-      match backup_check_result_against(expected_result, actual) {
+      match
+        backup_check_result_against(
+          expected_result,
+          actual,
+          require_contrast=build == science_060_build,
+        ) {
         Some(detail) => return BackupRejected(false, "result_mismatch", detail)
         None => ()
       }

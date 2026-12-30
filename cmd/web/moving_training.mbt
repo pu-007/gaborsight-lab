@@ -258,7 +258,7 @@ fn moving_training(
   }
   let storage = storage_for_config(Moving, slot, build, config)
   let frequency_cpd = storage.frequency_cpd.unwrap()
-  let session_build = build == science_050_build
+  let session_build = supports_adaptive_sessions(build)
   let initial = if session_build {
     moving_session_initial(slot, config~)
   } else {

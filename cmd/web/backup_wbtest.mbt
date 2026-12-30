@@ -254,7 +254,7 @@ fn backup_test_tamper_science_version(export_text : String) -> String {
   let plan = backup_test_child_object(trial, "plan")
   let source = backup_test_child_object(plan, "source")
   let artifact = backup_test_child_object(source, "science_package")
-  artifact["version"] = @json.to_json("0.6.0")
+  artifact["version"] = @json.to_json("0.7.0")
   Json::object(root).stringify()
 }
 
@@ -359,7 +359,7 @@ test "current version backup, single export and checkpoint import idempotently" 
 test "all supported current and legacy builds import as read-only history" {
   let single_builds = [
     single_legacy_build, science_020_build, science_030_build, science_040_build,
-    science_050_build,
+    science_050_build, science_060_build,
   ]
   for build in single_builds {
     let training = single_training(SessionA, build)
@@ -378,7 +378,7 @@ test "all supported current and legacy builds import as read-only history" {
   }
   let triplet_builds = [
     triplet_legacy_build, science_020_build, science_030_build, science_040_build,
-    science_050_build,
+    science_050_build, science_060_build,
   ]
   for build in triplet_builds {
     let training = triplet_training(
@@ -398,7 +398,7 @@ test "all supported current and legacy builds import as read-only history" {
   }
   let clear_builds = [
     training_source_build, science_020_build, science_030_build, science_040_build,
-    science_050_build,
+    science_050_build, science_060_build,
   ]
   for build in clear_builds {
     let training = backup_test_clear_training(SessionA, build)
@@ -410,7 +410,7 @@ test "all supported current and legacy builds import as read-only history" {
     assert_eq(preview.records[0].state, BackupImportable)
     assert_eq(preview.records[0].protocol, "clear_image_2ifc_linear_demo_v1")
   }
-  for build in [science_040_build, science_050_build] {
+  for build in [science_040_build, science_050_build, science_060_build] {
     let moving = moving_training(SessionA, build)
     let stopped = backup_test_play(moving, [true]).stop()
     let preview = backup_preview(
@@ -428,14 +428,16 @@ test "all supported current and legacy builds import as read-only history" {
     assert_eq(preview.records[0].state, BackupImportable)
     assert_eq(preview.records[0].protocol, "crowding_letter_array_2ifc_v1")
   }
-  let direction = crowding_direction_training(SessionA, science_050_build)
-  let stopped = backup_test_play(direction, [true]).stop()
-  let preview = backup_preview(
-    backup_test_export_record(direction, SessionA, stopped),
-    backup_memory_store([]),
-  )
-  assert_eq(preview.records[0].state, BackupImportable)
-  assert_eq(preview.records[0].protocol, "crowding_opening_direction_4afc_v1")
+  for build in [science_050_build, science_060_build] {
+    let direction = crowding_direction_training(SessionA, build)
+    let stopped = backup_test_play(direction, [true]).stop()
+    let preview = backup_preview(
+      backup_test_export_record(direction, SessionA, stopped),
+      backup_memory_store([]),
+    )
+    assert_eq(preview.records[0].state, BackupImportable)
+    assert_eq(preview.records[0].protocol, "crowding_opening_direction_4afc_v1")
+  }
 }
 
 ///|
@@ -864,4 +866,65 @@ test "backup builder preserves live records, imported records and quarantine" {
   assert_eq(second_preview.importable, 1)
   assert_eq(second_preview.records[0].record_id, preview.records[0].record_id)
   assert_eq(second_preview.unsupported, 1)
+}
+
+///|
+test "legacy 0.5 result fields import but 0.6 contrast fields are mandatory" {
+  let store = backup_memory_store([])
+  let contrast_keys = [
+    "contrast_sensitivity", "contrast_sensitivity_unit", "contrast_sensitivity_source",
+    "contrast_sensitivity_reason",
+  ]
+  let responses = [true, true, true, false, true, true, true]
+  let old_training = single_training(SessionA, science_050_build)
+  let old_trial = backup_test_play(old_training, responses)
+  let old_export = backup_test_export_record(old_training, SessionA, old_trial)
+  let old_root = backup_test_parse_object(old_export)
+  let old_result = backup_test_child_object(old_root, "result")
+  let stripped : Map[String, Json] = Map([])
+  for (key, value) in old_result {
+    if !contrast_keys.contains(key) {
+      stripped[key] = value
+    }
+  }
+  old_root["result"] = Json::object(stripped)
+  let legacy_preview = backup_preview(Json::object(old_root).stringify(), store)
+  assert_eq(legacy_preview.records[0].state, BackupImportable)
+  assert_eq(legacy_preview.records[0].code, "importable")
+
+  let current_training = single_training(SessionA, science_060_build)
+  let current_trial = backup_test_play(current_training, responses)
+  let current_export = backup_test_export_record(
+    current_training,
+    SessionA,
+    current_trial,
+  )
+  let current_preview = backup_preview(current_export, store)
+  assert_eq(current_preview.records[0].state, BackupImportable)
+
+  let partial_root = backup_test_parse_object(current_export)
+  let partial_result = backup_test_child_object(partial_root, "result")
+  let partial : Map[String, Json] = Map([])
+  for (key, value) in partial_result {
+    if key != "contrast_sensitivity_reason" {
+      partial[key] = value
+    }
+  }
+  partial_root["result"] = Json::object(partial)
+  let partial_preview = backup_preview(
+    Json::object(partial_root).stringify(),
+    store,
+  )
+  assert_eq(partial_preview.records[0].state, BackupCorrupt)
+  assert_eq(partial_preview.records[0].code, "result_mismatch")
+
+  let tampered_root = backup_test_parse_object(current_export)
+  let tampered_result = backup_test_child_object(tampered_root, "result")
+  tampered_result["contrast_sensitivity"] = @json.to_json(999.0)
+  let tampered_preview = backup_preview(
+    Json::object(tampered_root).stringify(),
+    store,
+  )
+  assert_eq(tampered_preview.records[0].state, BackupCorrupt)
+  assert_eq(tampered_preview.records[0].code, "result_mismatch")
 }

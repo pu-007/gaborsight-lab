@@ -13,7 +13,7 @@
 | 每种模式/协议按会话槽 `a`/`b` 保存一份 `localStorage` 检查点 | 同一槽开始新会话会覆盖；长期只能留下最后一份 | 新归档键保存不可变快照；旧槽键保持原样 |
 | 检查点只含页面内 `performance.now()` 相对时间 | 没有绝对实验时间，无法按日期排序/筛选旧记录 | 旧记录显示「归档时间（未含绝对实验时间）」；新保存通过 hook 记录 `started_at_ms` / `ended_at_ms`；导入记录显示导入时间而不伪造实验时间 |
 | 记录含 `required_calibration_epoch` | 它是当前页面启动门槛，不是历史试次校准事实 | 详情只读取每题的 `calibration` 与 `calibration_epoch` |
-| 旧 0.1.0/0.2.0/固定源码/0.3.0/0.4.0 键与当前 0.5.0 键并存，并新增自定义配置 `:cfg:<fingerprint>` 键 | 需要按各自来源、协议与配置校验，不能只枚举固定旧键 | 历史中心枚举已知来源键，并扫描本地存储发现带 `:cfg:` 后缀的检查点键；从检查点内的 `config_snapshot` 重建配置身份，不读取当前草稿；用现有重放校验器校验，旧记录标为「旧版只读」 |
+| 旧 0.1.0/0.2.0/固定源码/0.3.0/0.4.0/0.5.0 键与当前 0.6.0 键并存，并新增自定义配置 `:cfg:<fingerprint>` 键 | 需要按各自来源、协议与配置校验，不能只枚举固定旧键 | 历史中心枚举已知来源键，并扫描本地存储发现带 `:cfg:` 后缀的检查点键；从检查点内的 `config_snapshot` 重建配置身份，不读取当前草稿；用现有重放校验器校验，旧记录标为「旧版只读」 |
 | 损坏或未知版本记录 | 不能静默丢弃或覆盖 | 明确列入「记录提示」，原值保持原状 |
 
 ## 持久化契约（schema_version 1）
@@ -31,7 +31,7 @@
   "entries": [
     {
       "id": "h1798557643967",
-      "source_key": "gabor-sight:triplet_center_contrast_2ifc_full_v1:v1:a:registry:<0.5.0 ZIP SHA-256>",
+      "source_key": "gabor-sight:triplet_center_contrast_2ifc_full_v1:v1:a:registry:<0.6.0 ZIP SHA-256>",
       "mode": "triplet",
       "protocol": "triplet_center_contrast_2ifc_full_v1",
       "protocol_version": 1,
@@ -61,9 +61,9 @@
   "mode": "triplet",
   "protocol": "triplet_center_contrast_2ifc_full_v1",
   "protocol_version": 1,
-  "build_version": "0.5.0",
+  "build_version": "0.6.0",
   "build_kind": "registry",
-  "build_sha256": "<0.5.0 ZIP SHA-256>",
+  "build_sha256": "<0.6.0 ZIP SHA-256>",
   "slot": "a",
   "kind": "full",
   "started_at_ms": 1797757200000,
@@ -115,6 +115,7 @@
 - 空间频率、刺激条件、阶梯配置（起始值、上下界、步长、反转/有效试次停止条件、丢弃初始反转等）、Science 来源、来源键；
 - 有效、错误、无效、未结算数量；实际反转次数、估计使用反转数、边界命中数；
 - 阈值与单位，或缺失原因；`log10_sd`；不存在的值显示缺失原因而不是 0；
+- 适用协议（单图检测、三图无侧翼对照）的对比敏感度（1/C）派生显示，附「不表示视力或临床结果」说明；非适用协议不显示。旧 0.5.0 只读记录保留原阈值、来源键与只读标识；
 - 逐题呈现参数（目标时段/方向/开口、对比度/间距/相对增量/偏移、固定参考与两段对比度等）、回答、有效/无效原因、阶梯前后状态、阶梯变化、应答用时和校准批次；
 - 每题只显示该尝试实际记录的 `calibration_epoch` 与校准几何；页面运行时的 `required_calibration_epoch` 不作为历史试次事实使用。
 
@@ -145,7 +146,7 @@
 
 1. 记录类型 `kind`：演示协议与完整实验协议不混合；
 2. 模式 `mode_id`、协议 `protocol_id` 与协议版本；
-3. 阈值单位：`michelson_ratio`、`contrast_sensitivity`（1/C，如后续导入）、`relative_increment`、`lambda`、`deg` 分开，不做互相换算；
+3. 阈值单位：`michelson_ratio`、`contrast_sensitivity`（1/C，由单图检测与三图无侧翼对照的当前导出提供；派生字段不替代原始 Michelson 阈值）、`relative_increment`、`lambda`、`deg` 分开，不做互相换算；
 4. 空间频率 `frequency_cpd`（单图 2/4 cpd、三图/移图 6 cpd、清晰图像 2/4 cpd 等分别成组）；
 5. 阶梯配置签名：起始值、范围、步长域与步长、反转目标、有效试次上限、丢弃/最小反转数等；
 6. 刺激条件签名：三图固定间距/间距阈值/无侧翼、侧翼对比度与 σ、清晰图像参考值与相对增量定义、移图几何与朝向、拥挤视标大小/间隙比/中心距/阵列尺寸及对比度定义、单图频率与几何；
@@ -164,7 +165,7 @@
 
 ## 测试与独立复核
 
-单元测试（`cmd/web/history_wbtest.mbt`，`moon test --deny-warn` 共 71 项通过，其中新增历史中心测试 9 项）覆盖：
+单元测试（`cmd/web/history_wbtest.mbt`，`moon test --deny-warn` 当前全包 98 项通过，其中历史中心测试 9 项）覆盖：
 
 - 单条完整记录：阈值、`log10_sd`、有效/错误数、反转位置与标记、阈值线；
 - 无效尝试不推进阶梯；会话内校准变化与 `calibration_epoch` 历史事实；

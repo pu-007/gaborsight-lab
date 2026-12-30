@@ -7,6 +7,8 @@ import json
 import math
 from pathlib import Path
 
+from contrast_reference import expected as expected_contrast
+
 
 PROTOCOL = 'clear_image_2ifc_linear_demo_v1'
 DEFINITION = 'high = reference * (1 + delta); low = reference / (1 + delta)'
@@ -119,6 +121,7 @@ def replay(slot, record, rows, width, height, dpr, revision):
         'stimulus_geometry': dict(sigma_u_deg=.25, sigma_v_deg=.5, direction_deg=0, phase_deg=0,
                                   background_linear=.5, quantization='Nearest',
                                   window_width_buffer_px=512, window_height_buffer_px=512),
+        **expected_contrast('clear', PROTOCOL, None, '0.6.0'),
     }
     cursor, streak, increment, plan_id = seed, 0, .6, 1
     for index, (row, attempt, outcome, epoch, distance) in enumerate(zip(
@@ -156,6 +159,8 @@ def replay(slot, record, rows, width, height, dpr, revision):
             'stop_reason': stop, 'threshold_reason': threshold_reason, 'calibration_epoch': str(epoch),
             'frequency_cpd': str(frequency), 'protocol': PROTOCOL, 'reference_source': 'fixed_demo_reference',
             'relative_increment_definition': DEFINITION, 'max_valid_trials': '4',
+            **{key: ('' if value is None else value) for key, value in
+               expected_contrast('clear', PROTOCOL, None, '0.6.0').items()},
         }.items())
         near(row['linear_increment_step'], .1)
         if selected is None:
@@ -228,6 +233,7 @@ def replay_switch(directory, revision):
         next_cursor = 48271 * cursor % 2147483647
         target = 'First' if next_cursor <= 1073741823 else 'Second'
         is_single = mode == 'single'
+        kind = 'single' if is_single else 'clear' if mode == 'clear' else 'triplet'
         state = dict(cursor=str(cursor), streak=0, contrast=increment)
         if mode == 'spacing':
             state['spacing_lambda'] = 3
@@ -272,6 +278,7 @@ def replay_switch(directory, revision):
                                    stimulus_geometry=dict(sigma_u_deg=.25, sigma_v_deg=.5, direction_deg=0, phase_deg=0,
                                                           background_linear=.5, quantization='Nearest',
                                                           window_width_buffer_px=512, window_height_buffer_px=512))
+        expected_result.update(expected_contrast(kind, protocol, None, '0.6.0'))
         assert result == expected_result, mode
         assert trial['plan'] == expected_plan, (mode, trial['plan'], expected_plan)
         next_draw = 48271 * next_cursor % 2147483647
@@ -349,6 +356,8 @@ def replay_switch(directory, revision):
                                                'false' if valid else '',
                                                'false' if valid else '',
                                                'NotStopped'))
+            expected.update({key: ('' if value is None else value) for key, value in
+                             expected_contrast(kind, protocol, None, '0.6.0').items()})
             assert set(row) == set(expected), (mode, set(row) ^ set(expected))
             for field, value in expected.items():
                 if isinstance(value, (int, float)):
@@ -463,6 +472,7 @@ def replay_switch_b(directory, revision):
                                        spec['spacing_lambda'])
         target = plan1['target']
         assert spec['selected'] == ('Second' if target == 'First' else 'First')
+        kind = 'single' if mode == 'single' else 'triplet'
         after = dict(initial, cursor=str(next_cursor), streak=0, contrast=spec['after_contrast'])
         if spec['after_lambda'] is not None:
             after['spacing_lambda'] = spec['after_lambda']
@@ -483,6 +493,7 @@ def replay_switch_b(directory, revision):
                                    staircase_algorithm_version='staircase-session-v1',
                                    staircase_stop_reason=None,
                                    staircase_config=dict(SESSION_CONFIG))
+        expected_result.update(expected_contrast(kind, spec['protocol'], None, '0.6.0'))
         assert result == expected_result, (mode, result, expected_result)
         assert (trial['frequency_cpd'], trial['next_attempt_id'], trial['accepted_responses']) == \
             (spec['frequency'], 2, 1)
@@ -569,6 +580,8 @@ def replay_switch_b(directory, revision):
                     timing_json={edge: attempt.get(edge) for edge in edges})
             if mode == 'clear':
                 assert attempt['outcome'] == ['Invalid', 'ResponseTimeout']
+            expected.update({key: ('' if value is None else value) for key, value in
+                             expected_contrast(kind, spec['protocol'], None, '0.6.0').items()})
             assert set(row) == set(expected), (mode, set(row) ^ set(expected))
             for field, value in expected.items():
                 if isinstance(value, (int, float)):
@@ -616,6 +629,7 @@ def replay_switch_b(directory, revision):
         stimulus_geometry=dict(sigma_u_deg=.25, sigma_v_deg=.5, direction_deg=0, phase_deg=0,
                                background_linear=.5, quantization='Nearest',
                                window_width_buffer_px=512, window_height_buffer_px=512))
+    expected_clear_result.update(expected_contrast('clear', PROTOCOL, None, '0.6.0'))
     assert clear_result == expected_clear_result
     assert len(clear_rows) == len(clear_trial['attempts']) == 1
     attempt, row = clear_trial['attempts'][0], clear_rows[0]
@@ -639,6 +653,8 @@ def replay_switch_b(directory, revision):
         reference_contrast=.4, first_contrast=.25, second_contrast=clear_plan['clear_stimulus']['second_contrast'],
         relative_increment_definition=DEFINITION, linear_increment_step=.1, max_valid_trials='4')
     expected.update(cal)
+    expected.update({key: ('' if value is None else value) for key, value in
+                     expected_contrast('clear', PROTOCOL, None, '0.6.0').items()})
     assert set(row) == set(expected), set(row) ^ set(expected)
     for field, value in expected.items():
         if isinstance(value, (int, float)):

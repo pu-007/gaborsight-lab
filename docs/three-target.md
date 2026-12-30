@@ -44,7 +44,7 @@ fn main {
 
 ## 从模式入口开始
 
-首页提供单图、两套三图演示协议、三图匹配对照、三个三图完整实验入口及清晰图像演示/完整实验。普通构建解析 Mooncakes Science 0.5.0，核对来源戳后启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
+首页提供单图、两套三图演示协议、三图匹配对照、三个三图完整实验入口及清晰图像演示/完整实验。普通构建解析 Mooncakes Science 0.6.0，核对来源戳后启用同一入口的全屏校准和训练。按 Tab 到校准入口后按 Enter，确认卡宽和视距。完成练习后选择「开始正式三图」。等第二段结束后按 1 或 2。每次正式作答即时显示正误，继续下一题需要单独操作。
 
 | 协议 | 初始值 | 步长及闭区间 | 会话 ID 前缀 |
 | --- | --- | --- | --- |
@@ -68,7 +68,7 @@ fn main {
 
 首页新增三个完整实验入口，与四题演示共享校准、练习、作答、恢复、历史和导出路径，但协议 ID、存储键、会话配置与结果均独立：
 
-| 协议 | 协议 ID | 会话配置（Science 0.5.0 `staircase.Session`，三下一上） | 阈值单位 |
+| 协议 | 协议 ID | 会话配置（Science 0.6.0 `staircase.Session`，三下一上） | 阈值单位 |
 |---|---|---|---|
 | 固定间距测中心对比度（完整） | `triplet_center_contrast_2ifc_full_v1` | 线性：起始 0.4，范围 0.1–0.9，步长 0.1，反转目标 2，有效上限 12 | `michelson_ratio` |
 | 固定对比度调间距（完整） | `triplet_flanker_spacing_2ifc_full_v1` | 线性：起始 3λ，范围 2–8λ，步长 0.5λ，反转目标 2，有效上限 12 | `lambda`，JSON 另含 `threshold_deg` |
@@ -76,7 +76,7 @@ fn main {
 
 - 记录：每次有效作答保存 `Session` 配置、应答序列、`session_step`、`transition_moved`、`transition_reversal`、停止原因和估计。阈值取所用反转水平的 log10 几何均值，`log10_sd` 为样本标准差；估计前要求会话已停止且至少使用 2 次反转，并检查边界命中占比。
 - 存储键：`gabor-sight:<完整协议 ID>:v1:<a 或 b>:registry:<ZIP SHA-256>`，与演示键和彼此独立。校验时重放每个计划、布局、校准与阶梯转移；切换协议或槽、篡改步长或计划均拒绝恢复。
-- 导出：JSON 的 `protocol` 为完整协议 ID，`result.threshold_unit` 按协议给出 `michelson_ratio` 或 `lambda`；侧翼间距另输出 `threshold_deg`。CSV 追加同样的阶梯与估计列，`staircase_config_json` 保留可独立复算的配置。零有效作答返回 `no_valid_responses`，不会写出数值阈值。
+- 导出：JSON 的 `protocol` 为完整协议 ID，`result.threshold_unit` 按协议给出 `michelson_ratio` 或 `lambda`；侧翼间距另输出 `threshold_deg`。CSV 追加同样的阶梯与估计列，`staircase_config_json` 保留可独立复算的配置。零有效作答返回 `no_valid_responses`，不会写出数值阈值。当前 0.6.0 构建为无侧翼对照（完整）的适用结果另导出 `contrast_sensitivity*` 四字段（见[对比敏感度边界](application.md#对比敏感度展示的适用边界与依赖)），侧翼间距与中心对比度标为不适用且不改变原阈值与单位。
 - 解释边界：完整侧翼间距条件仅作**探索性估计**。6 cpd、σ = 0.2°、支持半径 0.75° 时 2–4λ 的包络支持重叠明显，0.5λ 步长还会同时在中心翻转载波相位；三下一上假设的“越近越难”与掩蔽/促进的非单调关系不一致。结果不能当作标准心理物理阈值、感受野大小或临床指标。固定间距中心对比度与无侧翼匹配对照仍是主要可解释条件。详见 Science [三图侧向掩蔽说明](https://github.com/pu-007/gaborsight-science/blob/main/docs/lateral-masking.md)。
 - 测试：`moon test cmd/web --target js --deny-warn` 覆盖完整模式的独立键、会话推进与反转停止、阈值/单位、导出字段、重启恢复、篡改拒绝和零有效作答缺失；WSL 无头 Chromium 运行 `python3 -B tests/full_modes.py <Lab 根> <证据目录> [--stamp <science-stamp.json>]`，覆盖中心对比度、侧翼间距、无侧翼对照和清晰图像四个完整模式，验证未校准状态、同源入口与范围文案、校准、练习、7 次合成作答到反转停止、实际下载 JSON/CSV、独立复算与逐字段负例，并保存截图。文档使用该脚本生成的 1440×900 DPR 1 合成截图（WebP，质量 82）：
 
@@ -86,7 +86,7 @@ fn main {
 
 ## 正式依赖与浏览器复跑
 
-当前三图由 Mooncakes Science 0.5.0 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
+当前三图由 Mooncakes Science 0.6.0 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
@@ -98,6 +98,6 @@ moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromi
 moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"
 ~~~
 
-旧 0.1.0 单图记录可从 Lab `f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f` 的普通构建生成；`tests/science-upgrade.mbtx` 在当前构建重开旧单图并导出，验证只读与来源拒绝。`tests/legacy_registry.mbtx` 用 `tests/fixtures/science-020` 回归 0.2.0 单图、清晰图像与三图协议的只读入口。更早的固定源码组合（Lab `4968899` × Science `db05214`）只在对应归档中复现。
+旧 0.1.0 单图记录可从 Lab `f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f` 的普通构建生成；`tests/science-upgrade.mbtx` 在当前构建重开旧单图并导出，验证只读与来源拒绝。`tests/legacy_registry.mbtx` 用 `tests/fixtures/science-020` 回归 0.2.0 单图、清晰图像与三图协议的只读入口。0.5.0 三图与完整实验记录由「查看 0.5.0 旧会话」只读打开。更早的固定源码组合（Lab `4968899` × Science `db05214`）只在对应归档中复现。
 
 浏览器脚本使用回环地址和独立合成档案。1440×900 DPR 1 重载触发 pagehide，走与窗口失焦共用的处理；1920×1080 DPR 2 重启后恢复开放检查点。360×820 复验截边。输出保存版本、PNG、原始灰度字节、实际局部矩形及下载，可直接查看两个时段、协议切换、焦点和结果。实体失焦、物理光度、发光时间、读屏和跨标签并发另需测量或操作验证。

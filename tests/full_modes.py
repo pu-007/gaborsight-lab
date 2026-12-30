@@ -334,6 +334,22 @@ def json_rejections(spec, obj, plan_targets, key, stamp, width, height, dpr):
         rejects(f'result.{field}', set_path(f'{result}.{field}', value))
     rejects('result.threshold', bump(f'{result}.threshold', 0.0001))
     rejects('result.log10_sd', bump(f'{result}.log10_sd', 0.001))
+    for field, value in (
+        ('contrast_sensitivity_unit', 'wrong'),
+        ('contrast_sensitivity_source',
+         f'pu-007/gaborsight-science@0.5.0/photometry.contrast_sensitivity'),
+        ('contrast_sensitivity_reason',
+         'threshold_missing'
+         if obj['result'].get('contrast_sensitivity_reason') != 'threshold_missing'
+         else 'estimated'),
+    ):
+        rejects(f'result.{field}', set_path(f'{result}.{field}', value))
+    if obj['result'].get('contrast_sensitivity') is None:
+        rejects('result.contrast_sensitivity added',
+                set_path(f'{result}.contrast_sensitivity', 1.0))
+    else:
+        rejects('result.contrast_sensitivity',
+                bump(f'{result}.contrast_sensitivity', 0.01))
 
     for field in ('start_level', 'min_level', 'max_level'):
         rejects(f'config.{field}', bump(f'{result}.staircase_config.{field}', 0.01))

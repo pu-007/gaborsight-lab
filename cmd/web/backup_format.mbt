@@ -118,7 +118,8 @@ fn backup_build_known(build : ScienceBuild) -> Bool {
   build == science_020_build ||
   build == science_030_build ||
   build == science_040_build ||
-  build == science_050_build
+  build == science_050_build ||
+  build == science_060_build
 }
 
 ///|
@@ -127,15 +128,15 @@ fn backup_build_supported(mode : TrainingMode, build : ScienceBuild) -> Bool {
     SingleTarget => backup_build_known(build)
     Triplet(protocol) =>
       if protocol.is_full() {
-        build == science_050_build
+        supports_adaptive_sessions(build)
       } else {
         backup_build_known(build)
       }
     ClearImage => clear_build_supported(build)
-    ClearFullImage => build == science_050_build
+    ClearFullImage => supports_adaptive_sessions(build)
     MovingGabor | Crowding =>
-      build == science_040_build || build == science_050_build
-    CrowdingDirection => build == science_050_build
+      build == science_040_build || supports_adaptive_sessions(build)
+    CrowdingDirection => supports_adaptive_sessions(build)
   }
 }
 
@@ -354,7 +355,11 @@ fn backup_expected_result_json(slot : SessionSlot, trial : Trial) -> Json {
 ///|
 /// Compare a claimed export result with independently recomputed values.
 /// Returns `None` when every present field agrees and required fields exist.
-fn backup_check_result_against(expected : Json, actual : Json) -> String? {
+fn backup_check_result_against(
+  expected : Json,
+  actual : Json,
+  require_contrast~ : Bool,
+) -> String? {
   guard backup_json_object(expected) is Some(expected_map) else {
     return Some("expected result is not an object")
   }
@@ -366,6 +371,13 @@ fn backup_check_result_against(expected : Json, actual : Json) -> String? {
       return Some("missing result field: \{key}")
     }
   }
+  let contrast_keys = [
+    "contrast_sensitivity", "contrast_sensitivity_unit", "contrast_sensitivity_source",
+    "contrast_sensitivity_reason",
+  ]
+  let has_any_contrast = contrast_keys
+    .iter()
+    .any(key => actual_map.contains(key))
   for (key, value) in actual_map {
     match expected_map.get(key) {
       Some(want) =>
@@ -377,7 +389,12 @@ fn backup_check_result_against(expected : Json, actual : Json) -> String? {
   }
   for (key, _) in expected_map {
     if !actual_map.contains(key) && key != "staircase_config" {
-      return Some("missing result field: \{key}")
+      let optional_legacy_contrast = !require_contrast &&
+        !has_any_contrast &&
+        contrast_keys.contains(key)
+      if !optional_legacy_contrast {
+        return Some("missing result field: \{key}")
+      }
     }
   }
   None

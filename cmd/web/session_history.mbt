@@ -225,6 +225,7 @@ fn result_view(
         "阈值缺失：该协议尚未启用估计器。"
       }
   }
+  let contrast_sensitivity = contrast_sensitivity_for_trial(trial)
   let mode = if moving {
     "移图"
   } else if direction {
@@ -274,6 +275,16 @@ fn result_view(
       @html.p("有效 \{valid} 次，无效 \{invalid} 次。"),
       @html.p(stop),
       @html.p(threshold),
+      ..if contrast_sensitivity.applicable {
+        [
+          @html.p(
+            id="contrast-sensitivity",
+            contrast_sensitivity_result_sentence(contrast_sensitivity),
+          ),
+        ]
+      } else {
+        []
+      },
       ..if trial.plan.triplet
         .map(condition => condition.protocol == FlankerSpacingFull)
         .unwrap_or(false) {
@@ -321,6 +332,19 @@ fn session_json(slot : SessionSlot, trial : Trial) -> String {
     "threshold": threshold,
     "threshold_reason": trial.threshold_reason(),
   }
+  let contrast_sensitivity = contrast_sensitivity_for_trial(trial)
+  result["contrast_sensitivity"] = optional_double_json(
+    contrast_sensitivity.value,
+  )
+  result["contrast_sensitivity_unit"] = @json.to_json(
+    contrast_sensitivity_unit(),
+  )
+  result["contrast_sensitivity_source"] = @json.to_json(
+    contrast_sensitivity_source(),
+  )
+  result["contrast_sensitivity_reason"] = @json.to_json(
+    contrast_sensitivity.reason,
+  )
   match trial.frequency_cpd {
     Some(frequency) => result["frequency_cpd"] = @json.to_json(frequency)
     None => ()
@@ -621,7 +645,15 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
       "config_fingerprint", "config_snapshot_json",
     ])
   }
+  header.append([
+    "contrast_sensitivity", "contrast_sensitivity_unit", "contrast_sensitivity_source",
+    "contrast_sensitivity_reason",
+  ])
   let session_est = session_estimate(trial)
+  let contrast_sensitivity = contrast_sensitivity_for_trial(trial)
+  let contrast_sensitivity_text = contrast_sensitivity.value
+    .map(fn(value) { value.to_string() })
+    .unwrap_or("")
   let rows = [header.join(",")]
   for attempt in trial.attempts {
     let (draw_before, draw_after) = match attempt.source.random_states {
@@ -774,6 +806,12 @@ fn session_csv(slot : SessionSlot, trial : Trial) -> String {
         ])
       None => ()
     }
+    cells.append([
+      contrast_sensitivity_text,
+      contrast_sensitivity_unit(),
+      contrast_sensitivity_source(),
+      contrast_sensitivity.reason,
+    ])
     rows.push(cells.map(csv_field).join(","))
   }
   rows.join("\r\n") + "\r\n"
