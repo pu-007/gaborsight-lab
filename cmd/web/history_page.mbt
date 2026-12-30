@@ -85,6 +85,7 @@ fn history_update_filters(
 
 ///|
 pub fn history_page() -> @rabbita.Val[@rabbita.Html] {
+  history_install_chart_keyboard()
   let snapshot = history_bootstrap(history_now_ms())
   let initial = history_initial_filters(snapshot.sessions)
   let (state, emit) = @rabbita.create_pure_state(initial, update=(state, msg) => {

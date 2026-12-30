@@ -628,6 +628,26 @@ body:has(.history-page) {
   margin: var(--gs-space-2) 0 var(--gs-space-3);
 }
 
+.history-chart-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--gs-space-2);
+  margin: var(--gs-space-2) 0;
+  padding: var(--gs-space-2) var(--gs-space-3);
+  border: 1px solid var(--history-line);
+  border-radius: var(--gs-radius);
+  background: var(--history-surface-2);
+  color: var(--history-muted);
+  font-size: var(--gs-text-xs);
+  line-height: 1.55;
+}
+
+.history-chart-edge-mark {
+  color: var(--history-accent);
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
 .history-legend {
   display: flex;
   flex-wrap: wrap;
@@ -672,6 +692,22 @@ body:has(.history-page) {
   max-width: 100%;
   overflow-x: auto;
   border-radius: var(--gs-radius);
+}
+
+.history-chart-wrap-single {
+  overflow-x: visible;
+}
+
+.history-chart-wrap-single .history-chart-single {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+.history-chart-wrap-scroll .history-chart {
+  min-width: 760px;
 }
 
 .history-chart-wrap:focus-visible,
@@ -893,6 +929,12 @@ body:has(.history-page) {
 
 .history-table td {
   color: var(--history-ink);
+}
+
+.history-table td.history-table-num {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
 }
 
 .history-page details {

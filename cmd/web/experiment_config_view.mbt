@@ -430,6 +430,17 @@ extern "js" fn navigate_config(url : String) =
   #| url => { location.assign(url) }
 
 ///|
+extern "js" fn focus_config_control(id : String) =
+  #| id => {
+  #|   const target = document.getElementById(id);
+  #|   if (!target) return;
+  #|   const details = target.closest('details');
+  #|   if (details && !details.open) details.open = true;
+  #|   target.focus();
+  #|   target.scrollIntoView({block: 'center', inline: 'nearest'});
+  #| }
+
+///|
 fn config_page_initial_state(
   kind : ExperimentKind,
   slot : SessionSlot,
@@ -565,16 +576,22 @@ fn config_page_update(
     SaveAndOpen => {
       let (config_opt, issues) = config_of_form(kind, state.form)
       guard issues.is_empty() else {
+        let target = config_first_issue_control(kind, issues)
         return (
           {
             ..state,
-            apply_error: "配置存在非法项，请先修正标出的字段；不会自动裁剪输入。",
+            apply_error: config_rejection_message(kind, state.form, issues),
           },
-          @cmd.none,
+          @cmd.custom_cmd(kind=AfterRender, _ => focus_config_control(target)),
         )
       }
       guard config_opt is Some(config) else {
-        return ({ ..state, apply_error: "配置无法读取。", }, @cmd.none)
+        return (
+          { ..state, apply_error: "配置无法读取。", },
+          @cmd.custom_cmd(kind=AfterRender, _ => {
+            focus_config_control("config-apply-error")
+          }),
+        )
       }
       let storage = storage_for_config(kind, slot, build, config)
       let raw = read_trial_checkpoint(storage.key())
@@ -584,7 +601,9 @@ fn config_page_update(
             ..state,
             apply_error: "该会话槽已有同一配置的记录，不会覆盖已有历史。请修改参数或切换会话槽。",
           },
-          @cmd.none,
+          @cmd.custom_cmd(kind=AfterRender, _ => {
+            focus_config_control("config-apply-error")
+          }),
         )
       }
       if !save_config_draft(kind, slot, config) {
@@ -593,7 +612,9 @@ fn config_page_update(
             ..state,
             apply_error: "无法保存配置草稿（本地存储不可用）。",
           },
-          @cmd.none,
+          @cmd.custom_cmd(kind=AfterRender, _ => {
+            focus_config_control("config-apply-error")
+          }),
         )
       }
       (
@@ -677,6 +698,186 @@ fn config_field_range(field : String) -> String {
       "线性：有限正数且小于范围宽度；几何：乘数 > 1"
     _ => ""
   }
+}
+
+///|
+fn config_form_double(form : ConfigForm, field : String) -> Double? {
+  let text = form.get(field).trim()
+  if text.is_empty() {
+    return None
+  }
+  let parsed : Double? = Some(@string.parse_double(text)) catch { _ => None }
+  match parsed {
+    Some(value) => if value.is_finite() { Some(value) } else { None }
+    None => None
+  }
+}
+
+///|
+fn config_field_range_for(
+  kind : ExperimentKind,
+  form : ConfigForm,
+  field : String,
+) -> String {
+  let min_opt = config_form_double(form, "min_level")
+  let max_opt = config_form_double(form, "max_level")
+  let contrast_cap = kind.uses_contrast_levels()
+  match field {
+    "start_level" =>
+      match (min_opt, max_opt) {
+        (Some(lo), Some(hi)) =>
+          if lo > 0.0 && hi > lo {
+            let upper = if contrast_cap && hi > 1.0 { 1.0 } else { hi }
+            if upper > lo {
+              "有限正数，位于 [" +
+              lo.to_string() +
+              ", " +
+              upper.to_string() +
+              "]（含端点）"
+            } else {
+              config_field_range(field)
+            }
+          } else {
+            config_field_range(field)
+          }
+        (Some(lo), None) =>
+          if lo > 0.0 {
+            "有限正数，≥ " +
+            lo.to_string() +
+            (if contrast_cap { " 且 ≤ 1" } else { "" })
+          } else {
+            config_field_range(field)
+          }
+        (None, Some(hi)) =>
+          if hi > 0.0 {
+            let upper = if contrast_cap && hi > 1.0 { 1.0 } else { hi }
+            "有限正数，≤ " + upper.to_string()
+          } else {
+            config_field_range(field)
+          }
+        (None, None) => config_field_range(field)
+      }
+    "min_level" =>
+      match max_opt {
+        Some(hi) =>
+          if hi > 0.0 {
+            "有限正数，且 < 最大值 " +
+            hi.to_string() +
+            (if contrast_cap { "；对比度 ≤ 1" } else { "" })
+          } else {
+            config_field_range(field)
+          }
+        None => config_field_range(field)
+      }
+    "max_level" =>
+      match min_opt {
+        Some(lo) =>
+          if lo > 0.0 {
+            "有限正数，且 > 最小值 " +
+            lo.to_string() +
+            (if contrast_cap { "；对比度 ≤ 1" } else { "" })
+          } else {
+            config_field_range(field)
+          }
+        None => config_field_range(field)
+      }
+    "decrease" | "increase" =>
+      if form.geometric {
+        if field == "decrease" {
+          "当前几何步长：0 < 乘数 < 1"
+        } else {
+          "当前几何步长：乘数 > 1"
+        }
+      } else {
+        let width : Double? = match (min_opt, max_opt) {
+          (Some(lo), Some(hi)) => if hi > lo { Some(hi - lo) } else { None }
+          _ => None
+        }
+        let width_text = match width {
+          Some(value) => "；当前取值范围宽度 " + value.to_string()
+          None => ""
+        }
+        "当前线性步长：有限正数且 < 取值范围宽度" + width_text
+      }
+    _ => config_field_range(field)
+  }
+}
+
+///|
+fn config_field_order(kind : ExperimentKind) -> Array[String] {
+  let fields = simple_config_fields(kind)
+  for field in advanced_config_fields(kind) {
+    fields.push(field)
+  }
+  fields
+}
+
+///|
+fn config_first_issue(
+  kind : ExperimentKind,
+  issues : Array[ConfigIssue],
+) -> ConfigIssue {
+  for field in config_field_order(kind) {
+    for issue in issues {
+      if issue.field == field {
+        return issue
+      }
+    }
+  }
+  if issues.is_empty() {
+    { field: "", message: "", }
+  } else {
+    issues[0]
+  }
+}
+
+///|
+fn config_first_issue_control(
+  kind : ExperimentKind,
+  issues : Array[ConfigIssue],
+) -> String {
+  let issue = config_first_issue(kind, issues)
+  for field in config_field_order(kind) {
+    if field == issue.field {
+      return "cfg-" + field
+    }
+  }
+  "config-apply-error"
+}
+
+///|
+fn config_rejection_message(
+  kind : ExperimentKind,
+  form : ConfigForm,
+  issues : Array[ConfigIssue],
+) -> String {
+  if issues.is_empty() {
+    return "配置被拒绝；不会自动裁剪输入。"
+  }
+  let issue = config_first_issue(kind, issues)
+  let range = config_field_range_for(kind, form, issue.field)
+  let current = form.get(issue.field).trim().to_owned()
+  let shown = if current.is_empty() { "（空）" } else { current }
+  let label = if issue.field.is_empty() {
+    "配置"
+  } else {
+    config_field_label(issue.field)
+  }
+  let extra = if issues.length() > 1 {
+    " 另有 " + (issues.length() - 1).to_string() + " 项错误。"
+  } else {
+    ""
+  }
+  "配置被拒绝：" +
+  label +
+  "：" +
+  issue.message +
+  " 当前允许范围：" +
+  range +
+  "；当前输入：" +
+  shown +
+  "。不会自动裁剪输入。" +
+  extra
 }
 
 ///|
@@ -770,7 +971,7 @@ fn config_input_row(
   let default_value = default_form.get(field)
   let error = errors.get(field)
   let help = config_field_help().get(field).unwrap_or("")
-  let range = config_field_range(field)
+  let range = config_field_range_for(kind, form, field)
   let unit = config_field_unit(kind, field)
   let described = "cfg-help-" + field
   let default_text = if default_value.is_empty() {
@@ -818,7 +1019,12 @@ fn config_input_row(
             @html.p(
               id="cfg-error-" + field,
               class="warning config-error",
-              message,
+              message +
+              " 当前允许范围：" +
+              range +
+              "；当前输入：" +
+              (if value.trim().is_empty() { "（空）" } else { value }) +
+              "。",
             ),
           ]
         None => []
@@ -867,6 +1073,25 @@ fn experiment_config_page(
     let errors = ConfigIssue::message_map(issues)
     let error_count = issues.length()
     let fields_ok = error_count == 0 && config_opt is Some(_)
+    let issue_items : Array[@rabbita.Html] = []
+    for index, issue in issues {
+      let current = state.form.get(issue.field).trim().to_owned()
+      issue_items.push(
+        @html.li(
+          attrs=@html.Attrs::build()
+            .id("config-error-item-" + index.to_string())
+            .data_set("field", issue.field),
+          config_field_label(issue.field) +
+          "：" +
+          issue.message +
+          "（当前允许范围：" +
+          config_field_range_for(kind, state.form, issue.field) +
+          "；当前输入：" +
+          (if current.is_empty() { "（空）" } else { current }) +
+          "）",
+        ),
+      )
+    }
     let config_for_summary = match config_opt {
       Some(config) if fields_ok => Some(config)
       _ => None
@@ -1128,13 +1353,18 @@ fn experiment_config_page(
             ]),
             ..if error_count > 0 {
               [
-                @html.p(
+                @html.div(
                   id="config-error-summary",
                   class="warning config-alert",
                   attrs=@html.Attrs::build().role("alert"),
-                  "当前配置有 " +
-                  error_count.to_string() +
-                  " 项非法或缺失，已标在对应字段旁；不会自动裁剪。",
+                  [
+                    @html.p(
+                      "当前配置有 " +
+                      error_count.to_string() +
+                      " 项非法或缺失，已标在对应字段旁；不会自动裁剪。请先修正：",
+                    ),
+                    @html.ul(issue_items),
+                  ],
                 ),
               ]
             } else {
@@ -1171,6 +1401,9 @@ fn experiment_config_page(
                 @html.p(
                   id="config-apply-error",
                   class="warning config-alert",
+                  attrs=@html.Attrs::build()
+                    .role("alert")
+                    .attribute("tabindex", "-1"),
                   state.apply_error,
                 ),
               ]

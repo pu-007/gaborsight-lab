@@ -156,16 +156,66 @@ def check_config_page_initial(page, dest):
     expect(page.locator("#config-summary")).to_contain_text("配置合法后")
     # aria-disabled keeps the button focusable; keyboard activation is
     # rejected by the state handler and never navigates.
+    expect(page.locator("#cfg-help-start_level")).to_contain_text("[0.1, 0.9]")
+    expect(page.locator(
+        "#config-error-summary [data-field='start_level']")).to_contain_text(
+        "起始难度")
+    expect(page.locator(
+        "#config-error-summary [data-field='start_level']")).to_contain_text(
+        "[0.1, 0.9]")
+    expect(page.locator(
+        "#config-error-summary [data-field='start_level']")).to_contain_text(
+        "0.95")
+    expect(page.locator("#cfg-error-start_level")).to_contain_text(
+        "当前允许范围：")
+    expect(page.locator("#cfg-error-start_level")).to_contain_text(
+        "[0.1, 0.9]")
     page.locator("#config-apply").focus()
     page.keyboard.press("Enter")
     expect(page.locator("#config-apply-error")).to_be_visible()
+    expect(page.locator("#config-apply-error")).to_contain_text(
+        "配置被拒绝：起始难度")
+    expect(page.locator("#config-apply-error")).to_contain_text(
+        "当前允许范围：")
+    expect(page.locator("#config-apply-error")).to_contain_text(
+        "[0.1, 0.9]（含端点）；当前输入：0.95")
+    expect(page.locator("#cfg-start_level")).to_be_focused()
+    expect(page.locator("#cfg-start_level")).to_have_value("0.95")
     assert "configure=1" in page.url
     shot(page, dest, "03-config-error.png")
 
+    # Bounds update live when the dependent max_level changes.
+    if not page.locator("#cfg-max_level").is_visible():
+        page.locator("#config-advanced summary").click()
+    fill_field(page, "max_level", "0.8")
+    expect(page.locator("#cfg-help-start_level")).to_contain_text("[0.1, 0.8]")
+    expect(page.locator("#cfg-error-start_level")).to_contain_text(
+        "[0.1, 0.8]")
+    expect(page.locator(
+        "#config-error-summary [data-field='start_level']")).to_contain_text(
+        "[0.1, 0.8]")
+
     page.locator("#config-restore").click()
     expect(page.locator("#cfg-start_level")).to_have_value("0.4")
+    expect(page.locator("#cfg-max_level")).to_have_value("0.9")
     expect(page.locator("#cfg-error-start_level")).to_have_count(0)
     expect(page.locator("#config-summary")).to_contain_text("标准练习")
+
+    # Rejecting an advanced field also focuses the first offending input
+    # (opening the collapsed advanced panel when needed) and keeps input.
+    if not page.locator("#cfg-max_level").is_visible():
+        page.locator("#config-advanced summary").click()
+    fill_field(page, "max_level", "2.0")
+    expect(page.locator(
+        "#config-error-summary [data-field='max_level']")).to_be_visible()
+    page.locator("#config-apply").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#cfg-max_level")).to_be_focused()
+    expect(page.locator("#cfg-max_level")).to_have_value("2.0")
+    expect(page.locator("#config-apply-error")).to_contain_text("当前输入：2.0")
+    page.locator("#config-restore").click()
+    expect(page.locator("#cfg-max_level")).to_have_value("0.9")
+    expect(page.locator("#cfg-error-max_level")).to_have_count(0)
 
     # Quick demo then custom edits through simple and advanced fields.
     page.locator("#cfg-preset-quick").click()

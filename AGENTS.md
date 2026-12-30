@@ -21,7 +21,7 @@ Mooncakes 源码包走[发布手册](docs/release.md)。在仓根用 `moonx scri
 
 ## MoonBit 与 Rabbita 的开发路径
 
-基线 `moon 0.1.20261207` / `moonc v1.0.0-rc2`。先看 `moon.mod`、`cmd/web/moon.pkg`、`cmd/web/pkg.generated.mbti` 和 `moon tree`。Rabbita 升级前用 `moon view moonbit-community/rabbita --versions` 查版本，在本地用 `moon ide doc` 查当前 API。目标固定为 JS。
+WSL 默认基线 `moon 0.1.20261207` / `moonc v1.0.0-rc2`；Windows 原生交付验证与公开复现使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3`（两者并存时在证据中如实记录工具链）。先看 `moon.mod`、`cmd/web/moon.pkg`、`cmd/web/pkg.generated.mbti` 和 `moon tree`。Rabbita 升级前用 `moon view moonbit-community/rabbita --versions` 查版本，在本地用 `moon ide doc` 查当前 API。目标固定为 JS。
 
 ```sh
 moon ide outline cmd/web --target js

@@ -246,6 +246,7 @@ class Monitor:
         self.errors = []
         self.requests = []
         self.responses = []
+        self.history_diag = []
 
     def attach(self, page, label):
         # Public Pages requests can be slower than a local server; keep the
@@ -482,6 +483,202 @@ def calibrate_with_validation(page):
     expect(page.locator('#result')).to_contain_text('401 缓冲像素，视距 500 mm')
 
 
+HISTORY_DIAG_INIT_JS = r"""(() => {
+  if (window.__gsNavDiag) return;
+  const diag = {
+    timeOrigin: performance.timeOrigin,
+    documentStart: performance.now(),
+    domContentLoadedAt: null,
+    loadAt: null,
+    appMountedAt: null,
+    historyRenderedAt: null,
+    webJsStart: null,
+    webJsEnd: null,
+  };
+  window.__gsNavDiag = diag;
+  const recordApp = () => {
+    if (diag.appMountedAt !== null) return;
+    const app = document.getElementById('app');
+    if (app && app.children && app.children.length > 0) {
+      diag.appMountedAt = performance.now();
+    }
+  };
+  const recordHistory = () => {
+    if (diag.historyRenderedAt !== null) return;
+    if (document.querySelector('.history-page')) {
+      diag.historyRenderedAt = performance.now();
+    }
+  };
+  const sample = () => { recordApp(); recordHistory(); };
+  const observe = () => {
+    sample();
+    try {
+      const observer = new MutationObserver(sample);
+      observer.observe(document.documentElement,
+                       {childList: true, subtree: true});
+    } catch (error) {}
+  };
+  if (document.documentElement) observe();
+  else document.addEventListener('DOMContentLoaded', observe);
+  document.addEventListener('DOMContentLoaded', () => {
+    diag.domContentLoadedAt = performance.now();
+    sample();
+  });
+  window.addEventListener('load', () => {
+    diag.loadAt = performance.now();
+    sample();
+  });
+  try {
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        const clean = (entry.name || '').split('?')[0];
+        if (clean.endsWith('/web.js')) {
+          diag.webJsStart = entry.startTime;
+          diag.webJsEnd = entry.responseEnd;
+        }
+      }
+    });
+    observer.observe({type: 'resource', buffered: true});
+  } catch (error) {}
+})();"""
+
+
+def _ms(value):
+    if isinstance(value, (int, float)):
+        return round(float(value), 1)
+    return None
+
+
+def append_history_diag(diag_dir, record):
+    if diag_dir is None:
+        return
+    try:
+        diag_dir.mkdir(parents=True, exist_ok=True)
+        with (diag_dir / 'history-navigation.jsonl').open(
+                'a', encoding='utf-8') as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + '\n')
+    except OSError:
+        pass
+
+
+def collect_history_diag(page, click_epoch_ms, monitor):
+    try:
+        raw = page.evaluate("""() => {
+            const diag = window.__gsNavDiag || null;
+            const entry = performance.getEntriesByType('navigation')[0];
+            const nav = entry ? {
+                responseStart: entry.responseStart,
+                responseEnd: entry.responseEnd,
+                domContentLoadedEventEnd: entry.domContentLoadedEventEnd,
+                loadEventEnd: entry.loadEventEnd,
+                duration: entry.duration,
+            } : null;
+            const resources = performance.getEntriesByType('resource')
+                .filter(e => (e.name || '').split('?')[0].endsWith('/web.js'))
+                .map(e => ({
+                    name: (e.name || '').split('/').pop(),
+                    startTime: e.startTime,
+                    responseEnd: e.responseEnd,
+                    duration: e.duration,
+                    transferSize: e.transferSize,
+                }));
+            const app = document.getElementById('app');
+            return {
+                diag,
+                nav,
+                resources,
+                readyState: document.readyState,
+                hasApp: !!app,
+                appChildren: app ? app.children.length : 0,
+                historyPages: document.querySelectorAll('.history-page').length,
+            };
+        }""")
+    except Exception as error:
+        return {'probe_error': str(error)}
+    diag = raw.get('diag') or {}
+    nav = raw.get('nav') or {}
+    resources = raw.get('resources') or []
+    web = resources[-1] if resources else {}
+    time_origin = diag.get('timeOrigin')
+    document_after_click = None
+    if isinstance(time_origin, (int, float)):
+        document_after_click = round(float(time_origin) - click_epoch_ms, 1)
+    app_ready = diag.get('appMountedAt')
+    rendered = diag.get('historyRenderedAt')
+    web_start = (diag.get('webJsStart')
+                 if diag.get('webJsStart') is not None
+                 else web.get('startTime'))
+    web_end = (diag.get('webJsEnd')
+               if diag.get('webJsEnd') is not None
+               else web.get('responseEnd'))
+    render_after_app = None
+    if isinstance(app_ready, (int, float)) and isinstance(rendered, (int, float)):
+        render_after_app = rendered - app_ready
+    return {
+        'document_after_click_ms': document_after_click,
+        'dom_content_loaded_ms': _ms(nav.get('domContentLoadedEventEnd')),
+        'load_ms': _ms(nav.get('loadEventEnd')),
+        'web_js_start_ms': _ms(web_start),
+        'web_js_end_ms': _ms(web_end),
+        'app_ready_ms': _ms(app_ready),
+        'history_render_ms': _ms(rendered),
+        'render_after_app_ms': _ms(render_after_app),
+        'ready_state': raw.get('readyState'),
+        'app_children': raw.get('appChildren'),
+        'history_pages': raw.get('historyPages'),
+        'resources': resources,
+        'requests_tail': [
+            [method, urlsplit(url).path]
+            for method, url, _ in monitor.requests[-12:]
+        ],
+        'responses_tail': [
+            [code, urlsplit(url).path]
+            for code, url, _ in monitor.responses[-16:]
+        ],
+        'errors_so_far': monitor.errors[-8:],
+    }
+
+
+def click_history_and_wait(page, locator, label, monitor, diag_dir):
+    """Click a link that opens the history center and record each phase.
+
+    The content assertion keeps its 5 second budget; we do not raise fixed
+    waits to hide slow resources. Load, DOMContentLoaded, web.js response,
+    app mount and history render times are recorded for both pass and fail.
+    """
+    click_started = time.monotonic()
+    click_epoch_ms = time.time() * 1000.0
+    locator.click()
+    click_done = time.monotonic()
+    record = {
+        'label': label,
+        'click_ms': round((click_done - click_started) * 1000.0, 1),
+    }
+    try:
+        expect(page.locator('.history-page')).to_be_visible(timeout=5000)
+    except Exception as error:
+        record['outcome'] = 'timeout'
+        record['total_ms'] = round((time.monotonic() - click_started) * 1000.0, 1)
+        record.update(collect_history_diag(page, click_epoch_ms, monitor))
+        monitor.history_diag.append(record)
+        append_history_diag(diag_dir, record)
+        raise SiteFailure(
+            f'history navigation did not render within 5s after click '
+            f'({label}): {json.dumps(record, ensure_ascii=False)}') from error
+    record['outcome'] = 'ok'
+    record['total_ms'] = round((time.monotonic() - click_started) * 1000.0, 1)
+    record.update(collect_history_diag(page, click_epoch_ms, monitor))
+    monitor.history_diag.append(record)
+    append_history_diag(diag_dir, record)
+    print(
+        'history-nav ' + label +
+        ': click=' + str(record['click_ms']) +
+        'ms load=' + str(record.get('load_ms')) +
+        'ms app=' + str(record.get('app_ready_ms')) +
+        'ms render=' + str(record.get('history_render_ms')) +
+        'ms total=' + str(record['total_ms']) + 'ms', flush=True)
+
+
 def full_flow(browser, base, info, monitor, shots_dir, temp):
     spec = modes()
     spec_single = spec['single-a']
@@ -504,6 +701,8 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         device_scale_factor=1, accept_downloads=True)
     page = context.new_page()
     monitor.attach(page, 'main')
+    page.add_init_script(script=HISTORY_DIAG_INIT_JS)
+    diag_dir = shots_dir if shots_dir is not None else temp
     try:
         response = goto(page, base)
         assert response is not None and response.status == 200
@@ -546,8 +745,9 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         expect(page.locator('#session-result')).to_contain_text('有效 7 次')
 
         # History center from the header link, refresh and back/forward.
-        page.get_by_role('link', name='历史记录').click()
-        expect(page.locator('.history-page')).to_be_visible()
+        click_history_and_wait(
+            page, page.get_by_role('link', name='历史记录'),
+            'main-header-history', monitor, diag_dir)
         expect(page.locator('h1')).to_contain_text('历史中心')
         total = int(page.locator('#history-summary-total').inner_text())
         assert total >= 1, total
@@ -630,6 +830,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         device_scale_factor=1)
     page = context.new_page()
     monitor.attach(page, 'config')
+    page.add_init_script(script=HISTORY_DIAG_INIT_JS)
     try:
         goto(page, base)
         page.get_by_role('link', name='实验配置 · 单图检测').click()
@@ -666,8 +867,9 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
             reload_page(page)
             expect(page.locator('h1')).to_contain_text(heading)
         goto(page, base)
-        page.get_by_role('link', name='查看历史与趋势').click()
-        expect(page.locator('.history-page')).to_be_visible()
+        click_history_and_wait(
+            page, page.get_by_role('link', name='查看历史与趋势'),
+            'config-context-guide-history', monitor, diag_dir)
         page.go_back()
         expect(page.locator('.first-visit')).to_be_visible()
         page.go_forward()

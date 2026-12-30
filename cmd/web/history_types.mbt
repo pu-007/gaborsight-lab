@@ -218,6 +218,7 @@ priv struct TrendPoint {
   effective_time_ms : Double?
   time_note : String
   threshold : Double
+  unit : String
   log10_sd : Double?
   status : HistoryStatus
   protocol_label : String

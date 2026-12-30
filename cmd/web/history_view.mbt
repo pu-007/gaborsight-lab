@@ -23,6 +23,26 @@ fn history_coord(value : Double) -> String {
 }
 
 ///|
+extern "js" fn history_install_chart_keyboard() =
+  #| () => {
+  #|   if (window.__gsHistoryChartKeyboard) return;
+  #|   window.__gsHistoryChartKeyboard = true;
+  #|   document.addEventListener('keydown', event => {
+  #|     const target = event.target;
+  #|     const wrap = target && target.closest
+  #|       ? target.closest('.history-chart-wrap-scroll') : null;
+  #|     if (!wrap) return;
+  #|     const step = Math.max(48, Math.round(wrap.clientWidth * 0.8));
+  #|     if (event.key === 'ArrowRight') wrap.scrollBy({left: step});
+  #|     else if (event.key === 'ArrowLeft') wrap.scrollBy({left: -step});
+  #|     else if (event.key === 'End') wrap.scrollTo({left: wrap.scrollWidth});
+  #|     else if (event.key === 'Home') wrap.scrollTo({left: 0});
+  #|     else return;
+  #|     event.preventDefault();
+  #|   });
+  #| }
+
+///|
 fn history_shorten(text : String, max_chars : Int32) -> String {
   if text.char_length() <= max_chars {
     text
@@ -734,6 +754,190 @@ fn history_time_step_ms(span : Double) -> Double {
 }
 
 ///|
+fn history_trend_summary_text(group : TrendGroup) -> String {
+  let count = group.points.length()
+  if count == 1 {
+    let point = group.points[0]
+    let ms = point.effective_time_ms.unwrap_or(0.0)
+    "单点记录：精确阈值 " +
+    history_fmt(point.threshold) +
+    " " +
+    history_unit_label(point.unit) +
+    "（记录 " +
+    point.session_id +
+    "，时间 " +
+    history_datetime_text(ms) +
+    "）。图已按容器宽度适宽显示，不连接其他记录、不补缺失点；完整字段见下方「查看趋势数据表」。"
+  } else {
+    let first = group.points[0]
+    let last = group.points[count - 1]
+    "该组 " +
+    count.to_string() +
+    " 个有效阈值点；图表可横向滚动，聚焦图表后按 ← / → 或 Home / End 查看两端。首点 " +
+    history_fmt(first.threshold) +
+    " " +
+    history_unit_label(first.unit) +
+    "（" +
+    first.session_id +
+    "），末点 " +
+    history_fmt(last.threshold) +
+    " " +
+    history_unit_label(last.unit) +
+    "（" +
+    last.session_id +
+    "）；完整数值见下方「查看趋势数据表」。"
+  }
+}
+
+///|
+fn history_trend_single_svg(
+  group : TrendGroup,
+  log_scale : Bool,
+) -> @rabbita.Html {
+  let point = group.points[0]
+  let value = point.threshold
+  let axis = history_axis([value], log_scale)
+  let use_log = axis.log
+  let left = 64.0
+  let right = 344.0
+  let top = 34.0
+  let bottom = 176.0
+  let y_at = (value : Double) => {
+    top + (1.0 - history_axis_fraction(axis, value)) * (bottom - top)
+  }
+  let children : Array[@svg.Svg] = []
+  for tick in axis.ticks {
+    let y = @double.round(y_at(tick)).to_int()
+    children.push(
+      @svg.line(
+        x1=@double.round(left).to_int(),
+        y1=y,
+        x2=@double.round(right).to_int(),
+        y2=y,
+        class="history-grid-line",
+      ),
+    )
+    children.push(
+      @svg.svg_text(
+        x=@double.round(left - 8.0).to_int(),
+        y=y + 4,
+        text=history_axis_value_text(tick),
+        class="history-axis-label",
+        attrs=@svg.Attrs::build().text_anchor("end"),
+      ),
+    )
+  }
+  let cx = @double.round((left + right) / 2.0).to_int()
+  children.push(
+    @svg.line(
+      x1=cx,
+      y1=@double.round(top).to_int(),
+      x2=cx,
+      y2=@double.round(bottom).to_int(),
+      class="history-grid-line",
+    ),
+  )
+  children.push(
+    @svg.line(
+      x1=cx,
+      y1=@double.round(top).to_int(),
+      x2=cx,
+      y2=@double.round(bottom).to_int(),
+      class="history-axis-line",
+    ),
+  )
+  children.push(
+    @svg.line(
+      x1=@double.round(left).to_int(),
+      y1=@double.round(bottom).to_int(),
+      x2=@double.round(right).to_int(),
+      y2=@double.round(bottom).to_int(),
+      class="history-axis-line",
+    ),
+  )
+  children.push(
+    @svg.svg_text(
+      x=4,
+      y=16,
+      text="Y：阈值" + (if use_log { "（log10）" } else { "（线性）" }),
+      class="history-axis-title",
+    ),
+  )
+  let ms = point.effective_time_ms.unwrap_or(0.0)
+  children.push(
+    @svg.svg_text(
+      x=cx,
+      y=@double.round(bottom + 18.0).to_int(),
+      text=history_datetime_text(ms),
+      class="history-axis-label",
+      attrs=@svg.Attrs::build().text_anchor("middle"),
+    ),
+  )
+  children.push(
+    @svg.svg_text(
+      x=cx,
+      y=212,
+      text="单点记录 · 时间（UTC）",
+      class="history-axis-title",
+      attrs=@svg.Attrs::build().text_anchor("middle"),
+    ),
+  )
+  let cy = @double.round(y_at(value)).to_int()
+  let point_attrs = @svg.Attrs::build()
+    .data_set("role", "trend-point")
+    .data_set("session-id", point.session_id)
+    .data_set("group", group.key)
+    .data_set("time", history_coord(ms))
+    .data_set("threshold", history_fmt(value))
+    .data_set("unit", point.unit)
+    .data_set(
+      "log10-sd",
+      match point.log10_sd {
+        Some(sd) => history_fmt(sd)
+        None => ""
+      },
+    )
+  children.push(
+    @svg.circle(cx~, cy~, r=6, class="history-trend-point", attrs=point_attrs),
+  )
+  children.push(
+    @svg.svg_text(
+      x=cx,
+      y=cy - 12,
+      text=history_fmt(value) + " " + history_unit_short(point.unit),
+      class="history-point-label",
+      attrs=@svg.Attrs::build().text_anchor("middle"),
+    ),
+  )
+  let aria = "单点趋势图：" +
+    group.label +
+    "，共 1 个有效阈值点，阈值 " +
+    history_fmt(value) +
+    " " +
+    history_unit_label(point.unit) +
+    "。"
+  @svg.svg(
+    id="trend-chart",
+    class="history-chart history-chart-single",
+    view_box="0 0 360 220",
+    xmlns="http://www.w3.org/2000/svg",
+    attrs=@svg.Attrs::build()
+      .data_set("role", "trend-chart")
+      .data_set("group", group.key)
+      .data_set("scale", if use_log { "log" } else { "linear" })
+      .data_set("point-count", "1")
+      .data_set("single", "true"),
+    {
+      let titled : Array[@svg.Svg] = [@svg.title([@svg.text(aria)])]
+      for child in children {
+        titled.push(child)
+      }
+      titled
+    },
+  )
+}
+
+///|
 fn history_trend_svg(group : TrendGroup, log_scale : Bool) -> @rabbita.Html {
   let values : Array[Double] = []
   let times : Array[Double] = []
@@ -967,7 +1171,7 @@ fn history_trend_table(group : TrendGroup) -> @rabbita.Html {
       @html.tr(title=point.protocol_label + " · " + point.condition_summary, [
         @html.td(point.session_id),
         @html.td(history_datetime_text(ms)),
-        @html.td(history_fmt(point.threshold)),
+        @html.td(class="history-table-num", history_fmt(point.threshold)),
         @html.td(
           match point.status {
             CompletedStatus => "已完成"
@@ -978,6 +1182,7 @@ fn history_trend_table(group : TrendGroup) -> @rabbita.Html {
           },
         ),
         @html.td(
+          class="history-table-num",
           match point.log10_sd {
             Some(value) => history_fmt(value)
             None => "—"
@@ -1168,7 +1373,7 @@ fn history_compare_table(group : ComparisonGroup) -> @rabbita.Html {
     rows.push(
       @html.tr([
         @html.td(item.condition_label),
-        @html.td(history_fmt(item.threshold)),
+        @html.td(class="history-table-num", history_fmt(item.threshold)),
         @html.td(history_unit_label(item.unit)),
         @html.td(item.session_id),
       ]),
@@ -2227,24 +2432,73 @@ fn history_view(
               ),
               @html.div(class="history-group-controls", trend_selector),
               ..match trend_group {
-                Some(group) =>
+                Some(group) => {
+                  let single = group.points.length() == 1
+                  let chart = if single {
+                    history_trend_single_svg(group, filters.log_scale)
+                  } else {
+                    history_trend_svg(group, filters.log_scale)
+                  }
+                  let wrap = if single {
+                    @html.div(
+                      class="history-chart-wrap history-chart-wrap-single",
+                      [chart],
+                    )
+                  } else {
+                    @html.div(
+                      class="history-chart-wrap history-chart-wrap-scroll",
+                      attrs=@html.Attrs::build()
+                        .attribute("tabindex", "0")
+                        .attribute("role", "group")
+                        .aria_label(
+                          "趋势图可横向滚动。聚焦后按左右方向键滚动，按 Home 或 End 跳到左右两端。",
+                        ),
+                      [chart],
+                    )
+                  }
                   [
                     @html.p(
                       id="trend-caveat",
                       class="history-caveat",
                       group.caveat,
                     ),
-                    @html.div(class="history-chart-wrap", [
-                      history_trend_svg(group, filters.log_scale),
-                    ]),
+                    ..if !single {
+                      [
+                        @html.p(
+                          id="trend-scroll-hint",
+                          class="history-chart-hint",
+                          attrs=@html.Attrs::build()
+                            .data_set("role", "scroll-hint")
+                            .data_set("edge-hint", "left-right"),
+                          [
+                            @html.span(
+                              class="history-chart-edge-mark",
+                              attrs=@html.Attrs::build().aria_hidden("true"),
+                              "←",
+                            ),
+                            @html.span(
+                              "图表可横向滚动查看完整内容；触屏左右滑动，或聚焦图表后按 ← / →、Home / End 到达最左/最右端。",
+                            ),
+                            @html.span(
+                              class="history-chart-edge-mark",
+                              attrs=@html.Attrs::build().aria_hidden("true"),
+                              "→",
+                            ),
+                          ],
+                        ),
+                      ]
+                    } else {
+                      []
+                    },
+                    wrap,
                     @html.p(
+                      id="trend-chart-summary",
                       class="history-chart-summary",
-                      "该组 " +
-                      group.points.length().to_string() +
-                      " 个有效阈值点；Y 轴为阈值，单位见对应记录与表格。",
+                      history_trend_summary_text(group),
                     ),
                     history_trend_table(group),
                   ]
+                }
                 None =>
                   [
                     @html.p(

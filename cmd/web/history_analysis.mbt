@@ -370,6 +370,7 @@ fn history_trend_report(sessions : Array[HistorySession]) -> TrendReport {
               effective_time_ms: Some(ms),
               time_note: note,
               threshold: value,
+              unit: session.threshold_unit,
               log10_sd: session.log10_sd,
               status: session.status,
               protocol_label: session.protocol_label,

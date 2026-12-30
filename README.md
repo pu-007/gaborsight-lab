@@ -6,7 +6,7 @@
 [![Mooncakes](https://img.shields.io/badge/Mooncakes-0.6.0-155d52)](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**在线体验（GitHub Pages）：<https://pu-007.github.io/gaborsight-lab/>** · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [使用说明](docs/README.md) · [Mooncakes 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) · [Science](https://github.com/pu-007/gaborsight-science) · [在线 Demo 说明](docs/pages.md)
+**在线体验（GitHub Pages）：<https://pu-007.github.io/gaborsight-lab/>** · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [使用说明](docs/README.md) · [Mooncakes 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) · [GitHub Release v0.6.0](https://github.com/pu-007/gaborsight-lab/releases/tag/v0.6.0) · [0.6.0 发布源](https://github.com/pu-007/gaborsight-lab/tree/12fa03529962718606214f534bcd47a3a263fad4) · [Science](https://github.com/pu-007/gaborsight-science) · [在线 Demo 说明](docs/pages.md)
 
 **GaborSight Lab** 是基于 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发的实验性 Web 应用，面向成人弱视视觉感知训练、视觉实验教学和训练数据复核。它在本地浏览器里完成从实验配置、全屏校准、练习、正式作答，到中断恢复、结果估计、历史/趋势和备份恢复的完整流程。数据只保存在当前浏览器配置中，不上传个人记录。
 
@@ -187,7 +187,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 校准成功的提示曾把操作区向上推了约 45 像素。按按钮名称点击两次，测试仍能找到正确按钮；手指停在原坐标，第二次点击却可能命中「重新校准」。现在回归会在同一位置连击，检查输入有没有丢失，并对照操作前后的焦点和画面。[问题记录 I-09](https://github.com/pu-007/gaborsight-workspace/blob/main/docs/verification/incidents.md)
 
-Lab 的 JS 测试覆盖预览、校准、试次状态、发布包的局部帧、三图/清晰图像完整实验模式的梯度会话、校验和导出、实验配置/历史/备份数据契约及跨标签协调（当前 98 项，含对比敏感度换算、导出与备份兼容测试）。跨模块联合验收另由 `tests/integration_acceptance.py` 覆盖配置→实验→历史→导出、多次实验趋势、备份恢复、跨标签故障与旧版本兼容。浏览器回归在 Linux 无头 Chromium 中从首页走到训练、恢复和下载，分别检查 1440×900（DPR 1）与 1920×1080（DPR 2）的交互、焦点和画布；完整模式另做同源练习、首次正式作答与独立存储键的无头验证。实体尺寸、亮度和发光时序需单独测量。[浏览器回归](docs/testing.md#复跑与下载复算)
+Lab 的 JS 测试覆盖预览、校准、试次状态、发布包的局部帧、三图/清晰图像完整实验模式的梯度会话、校验和导出、实验配置/历史/备份数据契约及跨标签协调（当前 99 项，含对比敏感度换算、导出与备份兼容测试）。跨模块联合验收另由 `tests/integration_acceptance.py` 覆盖配置→实验→历史→导出、多次实验趋势、备份恢复、跨标签故障与旧版本兼容。浏览器回归在 Linux 无头 Chromium 中从首页走到训练、恢复和下载，分别检查 1440×900（DPR 1）与 1920×1080（DPR 2）的交互、焦点和画布；完整模式另做同源练习、首次正式作答与独立存储键的无头验证。实体尺寸、亮度和发光时序需单独测量。[浏览器回归](docs/testing.md#复跑与下载复算)
 
 ## 从预览到长期训练
 

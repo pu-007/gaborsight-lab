@@ -1079,8 +1079,160 @@ def validate_empty_and_corrupt_index(browser, origin, dest, seed):
         context.close()
 
 
+def validate_narrow_trend(browser, origin, seed, dest_root):
+    """390/720 narrow trend regression: single-point fit, multi-point scroll,
+    outside summary, missing values and keyboard access to both ends."""
+    for width, height, dpr in [(390, 844, 1), (720, 450, 2)]:
+        label = f'{width}x{height}-dpr{dpr}'
+        case_dir = dest_root / ('narrow-' + label)
+        case_dir.mkdir(parents=True, exist_ok=True)
+        context = browser.new_context(
+            viewport={'width': width, 'height': height},
+            device_scale_factor=dpr)
+        page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.on('console', lambda msg: errors.append(msg.text)
+                if msg.type == 'error' else None)
+        try:
+            seed_page(page, origin, seed)
+            page.goto(origin + '/?view=history')
+            page.wait_for_selector('#history-summary')
+            options = page.locator('#trend-group option').evaluate_all(
+                "nodes => nodes.map(n => ({value: n.value, text: n.textContent}))")
+            assert options, 'no trend groups'
+
+            def select_group(value):
+                page.locator('#trend-group').select_option(value)
+                page.wait_for_function(
+                    "v => document.getElementById('trend-chart')?.dataset.group === v",
+                    arg=value)
+
+            single = None
+            multi = None
+            for option in options:
+                select_group(option['value'])
+                count = page.locator('#trend-table tbody tr').count()
+                if count == 1 and single is None:
+                    single = option
+                if count >= 2 and multi is None:
+                    multi = option
+            assert single is not None, options
+            assert multi is not None, options
+
+            # Single point: fit the container, show exact value and table entry.
+            select_group(single['value'])
+            chart = page.locator('#trend-chart')
+            expect(chart).to_have_attribute('data-point-count', '1')
+            expect(chart).to_have_attribute('data-single', 'true')
+            assert 'history-chart-single' in (chart.get_attribute('class') or '')
+            wrap_single = page.locator('.history-chart-wrap-single')
+            assert wrap_single.count() == 1
+            fit = page.evaluate("""() => {
+                const wrap = document.querySelector('.history-chart-wrap-single');
+                const chart = document.getElementById('trend-chart');
+                const label = chart.querySelector('[data-role="trend-point"]');
+                const text = chart.querySelector('.history-point-label');
+                const wr = wrap.getBoundingClientRect();
+                const cr = chart.getBoundingClientRect();
+                const lr = label.getBoundingClientRect();
+                const tr = text.getBoundingClientRect();
+                return {
+                    wrapScroll: wrap.scrollWidth, wrapClient: wrap.clientWidth,
+                    chartLeft: cr.left, chartRight: cr.right,
+                    chartWidth: cr.width, wrapWidth: wr.width,
+                    pointLeft: lr.left, pointRight: lr.right,
+                    labelLeft: tr.left, labelRight: tr.right,
+                    innerWidth,
+                };
+            }""")
+            assert fit['wrapScroll'] <= fit['wrapClient'] + 1, fit
+            assert fit['chartLeft'] >= -1 and fit['chartRight'] <= fit['innerWidth'] + 1, fit
+            assert fit['pointLeft'] >= fit['chartLeft'] - 1, fit
+            assert fit['pointRight'] <= fit['chartRight'] + 1, fit
+            assert fit['labelLeft'] >= fit['chartLeft'] - 1, fit
+            assert fit['labelRight'] <= fit['chartRight'] + 1, fit
+            row = page.locator('#trend-table tbody tr').first
+            expected_sid = row.locator('td').nth(0).text_content()
+            expected_value = mb_num(seed['expected'][expected_sid]['threshold'])
+            summary = page.locator('#trend-chart-summary')
+            expect(summary).to_contain_text('单点记录')
+            expect(summary).to_contain_text(expected_value)
+            expect(summary).to_contain_text('查看趋势数据表')
+            expect(page.locator('#trend-scroll-hint')).to_have_count(0)
+            expect(page.locator('#trend-data summary')).to_be_visible()
+            page.locator('#trend-data summary').click()
+            expect(page.locator('#trend-table')).to_be_visible()
+            value_cell = page.locator('#trend-table tbody tr td').nth(2)
+            assert value_cell.text_content() == expected_value, (
+                value_cell.text_content(), expected_value)
+            assert page.evaluate(
+                "() => getComputedStyle(document.querySelector('#trend-table tbody tr td:nth-child(3)')).whiteSpace"
+            ) == 'nowrap'
+            page.wait_for_timeout(100)
+            page.screenshot(path=str(case_dir / 'trend-single.png'), full_page=True)
+
+            # Missing thresholds stay excluded and never become zero/connected.
+            page.locator('#filter-status').select_option('interrupted')
+            expect(page.locator('#trend-empty')).to_be_visible()
+            expect(page.locator('#trend-chart')).to_have_count(0)
+            assert page.locator('#trend-excluded li').evaluate_all(
+                'nodes => nodes.map(n => n.dataset.sessionId)') == [
+                    'clear-b-interrupted']
+            expect(page.locator('#trend-excluded')).to_contain_text('无有效阈值')
+            page.locator('#filter-clear').click()
+            page.wait_for_selector('#trend-chart')
+
+            # Multi-point: focusable in-chart scroll with edge hint, outside
+            # summary, and keyboard access to both ends.
+            select_group(multi['value'])
+            chart = page.locator('#trend-chart')
+            assert int(chart.get_attribute('data-point-count')) >= 2
+            wrap = page.locator('.history-chart-wrap-scroll')
+            assert wrap.count() == 1
+            expect(wrap).to_have_attribute('tabindex', '0')
+            expect(wrap).to_have_attribute('role', 'group')
+            assert '横向滚动' in (wrap.get_attribute('aria-label') or '')
+            hint = page.locator('#trend-scroll-hint')
+            expect(hint).to_be_visible()
+            expect(hint).to_contain_text('横向滚动')
+            expect(hint).to_contain_text('Home / End')
+            expect(page.locator('#trend-chart-summary')).to_contain_text('该组')
+            expect(page.locator('#trend-chart-summary')).to_contain_text('首点')
+            expect(page.locator('#trend-chart-summary')).to_contain_text('查看趋势数据表')
+            scroll = page.evaluate("""() => {
+                const w = document.querySelector('.history-chart-wrap-scroll');
+                const s = document.getElementById('trend-chart-summary');
+                return {scrollWidth: w.scrollWidth, clientWidth: w.clientWidth,
+                        scrollLeft: w.scrollLeft,
+                        wrapBottom: w.getBoundingClientRect().bottom,
+                        summaryTop: s.getBoundingClientRect().top};
+            }""")
+            assert scroll['scrollWidth'] > scroll['clientWidth'] + 20, scroll
+            assert scroll['summaryTop'] >= scroll['wrapBottom'] - 1, scroll
+            wrap.focus()
+            page.keyboard.press('End')
+            page.wait_for_function(
+                "() => { const w = document.querySelector('.history-chart-wrap-scroll'); "
+                "return Math.abs(w.scrollLeft - (w.scrollWidth - w.clientWidth)) <= 2; }")
+            page.keyboard.press('Home')
+            page.wait_for_function(
+                "() => document.querySelector('.history-chart-wrap-scroll').scrollLeft <= 2")
+            page.keyboard.press('ArrowRight')
+            page.wait_for_function(
+                "() => document.querySelector('.history-chart-wrap-scroll').scrollLeft > 0")
+            page.wait_for_timeout(100)
+            page.screenshot(path=str(case_dir / 'trend-multi.png'), full_page=True)
+            assert page.evaluate(
+                '() => document.documentElement.scrollWidth <= innerWidth')
+            assert not errors, errors
+            print(f'trend narrow {label}: ok', flush=True)
+        finally:
+            context.close()
+
+
 def derived_key(spec):
-    return spec['prefix'] + 'registry:' + SCIENCE_050['sha256']
+    return spec['prefix'] + 'registry:' + SCIENCE_CURRENT['sha256']
 
 
 def cached_real(generated_dir, spec):
@@ -1179,6 +1331,7 @@ def main():
                     print(f'history {label}: ok', flush=True)
                 finally:
                     context.close()
+            validate_narrow_trend(browser, origin, seed, dest_root)
             validate_empty_and_corrupt_index(browser, origin, dest_root, seed)
             print('history empty and corrupt index: ok', flush=True)
     finally:

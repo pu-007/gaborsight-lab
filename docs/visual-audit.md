@@ -2,7 +2,7 @@
 
 [文档目录](README.md) · [交互与视觉验收](testing.md) · [质量矩阵](quality-matrix.md) · [在线 Demo](https://pu-007.github.io/gaborsight-lab/)
 
-审计日期：2026-12-30。审计者只读取产品源码与样式，不修改产品代码，不删除既有质量断言。本文包含真实优先级问题、可复现截图、布局自动化门禁、各视口结果和建议的 CI 命令。**审美/信息架构判断与自动化硬性失败分开报告**；自动化门禁不要求不同功能的按钮等宽。
+审计日期：2026-12-30。**历史基线说明：** 第一至第六节记录 P6-D 当时的只读审计对象（P5 基线 `48de18a`，即当时线上部署）；第七节记录 P6 最终集成候选（`dc51642`）同一门禁的复验结果，基线证据与最终证据分开保留。审计者只读取产品源码与样式，不修改产品代码，不删除既有质量断言。本文包含真实优先级问题、可复现截图、布局自动化门禁、各视口结果和建议的 CI 命令。**审美/信息架构判断与自动化硬性失败分开报告**；自动化门禁不要求不同功能的按钮等宽。
 
 ## 一、审计对象、分支与边界
 
@@ -355,7 +355,7 @@ CHROMIUM_PATH=/home/pu/.cache/ms-playwright/chromium_headless_shell-1260/chrome-
   python3 -B tests/visual_audit_gate.py "$PWD" /tmp/gs-final-audit
 ```
 
-- 结果：**`hard failures: 0`，`advisory: 399`**（报告保存在主对话私有交接目录 `reports/visual-audit-report.json`，不提交原始大文件）。基线 `tests/visual_audit_baseline_report.json` 保持 `48de18a` 原样，作为对照证据。
+- 结果：**`hard failures: 0`，`advisory: 399`**（报告保存在主对话私有交接目录 `reports/visual-audit-final-report.json`，不提交原始大文件）。基线 `tests/visual_audit_baseline_report.json` 保持 `48de18a` 原样，作为对照证据。
 - 为适配合并后的新 UI，门禁只更新了页面选择器与检查方式：首页快捷入口改用 `开始快速体验` 并兼容旧 `.quick-actions`；首页新导航/画廊链接的滚动与懒加载图片检查采用实际滚动和等候；画廊页面的通用表单 target/对比度启发式不适用于独立展览页，改由 `tests/gallery_site.py` 专项验证；图表横向滚动容器跳过卡片子溢出误报。没有放宽横向溢出、裁切、控件碰撞、同组高度/基线、对比度阈值、焦点轮廓宽度/视口内、图表最小字号 9.5px 或最小目标 24px 的硬门槛。
 - 集成阶段据门禁反馈修复的真实问题：
   - 首页指南文字链接点击高度 19px → `home.css` 为 `.gs-guide-links a` 增加 24px 最小高度；
