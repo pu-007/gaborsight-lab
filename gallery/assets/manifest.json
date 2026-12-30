@@ -1,0 +1,408 @@
+{
+  "assets": [
+    {
+      "bytes": 95705,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 640,
+      "mime": "image/png",
+      "notes": "Complete, uncropped 2:1 cover rendered from docs/branding/source/lab.svg.",
+      "path": "branding/gaborsight-lab.png",
+      "role": "brand-cover",
+      "sha256": "5870701f370262c95a2612bc19da12970323cf1fd53242c550a93096db0a85ac",
+      "source": {
+        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "path": "docs/branding/social/gaborsight-lab.png",
+        "repository": "pu-007/gaborsight-workspace",
+        "sha256": "5870701f370262c95a2612bc19da12970323cf1fd53242c550a93096db0a85ac"
+      },
+      "title": "GaborSight Lab social preview",
+      "width": 1280
+    },
+    {
+      "bytes": 109879,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 640,
+      "mime": "image/png",
+      "notes": "Complete, uncropped 2:1 cover rendered from docs/branding/source/science.svg.",
+      "path": "branding/gaborsight-science.png",
+      "role": "brand-cover",
+      "sha256": "ae9bb74273b3abda1539721b2fc44e08bc2f89895c73ec557c49df013277bca2",
+      "source": {
+        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "path": "docs/branding/social/gaborsight-science.png",
+        "repository": "pu-007/gaborsight-workspace",
+        "sha256": "ae9bb74273b3abda1539721b2fc44e08bc2f89895c73ec557c49df013277bca2"
+      },
+      "title": "GaborSight Science social preview",
+      "width": 1280
+    },
+    {
+      "bytes": 101862,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 640,
+      "mime": "image/png",
+      "notes": "Complete, uncropped 2:1 cover rendered from docs/branding/source/workspace.svg.",
+      "path": "branding/gaborsight-workspace.png",
+      "role": "brand-cover",
+      "sha256": "f6f94f98426a5fe33be68ae3ba3aa711d497dc0f15822887a15b1617c2802566",
+      "source": {
+        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "path": "docs/branding/social/gaborsight-workspace.png",
+        "repository": "pu-007/gaborsight-workspace",
+        "sha256": "f6f94f98426a5fe33be68ae3ba3aa711d497dc0f15822887a15b1617c2802566"
+      },
+      "title": "GaborSight Workspace social preview",
+      "width": 1280
+    },
+    {
+      "bytes": 73484,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 720,
+      "mime": "image/webp",
+      "notes": "Actual output of Science examples/contrast_pair; illustration of the clear-contrast task, not a Lab UI screenshot.",
+      "path": "experiments/clear-contrast.webp",
+      "role": "experiment-figure",
+      "sha256": "5364fc553814d63100c5fdc4b9a13373bb1e584533e5b6f2d7f7d564d4c1bea6",
+      "source": {
+        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "path": "docs/images/contrast-pair.webp",
+        "repository": "pu-007/gaborsight-science",
+        "sha256": "5364fc553814d63100c5fdc4b9a13373bb1e584533e5b6f2d7f7d564d4c1bea6"
+      },
+      "title": "Science contrast-pair example: nominal contrast 0.64 and 0.25",
+      "width": 1080
+    },
+    {
+      "bytes": 3548,
+      "derivation": {
+        "box": [
+          539,
+          270,
+          899,
+          630
+        ],
+        "format": "webp",
+        "from": "docs/images/quality/crowding-1440x900-dpr1-stimulus.webp",
+        "kind": "crop",
+        "quality": 92
+      },
+      "height": 360,
+      "mime": "image/webp",
+      "notes": "Crop of a synthetic-calibration Lab canvas capture; 5x5 Tumbling E array used by crowding and direction protocols.",
+      "path": "experiments/crowding-frame.webp",
+      "role": "derived-crop",
+      "sha256": "bba6dbe49713aeb7c014c1086f0faa6c90d00e8eff37c3968da4af5d8b279cf3",
+      "source": {
+        "commit": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
+        "path": "docs/images/quality/crowding-1440x900-dpr1-stimulus.webp",
+        "repository": "pu-007/gaborsight-lab",
+        "sha256": "59d5cbe9bc3e3967b8eab47a91e19875c58e3cc59d65a8e236e26b603b6c248e"
+      },
+      "title": "Lab crowding array: focused crop of an actual rendered frame",
+      "width": 360
+    },
+    {
+      "bytes": 602,
+      "derivation": {
+        "box": [
+          525,
+          268,
+          885,
+          628
+        ],
+        "format": "webp",
+        "from": "docs/images/quality/moving-1440x900-dpr1-stimulus.webp",
+        "kind": "crop",
+        "quality": 92
+      },
+      "height": 360,
+      "mime": "image/webp",
+      "notes": "Crop of a synthetic-calibration Lab canvas capture; three Gabor patches with the centre offset.",
+      "path": "experiments/moving-frame.webp",
+      "role": "derived-crop",
+      "sha256": "4cd5e5f002d75cd9ea9700b8965faddbca01137b20ae0dd8cc108e05c9bd786f",
+      "source": {
+        "commit": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
+        "path": "docs/images/quality/moving-1440x900-dpr1-stimulus.webp",
+        "repository": "pu-007/gaborsight-lab",
+        "sha256": "f51d7476751a3a22ea8406f6622289ed695b912a525ea0dc9c35992cf8c6c3c1"
+      },
+      "title": "Lab moving-target trial: focused crop of an actual rendered frame",
+      "width": 360
+    },
+    {
+      "bytes": 530,
+      "derivation": {
+        "box": [
+          539,
+          270,
+          899,
+          630
+        ],
+        "format": "webp",
+        "from": "docs/images/quality/single-1440x900-dpr1-stimulus.webp",
+        "kind": "crop",
+        "quality": 92
+      },
+      "height": 360,
+      "mime": "image/webp",
+      "notes": "Crop of a synthetic-calibration Lab canvas capture; shows one interval's Gabor target, not a calibrated display.",
+      "path": "experiments/single-frame.webp",
+      "role": "derived-crop",
+      "sha256": "edd7583e76504e72d74437984ffec596cea3aa3db821fef9a4f06bc0219dfb49",
+      "source": {
+        "commit": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
+        "path": "docs/images/quality/single-1440x900-dpr1-stimulus.webp",
+        "repository": "pu-007/gaborsight-lab",
+        "sha256": "59827ab41ba862398fec4cdee08b7e0d1d6b07cfd7db552b82cb305fb0c3126e"
+      },
+      "title": "Lab single-target trial: focused crop of an actual rendered frame",
+      "width": 360
+    },
+    {
+      "bytes": 10906,
+      "derivation": {
+        "box": [
+          276,
+          350,
+          1164,
+          690
+        ],
+        "format": "png",
+        "from": "docs/images/preview/swapped.webp",
+        "kind": "crop"
+      },
+      "height": 340,
+      "mime": "image/png",
+      "notes": "Lossless crop of the existing Lab protocol preview (synthetic schematic; not calibrated, no timing or responses).",
+      "path": "experiments/triplet-preview.png",
+      "role": "derived-crop",
+      "sha256": "c0cab987ba1c1966b83b675b7915e3832e4339858caa32445b16976f956d0699",
+      "source": {
+        "commit": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
+        "path": "docs/images/preview/swapped.webp",
+        "repository": "pu-007/gaborsight-lab",
+        "sha256": "3597c8cfd24fd22baa8c74a0a767db6344ab44b632992a2b98f17351831007f9"
+      },
+      "title": "Lab triplet lateral-masking preview: two interval cards",
+      "width": 888
+    },
+    {
+      "bytes": 8501,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 600,
+      "mime": "image/svg+xml",
+      "notes": "Vector figure from recorded development-host benchmark JSONL; not a controlled cross-machine comparison or hard performance threshold.",
+      "path": "figures/benchmark-scaling.svg",
+      "role": "scientific-figure",
+      "sha256": "34df0e10717aa786011872d5328d449203aed24b18567bf229079a5c257bc131",
+      "source": {
+        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "path": "docs/images/benchmark-scaling.svg",
+        "repository": "pu-007/gaborsight-science",
+        "sha256": "34df0e10717aa786011872d5328d449203aed24b18567bf229079a5c257bc131"
+      },
+      "title": "Render time scaling with local window size and target count",
+      "width": 1040
+    },
+    {
+      "bytes": 5288,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 520,
+      "mime": "image/svg+xml",
+      "notes": "Vector figure from examples/multi_frequency; explicitly synthetic teaching data, not human measurements.",
+      "path": "figures/csf-synthetic.svg",
+      "role": "scientific-figure",
+      "sha256": "413520b51a95d93eb8d9e904f890124680da9f29f18c9788fdbf202096d1b9e3",
+      "source": {
+        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "path": "docs/images/csf-synthetic.svg",
+        "repository": "pu-007/gaborsight-science",
+        "sha256": "413520b51a95d93eb8d9e904f890124680da9f29f18c9788fdbf202096d1b9e3"
+      },
+      "title": "Synthetic contrast sensitivity function across spatial frequencies",
+      "width": 840
+    },
+    {
+      "bytes": 23916,
+      "derivation": {
+        "box": [
+          24,
+          150,
+          1416,
+          750
+        ],
+        "format": "webp",
+        "from": "docs/images/history/history-trend-1440.webp",
+        "kind": "crop",
+        "quality": 92
+      },
+      "height": 600,
+      "mime": "image/webp",
+      "notes": "Crop of an existing Lab history screenshot generated from synthetic local sessions; no human data.",
+      "path": "figures/lab-history-trend.webp",
+      "role": "derived-crop",
+      "sha256": "40d82fc205e889de08f49d799a2134d60b977d7f39f03276e68117cb232dad09",
+      "source": {
+        "commit": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
+        "path": "docs/images/history/history-trend-1440.webp",
+        "repository": "pu-007/gaborsight-lab",
+        "sha256": "858a123316a45c14d06a557f3e06c356c5b8672a520e8603d18e09c4075fa43b"
+      },
+      "title": "Lab history centre: threshold trend for a comparable condition group",
+      "width": 1392
+    },
+    {
+      "bytes": 7665,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 460,
+      "mime": "image/svg+xml",
+      "notes": "Vector figure rebuilt from examples/staircase_robustness output (4 configs x 200 deterministic seeds); simulated observer, not human data.",
+      "path": "figures/staircase-robustness.svg",
+      "role": "scientific-figure",
+      "sha256": "bcd039b64af2c14e5080c7c04014e1f10184b71706b563be8facbe024e36a3ce",
+      "source": {
+        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "path": "docs/images/staircase-robustness.svg",
+        "repository": "pu-007/gaborsight-science",
+        "sha256": "bcd039b64af2c14e5080c7c04014e1f10184b71706b563be8facbe024e36a3ce"
+      },
+      "title": "Staircase robustness with a simulated Weibull observer",
+      "width": 980
+    },
+    {
+      "bytes": 9752,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 440,
+      "mime": "image/svg+xml",
+      "notes": "Vector schematic built by validation/figures.py; illustrative, not a replay of a library run.",
+      "path": "figures/staircase-trajectory.svg",
+      "role": "scientific-figure",
+      "sha256": "18297f33a9588a7066190d9e2c09052a2e10ee4b89aebf1e1b81e5fa8cfce681",
+      "source": {
+        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "path": "docs/images/staircase-trajectory.svg",
+        "repository": "pu-007/gaborsight-science",
+        "sha256": "18297f33a9588a7066190d9e2c09052a2e10ee4b89aebf1e1b81e5fa8cfce681"
+      },
+      "title": "3-down/1-up staircase trajectory and threshold reporting contract",
+      "width": 960
+    },
+    {
+      "bytes": 12574,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 480,
+      "mime": "image/svg+xml",
+      "notes": "Vector figure rebuilt from examples/weibull_curves output; synthetic observer, not human data.",
+      "path": "figures/weibull-curves.svg",
+      "role": "scientific-figure",
+      "sha256": "cee9d3fd6bf8d35f36d861fe675115906e58efd062e80dc4a0997c23962dcd73",
+      "source": {
+        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "path": "docs/images/weibull-curves.svg",
+        "repository": "pu-007/gaborsight-science",
+        "sha256": "cee9d3fd6bf8d35f36d861fe675115906e58efd062e80dc4a0997c23962dcd73"
+      },
+      "title": "Weibull psychometric curves and equal-accuracy levels",
+      "width": 1080
+    },
+    {
+      "bytes": 64822,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 481,
+      "mime": "image/png",
+      "notes": "Real @stimulus.Gabor sampling (481x481, +/-1.6 deg, contrast 0.40), colour-mapped with 4x4 Bayer dithering; display plate, not a calibrated stimulus.",
+      "path": "gabor/science-gabor-2cpd-0deg.png",
+      "role": "gabor-plate",
+      "sha256": "4496c9bb32a4b6a6b53a1ece2a449439bce865735202572bbd052844033eefd7",
+      "source": {
+        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "path": "docs/branding/source/assets/science-gabor-2cpd-0deg.png",
+        "repository": "pu-007/gaborsight-workspace",
+        "sha256": "4496c9bb32a4b6a6b53a1ece2a449439bce865735202572bbd052844033eefd7"
+      },
+      "title": "Science 0.6.0 Gabor plate: 2 cpd, 0 deg, phase 0 deg",
+      "width": 481
+    },
+    {
+      "bytes": 65252,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 481,
+      "mime": "image/png",
+      "notes": "Real @stimulus.Gabor sampling (481x481, +/-1.6 deg, contrast 0.40), colour-mapped with 4x4 Bayer dithering; display plate, not a calibrated stimulus.",
+      "path": "gabor/science-gabor-2p5cpd-30deg.png",
+      "role": "gabor-plate",
+      "sha256": "b67e4ac813f27dd15820a433e9b35a8d5b96a1bffb3cfaa8cea1f68b6989787e",
+      "source": {
+        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "path": "docs/branding/source/assets/science-gabor-2p5cpd-30deg.png",
+        "repository": "pu-007/gaborsight-workspace",
+        "sha256": "b67e4ac813f27dd15820a433e9b35a8d5b96a1bffb3cfaa8cea1f68b6989787e"
+      },
+      "title": "Science 0.6.0 Gabor plate: 2.5 cpd, 30 deg, phase 60 deg",
+      "width": 481
+    },
+    {
+      "bytes": 47907,
+      "derivation": {
+        "kind": "copy"
+      },
+      "height": 481,
+      "mime": "image/png",
+      "notes": "Real @stimulus.Gabor sampling (481x481, +/-1.6 deg, contrast 0.40), colour-mapped with 4x4 Bayer dithering; display plate, not a calibrated stimulus.",
+      "path": "gabor/science-gabor-4cpd-90deg.png",
+      "role": "gabor-plate",
+      "sha256": "a0ac4760c27a1a0e29b5d098ffe564e74924f27ce4fc3e222ef327d17f274513",
+      "source": {
+        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "path": "docs/branding/source/assets/science-gabor-4cpd-90deg.png",
+        "repository": "pu-007/gaborsight-workspace",
+        "sha256": "a0ac4760c27a1a0e29b5d098ffe564e74924f27ce4fc3e222ef327d17f274513"
+      },
+      "title": "Science 0.6.0 Gabor plate: 4 cpd, 90 deg, phase 0 deg",
+      "width": 481
+    }
+  ],
+  "fixed_commits": {
+    "pu-007/gaborsight-lab": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
+    "pu-007/gaborsight-science": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+    "pu-007/gaborsight-workspace": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7"
+  },
+  "gallery": "gallery/",
+  "generator": "scripts/gallery-assets.py",
+  "license": {
+    "fonts": "Branding covers embed Noto Sans/Serif/Mono glyphs rendered under SIL OFL 1.1; font files are not redistributed by this gallery.",
+    "pu-007/gaborsight-lab": "MIT",
+    "pu-007/gaborsight-science": "MIT",
+    "pu-007/gaborsight-workspace": "MIT"
+  },
+  "notes": [
+    "Originals are read from Git objects at the listed fixed commits, never from a mutable worktree.",
+    "Derived crops record their exact pixel box and encoding; no resampling or colour edits are applied.",
+    "All Lab screenshots and simulated figures use synthetic data only; they are not human clinical measurements.",
+    "Gabor plates are colour-mapped display plates produced by Science @stimulus.Gabor, not calibrated screen stimuli."
+  ],
+  "schema": "gaborsight-visual-gallery-assets-v1"
+}
