@@ -532,11 +532,9 @@ body:has(.history-page) {
   border: 1px solid var(--history-line);
   border-radius: var(--gs-radius-lg);
   padding: var(--gs-space-5);
-  position: sticky;
-  top: var(--gs-space-4);
-  max-height: 88vh;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  position: static;
+  max-height: none;
+  overflow: visible;
   box-shadow: var(--gs-shadow-xs);
 }
 
@@ -670,8 +668,21 @@ body:has(.history-page) {
   color: var(--history-threshold);
 }
 
+.history-chart-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--gs-radius);
+}
+
+.history-chart-wrap:focus-visible,
+.history-table-wrap:focus-visible {
+  outline: 3px solid var(--history-focus);
+  outline-offset: 3px;
+}
+
 .history-chart {
   width: 100%;
+  min-width: 760px;
   height: auto;
   display: block;
   background: var(--history-chart-bg);

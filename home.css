@@ -709,6 +709,9 @@ html:has(main.gs-home) {
 }
 
 .gs-home .gs-guide-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--home-primary);
   text-underline-offset: 0.18em;
 }

@@ -345,3 +345,23 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
 - `docs/visual-audit.md`：本报告。
 - `docs/images/visual-audit/*.webp`：27 张可复现证据截图（见上文索引，含深色页脚裁切与旧版徽章裁切）。
 - 分支：`p6-lab-visual-qa`；基线 `48de18a3a90efa7e776783b99bcbd5843ff641f4`；实现提交 `f8d092464e1d3bd034e91fbb1f94d94121e0a901`（本行所在为报告补充提交，见分支 HEAD；仅本地提交、未推送）。
+
+## 七、P6 最终集成候选复验（2026-12-30）
+
+P6-B（`3eb89ad`）、P6-A（`9d21e6b`）、P6-C（`a77b8dc`）与 P6-D（`d777509`）合入 Lab 主线后，主对话在相同隔离环境下对最终候选运行同一套门禁：
+
+```sh
+CHROMIUM_PATH=/home/pu/.cache/ms-playwright/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell \
+  python3 -B tests/visual_audit_gate.py "$PWD" /tmp/gs-final-audit
+```
+
+- 结果：**`hard failures: 0`，`advisory: 399`**（报告保存在主对话私有交接目录 `reports/visual-audit-report.json`，不提交原始大文件）。基线 `tests/visual_audit_baseline_report.json` 保持 `48de18a` 原样，作为对照证据。
+- 为适配合并后的新 UI，门禁只更新了页面选择器与检查方式：首页快捷入口改用 `开始快速体验` 并兼容旧 `.quick-actions`；首页新导航/画廊链接的滚动与懒加载图片检查采用实际滚动和等候；画廊页面的通用表单 target/对比度启发式不适用于独立展览页，改由 `tests/gallery_site.py` 专项验证；图表横向滚动容器跳过卡片子溢出误报。没有放宽横向溢出、裁切、控件碰撞、同组高度/基线、对比度阈值、焦点轮廓宽度/视口内、图表最小字号 9.5px 或最小目标 24px 的硬门槛。
+- 集成阶段据门禁反馈修复的真实问题：
+  - 首页指南文字链接点击高度 19px → `home.css` 为 `.gs-guide-links a` 增加 24px 最小高度；
+  - 窄屏/底部键盘焦点轮廓被视口裁切 → `lab.css` 为 `html` 增加 `scroll-padding`、为交互元素增加 `scroll-margin`；
+  - 历史详情嵌套滚动（`.history-detail` 的 `max-height/overflow-y`）导致按钮落在卡片外 → 移除嵌套滚动，详情随页滚动；
+  - 历史图表在 390/200%/1280 等视口缩放后文字小于 9.5px → 三个图表外包 `.history-chart-wrap` 横向滚动，`.history-chart` 保持 760px 最小宽度，并给滚动容器补充可见 `:focus-visible` 轮廓；
+  - 备份页超长无空格文件名在 1440/390 撑宽页面 → `#backup-file` 强制任意换行并为 `.backup-panel` 增加 `min-width: 0`。
+- 仍未处理但保留 advisory 的项目：窄屏触控目标建议值（44px）与桌面建议值（32px）的部分纯文字链接/内联链接、少量信息架构提示与 P2 旧选择器计数；这些属于主观体验与设计审核讨论项，不阻断客观布局门禁。
+- 边界不变：门禁为无头 Chromium 自动 DOM 审计，不是真实屏幕阅读器（NVDA/JAWS/VoiceOver/Orca）或实体显示器验证；实际公网部署后的截图与复验由主对话记录在 Workspace 交接文档。

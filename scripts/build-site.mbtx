@@ -302,6 +302,18 @@ async fn main {
   copy_file("lab.css", "\{output}/lab.css")
   copy_file("history.css", "\{output}/history.css")
   copy_file("home.css", "\{output}/home.css")
+  copy_file("ui-tokens.css", "\{output}/ui-tokens.css")
+  for
+    dir in [
+      "gallery", "gallery/assets", "gallery/assets/branding", "gallery/assets/experiments",
+      "gallery/assets/figures", "gallery/assets/gabor",
+    ] {
+    @fs.mkdir("\{output}/\{dir}")
+  }
+  let gallery_files = list_files("gallery", "gallery")
+  for file in gallery_files {
+    copy_file(file, "\{output}/\{file}")
+  }
   copy_file("LICENSE", "\{output}/LICENSE")
   copy_file(
     ".mooncakes/pu-007/gaborsight-science/LICENSE",
@@ -312,11 +324,14 @@ async fn main {
     "\{output}/third-party/rabbita-LICENSE.txt",
   )
   let actual = list_files(output, "")
-  let expected = [
-    "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "home.css",
-    "index.html", "lab.css", "third-party/rabbita-LICENSE.txt",
-    "third-party/science-LICENSE.txt", "version.json", "web.js",
+  let expected : Array[String] = [
+    "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "home.css", "index.html",
+    "lab.css", "ui-tokens.css", "third-party/rabbita-LICENSE.txt", "third-party/science-LICENSE.txt",
+    "version.json", "web.js",
   ]
+  for file in gallery_files {
+    expected.push(file)
+  }
   let actual_sorted = actual.copy()..sort()
   let expected_sorted = expected.copy()..sort()
   guard actual_sorted == expected_sorted else {
@@ -327,9 +342,18 @@ async fn main {
   for
     file in [
       "index.html", "build-info.js", "version.json", "THIRD-PARTY.md", "web.js",
-      "lab.css", "history.css", "home.css",
+      "lab.css", "history.css", "home.css", "ui-tokens.css",
     ] {
     check_public_text(file, @fs.read_text("\{output}/\{file}"))
+  }
+  for file in gallery_files {
+    if file.has_suffix(".svg") ||
+      file.has_suffix(".html") ||
+      file.has_suffix(".css") ||
+      file.has_suffix(".js") ||
+      file.has_suffix(".json") {
+      check_public_text(file, @fs.read_text("\{output}/\{file}"))
+    }
   }
   let mut bytes : Int64 = 0
   for file in actual {

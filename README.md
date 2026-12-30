@@ -6,7 +6,7 @@
 [![Mooncakes](https://img.shields.io/badge/Mooncakes-0.6.0-155d52)](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**在线体验（GitHub Pages）：<https://pu-007.github.io/gaborsight-lab/>** · [使用说明](docs/README.md) · [Mooncakes 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) · [Science](https://github.com/pu-007/gaborsight-science) · [在线 Demo 说明](docs/pages.md)
+**在线体验（GitHub Pages）：<https://pu-007.github.io/gaborsight-lab/>** · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [使用说明](docs/README.md) · [Mooncakes 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) · [Science](https://github.com/pu-007/gaborsight-science) · [在线 Demo 说明](docs/pages.md)
 
 **GaborSight Lab** 是基于 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发的实验性 Web 应用，面向成人弱视视觉感知训练、视觉实验教学和训练数据复核。它在本地浏览器里完成从实验配置、全屏校准、练习、正式作答，到中断恢复、结果估计、历史/趋势和备份恢复的完整流程。数据只保存在当前浏览器配置中，不上传个人记录。
 
@@ -52,11 +52,11 @@ Lab 将画布尺寸、校准条件、题目计划和每次尝试关联起来。*
 
 ## 在线体验
 
-公开在线 Demo：<https://pu-007.github.io/gaborsight-lab/>（GitHub Pages，静态站点，记录只保存在当前浏览器本地）。首页提供「第一次使用？」说明、快速体验/配置/历史/备份入口、五种模式与演示/完整实验区别，以及校准、隐私边界、版本页脚（Lab 版本、Science `0.6.0` 注册表摘要前缀、实际部署提交、源码/文档/第三方许可入口）。静态站点由 `.github/workflows/pages.yml` 在检查、测试和 `/gaborsight-lab/` 子路径浏览器验证通过后部署；回退方式与数据边界见[在线 Demo 与 GitHub Pages](docs/pages.md)。
+公开在线 Demo：<https://pu-007.github.io/gaborsight-lab/>（GitHub Pages，静态站点，记录只保存在当前浏览器本地）；视觉科学画廊：<https://pu-007.github.io/gaborsight-lab/gallery/>。P6 首页重构后以「探索视觉感知」为首屏主行动（开始快速体验/浏览实验模式）、三步首次使用指南、五种模式实验大厅与项目探索区组织，配合统一品牌导航、全局设计系统与深浅色主题；页脚与 `version.json` 仍显示 Lab/Science 版本、实际部署提交与源码/文档/第三方许可入口。静态站点由 `.github/workflows/pages.yml` 在检查、测试、画廊与 `/gaborsight-lab/` 子路径浏览器验证通过后部署；回退方式与数据边界见[在线 Demo 与 GitHub Pages](docs/pages.md) 与[视觉画廊](docs/visual-gallery.md)。
 
-![GaborSight Lab 在线 Demo 首页（GitHub Pages，1440×900 合成无头截图）](docs/images/online-demo-home.webp)
+![GaborSight Lab P6 首页（1440×900 合成无头截图，含统一品牌导航与实验原理预览）](docs/images/online-demo-home.webp)
 
-*在线 Demo 首页截图：1440×900、DPR 1 的隔离无头 Chromium 合成画面；实际部署提交、Lab 与 Science 版本见页脚。在线 Demo 由发布后的 `main` 构建，不与 Mooncakes `0.6.0` 源码包逐字节相同。*
+*P6 首页截图：1440×900、DPR 1 的隔离无头 Chromium 合成画面；顶部导航中的「视觉画廊」链接到 `/gaborsight-lab/gallery/`。实际部署提交、Lab 与 Science 版本见页脚；在线 Demo 由发布后的 `main` 构建，不与 Mooncakes `0.6.0` 源码包逐字节相同。*
 
 ## 本地运行
 

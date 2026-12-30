@@ -1905,7 +1905,9 @@ fn history_detail_view(
             "。"
           }),
         ),
-        history_staircase_svg(session, data, use_log),
+        @html.div(class="history-chart-wrap", [
+          history_staircase_svg(session, data, use_log),
+        ]),
         history_staircase_table(data),
       ]),
       @html.section(class="history-trials-section", [
@@ -2110,7 +2112,9 @@ fn history_view(
     match comparison_group {
       Some(group) =>
         [
-          history_compare_svg(group, filters.log_scale),
+          @html.div(class="history-chart-wrap", [
+            history_compare_svg(group, filters.log_scale),
+          ]),
           @html.p(class="history-chart-summary", group.caveat),
           history_compare_table(group),
           @html.details(id="comparison-refused", [
@@ -2230,7 +2234,9 @@ fn history_view(
                       class="history-caveat",
                       group.caveat,
                     ),
-                    history_trend_svg(group, filters.log_scale),
+                    @html.div(class="history-chart-wrap", [
+                      history_trend_svg(group, filters.log_scale),
+                    ]),
                     @html.p(
                       class="history-chart-summary",
                       "该组 " +

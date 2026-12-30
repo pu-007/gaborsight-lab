@@ -77,18 +77,18 @@
 - 首页仅实验大厅使用带细边框和顶部强调线的模式卡片；首屏、指南、项目探索保持开放版式与分隔线，不堆叠玻璃卡片。
 - 真实 Gabor 纹理用于品牌标记、预览刺激与模式示意图；不使用 emoji 图标、紫色渐变或发光描边。
 - 所有可交互元素具备 hover、focus-visible、active、disabled/selected 状态；聚焦轮廓使用 `--gs-focus` fallback。
-- `prefers-color-scheme: dark` 下提供低眩光的深墨绿配色，仍消费同名公共变量 fallback；训练/历史/备份页面保持原有浅色界面。
+- `prefers-color-scheme: dark` 下提供低眩光的深墨绿配色，仍消费同名公共变量 fallback；全局 token 由 P6-B 的 `ui-tokens.css` 提供，首页、训练、配置、历史与备份统一跟随主题（校准测量区域固定浅色测量调色板）。
 
 ## 视觉画廊接入位置
 
 `cmd/web/home_catalog.mbt` 顶部保留唯一开关与地址：
 
 ```moonbit
-let home_gallery_ready : Bool = false
+let home_gallery_ready : Bool = true
 let home_gallery_href : String = "./gallery/"
 ```
 
-主对话在画廊 worktree 合并并确认 `./gallery/` 可访问后，将该常量改为 `true`：顶部导航和项目探索中的“视觉画廊”会立即变为真实链接，无需调整版式。未启用时显示为非交互状态，不产生空链接。
+P6 集成已将画廊 worktree 合入 `main`、完成 `scripts/build-site.mbtx` 与 `pages.yml` 接线并把开关置为 `true`；顶部导航和项目探索中的“视觉画廊”指向 `./gallery/`（在 `/gaborsight-lab/` 子路径下解析为 `/gaborsight-lab/gallery/`）。未启用时显示为非交互状态，不产生空链接。
 
 ## 截图对照
 
@@ -116,8 +116,9 @@ let home_gallery_href : String = "./gallery/"
 - `tests/home_browser.py`：独立本地 HTTP + 无头 Chromium，覆盖 1440×900 DPR1、1920×1080 DPR2、1280×720、1024×768、390×844、200% 缩放等效视口（720×450 DPR2）与 `prefers-color-scheme: dark`；验证预览切换/交换、键盘焦点、三图协议展开、刷新与前进后退、全屏隐藏导航、窄屏菜单、卡片对齐与无横向滚动，并输出截图与 `report.json`。
 - `tests/preview.py`、`tests/calibration.py`：验证原有预览/校准确认流程；`calibration.py` 的首页 `#enter` 键盘到达改为按 Tab 循环（顶部导航增加后不再固定两次 Tab），`End` 滚动等待改为真正到达文档底部，避免平滑滚动未结算的 1px 抖动；校准界面、选择器与刺激不变。
 - `tests/quality_a11y.py`：首页 AX 断言更新为“主导航 / 探索视觉感知 / 开始快速体验”，训练页面旧 `nav.training-entry` 21 链接断言保留。
-- `tests/public_demo.py`：首页断言更新为新版结构、五卡片、21 个入口 href 与指南链接；静态站点资源白名单加入 `home.css`。
-- `scripts/build-site.mbtx`（公共接线，独立提交）：静态站点 allowlist 新增 `home.css`。
+- `tests/public_demo.py`：首页断言更新为新版结构、五卡片、21 个入口 href 与指南链接；静态站点资源白名单包含 `home.css`、`ui-tokens.css` 与 `gallery/**`。
+- `scripts/build-site.mbtx`：静态站点 allowlist 最终为 12 个基础文件加 21 个画廊文件（共 33 个），同时复制 `ui-tokens.css` 与 `gallery/`。
+- `tests/visual_audit_gate.py`：P6-D 独立布局/焦点/对比度门禁已适配新版首页选择器并对最终候选运行；`tests/gallery_site.py` 验证画廊子路径。
 
 受影响但仅作结构适配的既有测试：`tests/quality_a11y.py`（首页 AX 名称）、`tests/public_demo.py`（首页文案/入口选择器与 `home.css` 资源）。`tests/preview.py`、`tests/calibration.py`、`tests/single-demo.mbtx`、`tests/triplet-browser.mbtx`、`tests/clear_demo.py`、`tests/integration_acceptance.py` 使用的旧入口名称（`进入单图训练`、`进入清晰图像演示`、`实验配置 · 单图检测`、`交换时段顺序`、`侧向掩蔽` 等）保持兼容。`docs/preview.mbtx` 是固定旧提交的文档配图复现脚本，不用于当前首页；其几何坐标不与新版布局对应。
 

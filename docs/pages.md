@@ -40,16 +40,17 @@
 ## 静态站点内容
 
 打包脚本：`scripts/build-site.mbtx`，默认输出 `_site/`（`.gitignore` 已忽略，不提交
-编译后的 JS）。输出白名单固定为 11 个文件：
+编译后的 JS）。输出白名单固定为 12 个基础文件加 `gallery/` 下 21 个静态文件（共 33 个）：
 
 | 文件 | 用途 |
 |---|---|
 | `index.html` | 页面入口；脚本改为相对路径 `build-info.js`、`web.js` |
 | `web.js` | `moon build` 生成的 Lab JS 入口；剥离 `sourceMappingURL` 注释，不附带 source map |
-| `lab.css`、`history.css`、`home.css` | 页面样式（首页与品牌导航样式在 `home.css`） |
+| `ui-tokens.css`、`lab.css`、`history.css`、`home.css` | 页面样式（设计 token、全局界面、历史中心、首页与品牌导航） |
 | `version.json`、`build-info.js` | Lab 版本、Science 注册表版本与 ZIP 摘要、部署提交、源码与文档入口 |
 | `LICENSE`、`THIRD-PARTY.md` | MIT 许可与静态站点第三方声明 |
 | `third-party/rabbita-LICENSE.txt`、`third-party/science-LICENSE.txt` | Rabbita Apache-2.0 与 Science MIT 许可副本 |
+| `gallery/index.html`、`gallery/gallery.css`、`gallery/gallery.js`、`gallery/assets/**` | 视觉科学画廊页面、样式、脚本与带来源清单的 17 个固定提交资产（`gallery/assets/manifest.json`） |
 
 脚本会清空并重建输出目录，校验文件列表只含上述文件，并扫描输出文本拒绝 `_build/`、
 `sourceMappingURL=`、本机用户路径（`C:\Users\`、`/mnt/c/Users/`、`/var/tmp/`、`file:///`）
@@ -97,10 +98,16 @@ moon update
 moon check --deny-warn
 moon build
 moonx scripts/build-site.mbtx --output _site --commit "$(git rev-parse HEAD)"
+python -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/ \
+  --screenshots /tmp/gs-gallery-shots
 python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \
   --screenshots /tmp/gs-public-shots
+python -B tests/home_browser.py --output /tmp/gs-home-shots
+python -B tests/ui_controls.py "$PWD" /tmp/gs-ui-controls
 python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke
 ```
+
+`tests/gallery_site.py` 在 `/gaborsight-lab/gallery/` 子路径验证 17 个带 SHA-256 清单的固定提交资产、深浅色/窄屏/200% 视口、灯箱焦点与返回 Lab；`tests/home_browser.py` 验证首页七种视口/深色、预览切换/交换、键盘焦点与导航；`tests/ui_controls.py` 验证设计 token、按钮/表单/焦点、对比度与测量区域隔离。
 
 完整 `tests/public_demo.py` 覆盖：首页首次使用说明与版本页脚；五种模式及方向识别入口；
 单图快速体验（含校准输入校验、练习、7 次作答、结果与对比敏感度显示、退出全屏焦点、

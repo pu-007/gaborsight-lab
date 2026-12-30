@@ -237,7 +237,7 @@ def capture_home(browser, origin, dest, report):
                     "getComputedStyle(document.querySelector('main.gs-home'))"
                     ".backgroundColor"
                 )
-                assert bg == "rgb(15, 26, 27)", bg
+                assert bg == "rgb(14, 20, 23)", bg
             report[label] = {
                 "viewport": [width, height],
                 "dpr": dpr,

@@ -12,6 +12,8 @@
 
 > **P5 更新（2026-12-30）：** Lab 主线新增首页首次使用说明/版本页脚、`scripts/build-site.mbtx`、`tests/public_demo.py` 与 `.github/workflows/pages.yml`。在 WSL 隔离环境重新执行 `preview.py`、`quality_all.py --groups quick`（smoke 22.9s、a11y 5.9s）与 `visual`（29.6s）全部通过；本地 `/gaborsight-lab/` 子路径完整 `public_demo.py`（五模式、快速体验与完整实验、真实 JSON/CSV 下载与独立复算、历史、备份导出/只读导入、配置/自定义/错误提示、深链接、前进后退、同源跨标签冲突、独立上下文、1440×900/1920×1080 DPR2/390×844/200% 缩放与全部请求 GET 审计）通过；详见 [在线 Demo](pages.md)。
 
+> **P6 更新（2026-12-30）：** 首页重构、全局设计系统、视觉科学画廊与独立视觉审计合入 Lab 主线；新增 `tests/home_browser.py`、`tests/ui_controls.py`、`tests/gallery_site.py` 与 `tests/visual_audit_gate.py`。最终候选在 WSL 隔离 Chromium 重跑 `preview.py`、`public_demo.py`（本地 `/gaborsight-lab/` 子路径完整流程）、`home_browser.py`、`ui_controls.py`、`gallery_site.py` 与完整十组质量矩阵；`visual_audit_gate.py` 最终 0 硬失败（advisory 保留给主观评审）。历史版本兼容与下载复算由同提交 CI 与既有脚本继续覆盖；详见 [视觉审计](visual-audit.md) 与 [在线 Demo](pages.md)。
+
 ## 一、覆盖矩阵
 
 既有覆盖已经充分的部分不重复实现；新增脚本只补缺口，并复用其下载和状态契约。

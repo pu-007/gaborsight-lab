@@ -3,7 +3,7 @@
 /// `./gallery/`. Keep this single switch false until the integration commit
 /// lands; the navigation and project-exploration slots then become live links
 /// without another layout change.
-let home_gallery_ready : Bool = false
+let home_gallery_ready : Bool = true
 
 ///|
 let home_gallery_href : String = "./gallery/"

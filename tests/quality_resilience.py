@@ -574,6 +574,9 @@ def scenario_storage_write_failure(browser, origin, dest, spec, stamp):
         assert len(probe['refused']) == 1 and not probe['saved']
         # A second blocked attempt start is also refused and still unwritten.
         activate(page, '#trial-start')
+        page.wait_for_function(
+            "() => window.__writeProbe && window.__writeProbe.refused.length >= 2",
+            timeout=5_000)
         expect(page.locator('#trial-storage-status')).to_contain_text(
             '未能保存尝试的起点')
         assert stored(page, spec['prefix']) is None

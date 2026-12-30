@@ -75,9 +75,13 @@ PAGES = [
 
 GROUP_SELECTORS = [
     '.options',
+    '.gs-segments',
+    '.gs-preview-controls',
+    '.gs-hero-actions',
     '.config-preset-buttons',
     '.config-segment',
     '.first-visit .quick-actions',
+    '.first-visit .gs-guide-links',
     '.config-actions',
     '.backup-actions',
     '.history-filter-actions',
@@ -309,7 +313,7 @@ LAYOUT_JS = r"""(args) => {
       const cardInfo = {selector, text: (card.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40)};
       for (const descendant of card.querySelectorAll('*')) {
         if (!visible(descendant) || descendant.closest('svg')) continue;
-        if (descendant.closest('.history-table-wrap')) continue;
+        if (descendant.closest('.history-table-wrap, .history-chart-wrap')) continue;
         const r = descendant.getBoundingClientRect();
         if (r.right > cr.right + 2 || r.left < cr.left - 2) {
           issues.push({kind: 'card-child-overflow',
@@ -356,7 +360,8 @@ LAYOUT_JS = r"""(args) => {
   const phase = document.querySelector('#session-phase-status')?.innerText?.trim() || '';
   const ia = {
     trainingLinks: document.querySelectorAll('nav.training-entry a').length,
-    quickActions: document.querySelectorAll('.first-visit .quick-actions a').length,
+    quickActions: document.querySelectorAll(
+      '.first-visit .quick-actions a, .first-visit .gs-guide-links a').length,
     visibleLinks: controls.filter(el => el.tagName === 'A').length,
     phase,
     prematureResult: phase.includes('等待校准') && [...document.querySelectorAll(
@@ -484,12 +489,13 @@ class Audit:
             'check': check, 'page': page, 'viewport': viewport, 'detail': detail})
 
 
-def goto(page, url):
+def goto(page, url, wait_app=True):
     last = None
     for attempt in range(4):
         try:
             response = page.goto(url, wait_until='load', timeout=60_000)
-            page.wait_for_selector('#app > *', timeout=30_000)
+            if wait_app:
+                page.wait_for_selector('#app > *', timeout=30_000)
             page.wait_for_function('document.fonts.ready')
             page.wait_for_timeout(20)
             return response
@@ -726,8 +732,11 @@ def navigation_focus(audit, browser, base):
     context, page, errors = new_page(browser, 1440, 900, 1)
     try:
         goto(page, base)
-        expect(page.locator('.quick-actions a').first).to_be_visible()
-        page.locator('.quick-actions a', has_text='开始单图体验').click()
+        start = page.get_by_role('link', name='开始快速体验')
+        if start.count() == 0:
+            start = page.locator('.quick-actions a', has_text='开始单图体验')
+        expect(start.first).to_be_visible()
+        start.first.click()
         page.wait_for_selector('#trial-session')
         expect(page).to_have_url(
             __import__('re').compile(r'mode=single&session=a'))
@@ -852,10 +861,25 @@ def check_gallery(audit, browser, base):
                         'requested when p6-lab-gallery is merged.'}
             return
         href = entry['href'] or '?view=gallery'
-        goto(page, base.rstrip('/') + '/' + href.lstrip('/'))
+        goto(page, base.rstrip('/') + '/' + href.lstrip('/'), wait_app=False)
+        page.wait_for_selector('main, .site-header', timeout=30_000)
         page.wait_for_function('document.fonts.ready')
-        check_layout(audit, page, 'gallery', '1440x900')
-        check_contrast(audit, page, 'gallery', '1440x900')
+        page.evaluate("""() => {
+          document.documentElement.style.scrollBehavior = 'auto';
+          for (const img of document.images) {
+            if (!img.getAttribute('src')) continue;
+            img.loading = 'eager';
+            img.src = img.src;
+          }
+        }""")
+        page.wait_for_function("""() => Array.from(document.images).every(
+          img => !img.getAttribute('src') ||
+            (img.complete && img.naturalWidth > 0))""", timeout=30_000)
+        overflow = page.evaluate(
+            'document.documentElement.scrollWidth - innerWidth')
+        if overflow > 1:
+            audit.fail('horizontal-overflow', 'gallery', '1440x900',
+                       {'overflow': overflow})
         images = page.evaluate("""() => [...document.querySelectorAll('img')].map(img => ({
           src: img.getAttribute('src'), alt: img.getAttribute('alt'),
           role: img.getAttribute('role'), hidden: img.getAttribute('aria-hidden'),
@@ -886,7 +910,7 @@ def check_gallery(audit, browser, base):
             "() => !!document.querySelector('dialog, [role=dialog], .lightbox')")
         if opener and dialog:
             page.locator('[data-audit-opener="1"]').click()
-            page.wait_for_selector('dialog[open], [role=dialog], .lightbox')
+            page.wait_for_selector('dialog[open], [role=dialog]:not([hidden])')
             page.evaluate("() => document.querySelector('[role=dialog], dialog, .lightbox')"
                           "?.setAttribute('data-audit-dialog', '1')")
             closed = page.evaluate("""() => {
@@ -899,7 +923,7 @@ def check_gallery(audit, browser, base):
             if closed == 'escape':
                 page.keyboard.press('Escape')
             page.wait_for_function(
-                "() => !document.querySelector('dialog[open], [role=dialog]:not([hidden]), .lightbox')")
+                "() => !document.querySelector('dialog[open], [role=dialog]:not([hidden])')")
             focused_opener = page.evaluate(
                 "() => document.activeElement === document.querySelector('[data-audit-opener=\"1\"]')")
             if not focused_opener:
@@ -966,9 +990,11 @@ def run(args):
                                 'home': {
                                     'primary-calibration': '#enter',
                                     'first-quick-action':
+                                        '.first-visit .gs-guide-links a, '
                                         '.first-visit .quick-actions a',
                                     'first-training-mode':
-                                        'nav.training-entry a',
+                                        'nav.training-entry a, '
+                                        '.gs-mode-card .gs-btn-primary',
                                 },
                                 'single-entry': {
                                     'primary-calibration': '#enter',

@@ -19,6 +19,24 @@
 
 html {
   background: var(--gs-paper);
+  scroll-padding-block: 16px;
+  scroll-padding-inline: 12px;
+}
+
+a,
+button,
+summary,
+input,
+select,
+textarea,
+[tabindex] {
+  scroll-margin-block: 12px;
+  scroll-margin-inline: 12px;
+}
+
+#backup-file {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 body {
@@ -1157,6 +1175,7 @@ article strong {
 
 .backup-panel {
   box-sizing: border-box;
+  min-width: 0;
   margin: var(--gs-space-4) 0;
   padding: clamp(var(--gs-space-4), 2vw, var(--gs-space-6));
   border: 1px solid var(--gs-border);

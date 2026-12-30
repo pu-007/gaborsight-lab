@@ -50,9 +50,28 @@ SCIENCE_SHA = (
     '3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc'
 )
 ALLOWED_FILES = {
-    'index.html', 'lab.css', 'history.css', 'home.css', 'web.js', 'build-info.js',
-    'version.json', 'LICENSE', 'THIRD-PARTY.md',
+    'index.html', 'lab.css', 'history.css', 'home.css', 'ui-tokens.css', 'web.js',
+    'build-info.js', 'version.json', 'LICENSE', 'THIRD-PARTY.md',
     'third-party/rabbita-LICENSE.txt', 'third-party/science-LICENSE.txt',
+    'gallery/index.html', 'gallery/gallery.css', 'gallery/gallery.js',
+    'gallery/assets/manifest.json',
+    'gallery/assets/branding/gaborsight-lab.png',
+    'gallery/assets/branding/gaborsight-science.png',
+    'gallery/assets/branding/gaborsight-workspace.png',
+    'gallery/assets/experiments/clear-contrast.webp',
+    'gallery/assets/experiments/crowding-frame.webp',
+    'gallery/assets/experiments/moving-frame.webp',
+    'gallery/assets/experiments/single-frame.webp',
+    'gallery/assets/experiments/triplet-preview.png',
+    'gallery/assets/figures/benchmark-scaling.svg',
+    'gallery/assets/figures/csf-synthetic.svg',
+    'gallery/assets/figures/lab-history-trend.webp',
+    'gallery/assets/figures/staircase-robustness.svg',
+    'gallery/assets/figures/staircase-trajectory.svg',
+    'gallery/assets/figures/weibull-curves.svg',
+    'gallery/assets/gabor/science-gabor-2cpd-0deg.png',
+    'gallery/assets/gabor/science-gabor-2p5cpd-30deg.png',
+    'gallery/assets/gabor/science-gabor-4cpd-90deg.png',
 }
 
 HOME_ENTRY_HREFS = [
@@ -311,8 +330,10 @@ def assert_site_files(base, public):
     assert '_build/' not in index
     assert 'src="/' not in index and 'href="/' not in index
     assert 'sourceMappingURL' not in index
-    for asset in ('lab.css', 'history.css', 'home.css', 'build-info.js',
-                  'version.json',
+    for asset in ('lab.css', 'history.css', 'home.css', 'ui-tokens.css',
+                  'build-info.js', 'version.json',
+                  'gallery/index.html', 'gallery/gallery.css',
+                  'gallery/gallery.js', 'gallery/assets/manifest.json',
                   'LICENSE', 'THIRD-PARTY.md',
                   'third-party/rabbita-LICENSE.txt',
                   'third-party/science-LICENSE.txt'):

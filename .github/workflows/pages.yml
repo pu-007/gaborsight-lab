@@ -60,6 +60,12 @@ jobs:
             --stamp "$RUNNER_TEMP/science-stamp.json" --groups quick
       - name: Build public static site
         run: moonx scripts/build-site.mbtx --output _site --commit "$GITHUB_SHA"
+      - name: Verify visual gallery under the Pages subpath
+        run: |
+          chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          export CHROMIUM_PATH="$chromium"
+          python -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/ \
+            --screenshots "$RUNNER_TEMP/gallery-shots"
       - name: Verify static site under the Pages subpath
         run: |
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
@@ -75,8 +81,11 @@ jobs:
           test ! -e _site/tests
           test -f _site/index.html
           test -f _site/web.js
+          test -f _site/ui-tokens.css
           test -f _site/version.json
           test -f _site/LICENSE
+          test -f _site/gallery/index.html
+          test -f _site/gallery/assets/manifest.json
       - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: _site

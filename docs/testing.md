@@ -421,3 +421,23 @@ python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke
 （仅同源静态 `GET`，无上传）。`.github/workflows/pages.yml` 在部署前运行同一完整检查，
 部署后对实际 Pages URL 运行 smoke；`.github/workflows/ci.yml` 也构建站点并运行子路径
 smoke。`_site/` 是忽略目录，不提交编译后 JS。
+
+## P6 视觉、首页、画廊与独立布局门禁
+
+P6 新增的浏览器验证在 WSL/Linux 隔离无头 Chromium 中运行（需要已完成 `moon build`；画廊子路径验证还需要 `moonx scripts/build-site.mbtx --output _site --commit local`）：
+
+```sh
+export CHROMIUM_PATH=/path/to/chrome-headless-shell
+python3 -B tests/preview.py
+python3 -B tests/home_browser.py --output /tmp/gs-home-shots
+python3 -B tests/ui_controls.py "$PWD" /tmp/gs-ui-controls
+python3 -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/ \
+  --screenshots /tmp/gs-gallery-shots
+python3 -B tests/visual_audit_gate.py "$PWD" /tmp/gs-visual-audit
+```
+
+- `tests/home_browser.py`：首页 1440×900 DPR1、1920×1080 DPR2、1280×720、1024×768、390×844、200% 缩放与深色模式；预览切换/交换、键盘焦点、三图协议展开、刷新/前进后退、窄屏菜单与无横向滚动。
+- `tests/ui_controls.py`：设计 token、按钮层级、表单错误就近位置、焦点可见性、深浅色文本对比度、测量区域不随主题滤镜/变换的隔离检查。
+- `tests/gallery_site.py`：`/gaborsight-lab/gallery/` 下 17 个 manifest 资产的字节/摘要校验、六种视口、灯箱焦点与返回 Lab 路由。
+- `tests/visual_audit_gate.py`：独立布局、控件碰撞、同组对齐、文字裁切/对比度、焦点轮廓、图表最小字号、长文件名极端状态、导航焦点与画廊检查。基线 `48de18a` 的失败记录在 `tests/visual_audit_baseline_report.json` 与 [审计报告](visual-audit.md)；P6 最终候选运行结果为零硬失败（剩余 advisory 保留给视觉审核讨论）。
+- 证据边界：以上均为自动 DOM/像素审计，不是真实屏幕阅读器或实体显示器测量；详见 [视觉审计](visual-audit.md) 与 [在线 Demo](pages.md)。

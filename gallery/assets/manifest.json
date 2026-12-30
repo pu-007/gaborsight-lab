@@ -12,7 +12,7 @@
       "role": "brand-cover",
       "sha256": "5870701f370262c95a2612bc19da12970323cf1fd53242c550a93096db0a85ac",
       "source": {
-        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "commit": "fe5ce38ae3fc571dcd7c3940836025141f62fc70",
         "path": "docs/branding/social/gaborsight-lab.png",
         "repository": "pu-007/gaborsight-workspace",
         "sha256": "5870701f370262c95a2612bc19da12970323cf1fd53242c550a93096db0a85ac"
@@ -32,7 +32,7 @@
       "role": "brand-cover",
       "sha256": "ae9bb74273b3abda1539721b2fc44e08bc2f89895c73ec557c49df013277bca2",
       "source": {
-        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "commit": "fe5ce38ae3fc571dcd7c3940836025141f62fc70",
         "path": "docs/branding/social/gaborsight-science.png",
         "repository": "pu-007/gaborsight-workspace",
         "sha256": "ae9bb74273b3abda1539721b2fc44e08bc2f89895c73ec557c49df013277bca2"
@@ -41,7 +41,7 @@
       "width": 1280
     },
     {
-      "bytes": 101862,
+      "bytes": 98502,
       "derivation": {
         "kind": "copy"
       },
@@ -50,12 +50,12 @@
       "notes": "Complete, uncropped 2:1 cover rendered from docs/branding/source/workspace.svg.",
       "path": "branding/gaborsight-workspace.png",
       "role": "brand-cover",
-      "sha256": "f6f94f98426a5fe33be68ae3ba3aa711d497dc0f15822887a15b1617c2802566",
+      "sha256": "bbc018e1a5f8979d72d0b48c6b5065d31ddfcb0c814836c927aacc40cd385b0c",
       "source": {
-        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "commit": "fe5ce38ae3fc571dcd7c3940836025141f62fc70",
         "path": "docs/branding/social/gaborsight-workspace.png",
         "repository": "pu-007/gaborsight-workspace",
-        "sha256": "f6f94f98426a5fe33be68ae3ba3aa711d497dc0f15822887a15b1617c2802566"
+        "sha256": "bbc018e1a5f8979d72d0b48c6b5065d31ddfcb0c814836c927aacc40cd385b0c"
       },
       "title": "GaborSight Workspace social preview",
       "width": 1280
@@ -336,7 +336,7 @@
       "role": "gabor-plate",
       "sha256": "4496c9bb32a4b6a6b53a1ece2a449439bce865735202572bbd052844033eefd7",
       "source": {
-        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "commit": "fe5ce38ae3fc571dcd7c3940836025141f62fc70",
         "path": "docs/branding/source/assets/science-gabor-2cpd-0deg.png",
         "repository": "pu-007/gaborsight-workspace",
         "sha256": "4496c9bb32a4b6a6b53a1ece2a449439bce865735202572bbd052844033eefd7"
@@ -356,7 +356,7 @@
       "role": "gabor-plate",
       "sha256": "b67e4ac813f27dd15820a433e9b35a8d5b96a1bffb3cfaa8cea1f68b6989787e",
       "source": {
-        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "commit": "fe5ce38ae3fc571dcd7c3940836025141f62fc70",
         "path": "docs/branding/source/assets/science-gabor-2p5cpd-30deg.png",
         "repository": "pu-007/gaborsight-workspace",
         "sha256": "b67e4ac813f27dd15820a433e9b35a8d5b96a1bffb3cfaa8cea1f68b6989787e"
@@ -376,7 +376,7 @@
       "role": "gabor-plate",
       "sha256": "a0ac4760c27a1a0e29b5d098ffe564e74924f27ce4fc3e222ef327d17f274513",
       "source": {
-        "commit": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7",
+        "commit": "fe5ce38ae3fc571dcd7c3940836025141f62fc70",
         "path": "docs/branding/source/assets/science-gabor-4cpd-90deg.png",
         "repository": "pu-007/gaborsight-workspace",
         "sha256": "a0ac4760c27a1a0e29b5d098ffe564e74924f27ce4fc3e222ef327d17f274513"
@@ -388,7 +388,7 @@
   "fixed_commits": {
     "pu-007/gaborsight-lab": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
     "pu-007/gaborsight-science": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
-    "pu-007/gaborsight-workspace": "cee3d93e9a7aa915587cd03f0909f72f2dfdf6a7"
+    "pu-007/gaborsight-workspace": "fe5ce38ae3fc571dcd7c3940836025141f62fc70"
   },
   "gallery": "gallery/",
   "generator": "scripts/gallery-assets.py",

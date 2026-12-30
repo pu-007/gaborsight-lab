@@ -238,6 +238,7 @@ def run(root, dest, browser, origin):
             if msg.type == 'error' else None)
     try:
         page.goto(origin + '/?mode=single&configure=1&session=a')
+        page.wait_for_selector('#cfg-start_level')
         page.wait_for_function('document.fonts.ready')
         report['tokens'] = check_tokens_and_typography(page)
 

@@ -363,6 +363,7 @@ def load_gallery(page, url: str, monitor: Monitor):
           const imgs = Array.from(document.images).filter(i => i.getAttribute('src'));
           for (const img of imgs) {
             if (img.getClientRects().length === 0) continue;
+            img.loading = 'eager';
             img.scrollIntoView({ block: 'center' });
             await new Promise(r => setTimeout(r, 120));
             for (let i = 0; i < 50 && !(img.complete && img.naturalWidth > 0); i++) {
