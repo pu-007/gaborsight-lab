@@ -344,4 +344,4 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
 - `tests/visual_audit_baseline_report.json`：基线 `48de18a` 全量门禁报告（42 硬失败 / 778 advisory，含容差、各视口检查、图表/焦点/对比度/极端/画廊状态）。
 - `docs/visual-audit.md`：本报告。
 - `docs/images/visual-audit/*.webp`：27 张可复现证据截图（见上文索引，含深色页脚裁切与旧版徽章裁切）。
-- 分支：`p6-lab-visual-qa`；基线 `48de18a3a90efa7e776783b99bcbd5843ff641f4`；交付提交见分支 HEAD 与最终交接记录（仅本地提交）。
+- 分支：`p6-lab-visual-qa`；基线 `48de18a3a90efa7e776783b99bcbd5843ff641f4`；实现提交 `f8d092464e1d3bd034e91fbb1f94d94121e0a901`（本行所在为报告补充提交，见分支 HEAD；仅本地提交、未推送）。
