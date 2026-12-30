@@ -577,11 +577,7 @@ fn session_update(
       let effect = if msg is Confirm(_, _) &&
         renderer is Some(_) &&
         next_calibration.confirmed is Some(_) {
-        let gate = match next_calibration.display {
-          Some(d) if d.usable() && (d.pixels_x < 512 || d.pixels_y < 512) =>
-            true
-          _ => false
-        }
+        let gate = display_buffer_gate(next_calibration) is Some(_)
         @cmd.batch([
           effect,
           @cmd.custom_cmd(kind=AfterRender, _ => {
@@ -739,7 +735,10 @@ fn session_update(
     }
     BeginTrial | BeginPractice => {
       let practice = event is BeginPractice
-      guard !state.practice_active() &&
+      let display_buffer_blocked = display_buffer_gate(state.calibration)
+        is Some(_)
+      guard !display_buffer_blocked &&
+        !state.practice_active() &&
         (if practice {
           state.can_practice()
         } else {
@@ -1005,6 +1004,9 @@ fn trial_controls(
       config_display_notice(cfg, inputs, display)
     _ => None
   }
+  let display_buffer_blocked = display_buffer_gate(session.calibration)
+    is Some(_)
+  let display_blocked = display_notice is Some(_) || display_buffer_blocked
   let pending_start = match session.pending_save {
     Some(pending) =>
       state.active is None &&
@@ -1016,10 +1018,13 @@ fn trial_controls(
     session.epoch >= state.required_calibration_epoch &&
     (session.pending_save is None || pending_start) &&
     !session.practice_active() &&
-    display_notice is None
+    display_notice is None &&
+    !display_buffer_blocked
   let label = match state.stage {
     Ready =>
-      if !state.notice.is_empty() {
+      if display_buffer_blocked {
+        ""
+      } else if !state.notice.is_empty() {
         state.notice
       } else if display_notice is Some(notice) {
         notice
@@ -1159,7 +1164,11 @@ fn trial_controls(
         id="trial-phase",
         class="session-phase",
         attrs=@html.Attrs::build().role("status"),
-        phase.label(),
+        if display_blocked {
+          "无法开始训练"
+        } else {
+          phase.label()
+        },
       ),
       ..if !session.config_notice.is_empty() {
         [

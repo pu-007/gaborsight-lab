@@ -215,3 +215,29 @@ test "only one request can be pending and stale completions cannot change a late
     assert_true(transition(ok, Finished(id, None)) == ok)
   }
 }
+
+///|
+test "display buffer gate reports only undersized training buffers" {
+  let base = calibration()
+  let d = desktop()
+  assert_true(display_buffer_gate(base) is None)
+  assert_true(display_buffer_gate({ ..base, display: Some(d), }) is None)
+  let small = {
+    ..d,
+    width: 390.0,
+    height: 844.0,
+    pixels_x: 390,
+    pixels_y: 844,
+  }
+  assert_true(
+    display_buffer_gate({ ..base, display: Some(small), }) is Some((390, 844)),
+  )
+  let dpr2 = {
+    ..d,
+    width: 390.0,
+    height: 844.0,
+    pixels_x: 780,
+    pixels_y: 1688,
+  }
+  assert_true(display_buffer_gate({ ..base, display: Some(dpr2), }) is None)
+}

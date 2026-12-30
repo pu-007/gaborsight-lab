@@ -2161,3 +2161,81 @@ body:has(.calibration),
     min-height: 44px;
   }
 }
+
+/* --------------------------------------------------------------------------
+ * P6.2 training protocol summary, demonstration settings and independent
+ * configuration action target sizes.
+ * ------------------------------------------------------------------------ */
+.training-task-protocol {
+  margin: var(--gs-space-2) 0;
+  color: var(--gs-ink-soft);
+  font-size: var(--gs-text-sm);
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.training-task-caveat {
+  margin: var(--gs-space-2) 0;
+  padding: var(--gs-space-2) var(--gs-space-3);
+  border: 1px solid var(--gs-warn-border);
+  border-left: 4px solid var(--gs-warn-ink);
+  border-radius: var(--gs-radius-sm);
+  background: var(--gs-warn-bg);
+  color: var(--gs-warn-ink);
+  font-size: var(--gs-text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.training-demo-config {
+  margin: var(--gs-space-3) 0 0;
+  padding: var(--gs-space-3) var(--gs-space-4);
+  border: 1px solid var(--gs-border);
+  border-radius: var(--gs-radius);
+  background: var(--gs-surface-2);
+}
+
+.training-demo-config details {
+  margin: 0;
+}
+
+.training-demo-config summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  cursor: pointer;
+  color: var(--gs-primary);
+  font-weight: 700;
+}
+
+.training-demo-config p {
+  margin: var(--gs-space-2) 0 0;
+  font-size: var(--gs-text-sm);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.training-config-condition {
+  color: var(--gs-ink-soft);
+}
+
+.training-config-edit {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--gs-space-2);
+  margin-left: calc(-1 * var(--gs-space-2));
+  border-radius: var(--gs-radius-sm);
+  line-height: 1.4;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .training-config-edit {
+    min-height: 44px;
+  }
+
+  .training-demo-config summary {
+    min-height: 44px;
+  }
+}

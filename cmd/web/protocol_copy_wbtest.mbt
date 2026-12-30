@@ -126,11 +126,43 @@ test "triplet copy derives ranges from demo and full protocol configs" {
     } else {
       assert_true(!copy.contains("0.1–0.9"))
     }
-    if protocol == FlankerSpacingFull {
+    if protocol.is_spacing() {
       assert_true(copy.contains("实验性估计"))
+      assert_true(copy.contains("探索性"))
+      assert_true(copy.contains("2–4λ"))
+      assert_true(copy.contains("载波相位"))
       assert_true(copy.contains(triplet_spacing_experimental_note))
     } else {
       assert_false(copy.contains("实验性估计"))
+      assert_false(copy.contains(triplet_spacing_experimental_note))
     }
   }
+}
+
+///|
+test "configuration condition copy shows rounded display value without changing export precision" {
+  let contrast = default_config_for(TripletCenterContrast, SessionA)
+  let lines = config_protocol_detail_lines(contrast).join("\n")
+  assert_true(lines.contains("3σ（0.6°）"))
+  assert_true(!lines.contains("0.6000000000000001"))
+  let condition = triplet_condition_with(CenterContrastFull, None, contrast)
+  assert_eq(
+    condition.spacing.unwrap().center_to_flanker_deg,
+    0.6000000000000001,
+  )
+  let spacing = config_protocol_detail_lines(
+    default_config_for(TripletFlankerSpacing, SessionA),
+  ).join("\n")
+  assert_true(spacing.contains(triplet_spacing_experimental_note))
+  assert_true(spacing.contains("探索性"))
+  assert_true(
+    protocol_stop_summary(triplet_demo_config_record(CenterContrast), demo=true).contains(
+      "最多 4 题",
+    ),
+  )
+  let full_record = contrast.staircase_record()
+  assert_eq(
+    protocol_stop_summary(full_record, demo=false),
+    "完整协议 · " + protocol_limit_text(full_record),
+  )
 }

@@ -120,3 +120,167 @@ test "only fresh no-attempt sessions use the compact not-started state" {
   assert_false(session_compact_empty(stopped, stopped_phase))
   assert_eq(session_status_label(stopped, stopped_phase), "已结束")
 }
+
+///|
+test "training switch groups protocols with short labels and preserved destinations" {
+  let sections = training_switch_sections(SessionA)
+  assert_eq(sections.length(), 8)
+  let titles = [
+    "入口", "单图检测", "清晰图像", "中心对比度", "侧翼间距（探索性）",
+    "无侧翼对照", "移图实验", "拥挤实验",
+  ]
+  for index, title in titles {
+    assert_eq(sections[index].title, title)
+  }
+  let center = sections[3]
+  assert_eq(center.items.map(item => item.label), [
+    "演示 4 题", "完整实验", "实验配置",
+  ])
+  assert_eq(center.items[0].aria_label, CenterContrast.label())
+  assert_eq(center.items[0].href, CenterContrast.href(SessionA))
+  assert_eq(center.items[1].aria_label, CenterContrastFull.label())
+  assert_eq(center.items[1].href, CenterContrastFull.href(SessionA))
+  assert_eq(
+    center.items[2].href,
+    ExperimentKind::TripletCenterContrast.config_href(SessionA),
+  )
+  let rendered = training_links(
+    slot=SessionA,
+    current=TrainingMode::Triplet(CenterContrast),
+  ).render_to_string()
+  for
+    needle in [
+      "入口", "中心对比度", "侧翼间距（探索性）", "无侧翼对照",
+      "演示 4 题",
+    ] {
+    assert_true(rendered.contains(needle))
+  }
+  assert_true(
+    rendered.contains(
+      "aria-label=\"三图 · 固定间距测中心对比度 · 当前\"",
+    ),
+  )
+}
+
+///|
+test "training task info derives demo and full stop rules plus spacing caveat" {
+  let slot = SessionA
+  let demo_initial = triplet_initial(CenterContrast, slot)
+  let demo_plan = triplet_plan(CenterContrast, 1, demo_initial)
+  let demo_trial = trial_state(
+    demo_plan,
+    staircase=demo_initial,
+    frequency_cpd=6,
+  )
+  let demo = training_task_info(
+    CenterContrast.label(),
+    slot,
+    demo_trial,
+    None,
+    None,
+  )
+  assert_eq(demo.stop_text, "演示协议 · 最多 4 题")
+  assert_true(demo.demo)
+  assert_true(demo.caveat.is_empty())
+  let demo_copy = demo.settings.join("\n")
+  assert_true(demo_copy.contains("3σ（0.6°）"))
+  assert_true(!demo_copy.contains("0.6000000000000001"))
+
+  let full_cfg = default_config_for(TripletCenterContrast, slot)
+  let full_initial = triplet_session_initial(
+    CenterContrastFull,
+    slot,
+    config=full_cfg,
+  )
+  let full_plan = triplet_plan(
+    CenterContrastFull,
+    1,
+    full_initial,
+    config=full_cfg,
+  )
+  let full_trial = trial_state(
+    full_plan,
+    staircase=full_initial,
+    frequency_cpd=full_cfg.stimulus.frequency_cpd,
+  )
+  let full = training_task_info(
+    CenterContrastFull.label(),
+    slot,
+    full_trial,
+    None,
+    None,
+  )
+  assert_true(
+    full.stop_text.contains(
+      "完整协议 · 每个会话最多 12 次有效作答或达到 2 次反转",
+    ),
+  )
+  assert_false(full.demo)
+  assert_true(full.caveat.is_empty())
+
+  let spacing_cfg = default_config_for(TripletFlankerSpacing, slot)
+  let spacing_initial = triplet_session_initial(
+    FlankerSpacingFull,
+    slot,
+    config=spacing_cfg,
+  )
+  let spacing_plan = triplet_plan(
+    FlankerSpacingFull,
+    1,
+    spacing_initial,
+    config=spacing_cfg,
+  )
+  let spacing_trial = trial_state(
+    spacing_plan,
+    staircase=spacing_initial,
+    frequency_cpd=spacing_cfg.stimulus.frequency_cpd,
+  )
+  let spacing = training_task_info(
+    FlankerSpacingFull.label(),
+    slot,
+    spacing_trial,
+    None,
+    None,
+  )
+  assert_true(spacing.stop_text.contains("完整协议"))
+  assert_true(spacing.caveat.contains("探索性"))
+  assert_true(spacing.caveat.contains("2–4λ"))
+
+  let emit = @cmd.Emit(fn(_ : CalibrationMsg) { @cmd.none })
+  let demo_card = training_task_card(
+    CenterContrast.label(),
+    slot,
+    demo_trial,
+    AwaitingCalibration,
+    protocol_answer_for_triplet(CenterContrast),
+    emit,
+  ).render_to_string()
+  assert_true(demo_card.contains("演示协议 · 最多 4 题"))
+  assert_true(demo_card.contains("本次设置"))
+  assert_true(demo_card.contains("3σ（0.6°）"))
+  assert_true(!demo_card.contains("0.6000000000000001"))
+
+  let spacing_card = training_task_card(
+    FlankerSpacingFull.label(),
+    slot,
+    spacing_trial,
+    AwaitingCalibration,
+    protocol_answer_for_triplet(FlankerSpacingFull),
+    emit,
+  ).render_to_string()
+  assert_true(spacing_card.contains("training-task-caveat"))
+  assert_true(spacing_card.contains("探索性"))
+  assert_true(spacing_card.contains("2–4λ"))
+
+  let panel = training_config_panel(
+    default_config_for(TripletCenterContrast, slot),
+    slot,
+  ).render_to_string()
+  assert_true(panel.contains("3σ（0.6°）"))
+  assert_true(panel.contains("training-config-edit"))
+  let spacing_panel = training_config_panel(
+    default_config_for(TripletFlankerSpacing, slot),
+    slot,
+  ).render_to_string()
+  assert_true(spacing_panel.contains(triplet_spacing_experimental_note))
+}

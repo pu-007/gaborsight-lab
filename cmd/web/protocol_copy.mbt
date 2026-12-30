@@ -374,7 +374,7 @@ fn triplet_level_copy(
 }
 
 ///|
-let triplet_spacing_experimental_note = "实验性估计：2–4λ 的支持重叠和 0.5λ 步长带来的载波相位变化会混淆间距难度，不能当作标准心理物理阈值。"
+let triplet_spacing_experimental_note = "实验性估计（探索性参考）：2–4λ 的支持重叠和 0.5λ 步长带来的载波相位变化会混淆间距难度，不能当作标准心理物理阈值。"
 
 ///|
 fn triplet_protocol_copy(
@@ -398,7 +398,7 @@ fn triplet_protocol_copy(
     record.max_valid_trials.to_string() +
     " 次有效作答（演示协议）。"
   }
-  let caveat = if protocol == FlankerSpacingFull {
+  let caveat = if protocol.is_spacing() {
     triplet_spacing_experimental_note
   } else {
     ""
@@ -425,6 +425,48 @@ fn triplet_protocol_copy(
     triplet_level_copy(protocol, record) +
     "。每次调整后重新计连对。" +
     caveat,
+  }
+}
+
+///|
+fn full_triplet_protocol_for_kind(kind : ExperimentKind) -> TripletProtocol? {
+  match kind {
+    TripletCenterContrast => Some(CenterContrastFull)
+    TripletFlankerSpacing => Some(FlankerSpacingFull)
+    TripletUnflankedControl => Some(UnflankedControlFull)
+    _ => None
+  }
+}
+
+///|
+fn protocol_stop_summary(record : SessionConfigRecord, demo~ : Bool) -> String {
+  if demo {
+    "演示协议 · 最多 " + record.max_valid_trials.to_string() + " 题"
+  } else {
+    "完整协议 · " + protocol_limit_text(record)
+  }
+}
+
+///|
+/// Protocol-condition copy for the training settings panel. Values come from
+/// the same configuration record that drives the staircase, while display
+/// rounding never changes exported geometry.
+fn config_protocol_detail_lines(config : ExperimentConfig) -> Array[String] {
+  match full_triplet_protocol_for_kind(config.kind) {
+    Some(protocol) => {
+      let lines = [
+        triplet_condition_copy(
+          protocol,
+          config.staircase_record(),
+          experiment=config,
+        ),
+      ]
+      if protocol.is_spacing() {
+        lines.push(triplet_spacing_experimental_note)
+      }
+      lines
+    }
+    None => []
   }
 }
 

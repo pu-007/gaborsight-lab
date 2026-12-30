@@ -30,7 +30,8 @@ extern "js" fn history_install_chart_keyboard() =
   #|   document.addEventListener('keydown', event => {
   #|     const target = event.target;
   #|     const wrap = target && target.closest
-  #|       ? target.closest('.history-chart-wrap-scroll') : null;
+  #|       ? target.closest('.history-chart-wrap-scroll, .history-table-wrap-scroll')
+  #|       : null;
   #|     if (!wrap) return;
   #|     const step = Math.max(48, Math.round(wrap.clientWidth * 0.8));
   #|     if (event.key === 'ArrowRight') wrap.scrollBy({left: step});
@@ -1179,10 +1180,11 @@ fn history_trend_table(group : TrendGroup) -> @rabbita.Html {
     let ms = point.effective_time_ms.unwrap_or(0.0)
     rows.push(
       @html.tr(title=point.protocol_label + " · " + point.condition_summary, [
-        @html.td(point.session_id),
-        @html.td(history_datetime_text(ms)),
+        @html.td(class="history-table-id", point.session_id),
+        @html.td(class="history-table-time", history_datetime_text(ms)),
         @html.td(class="history-table-num", history_fmt(point.threshold)),
         @html.td(
+          class="history-table-status",
           match point.status {
             CompletedStatus => "已完成"
             UserStoppedStatus => "主动停止"
@@ -1198,33 +1200,63 @@ fn history_trend_table(group : TrendGroup) -> @rabbita.Html {
             None => "—"
           },
         ),
-        @html.td(point.time_note),
+        @html.td(class="history-table-note", point.time_note),
       ]),
     )
   }
+  let row_count = group.points.length()
   @html.details(id="trend-data", [
     @html.summary("查看趋势数据表"),
-    @html.div(class="history-table-wrap", [
-      @html.table(
-        id="trend-table",
-        class="history-table",
-        attrs=@html.Attrs::build().attribute("data-group", group.key),
-        [
-          @html.caption(group.label),
-          @html.thead([
-            @html.tr([
-              @html.th("记录 ID"),
-              @html.th("时间（UTC）"),
-              @html.th("阈值"),
-              @html.th("状态"),
-              @html.th("log10_sd"),
-              @html.th("时间依据"),
-            ]),
-          ]),
-          @html.tbody(rows),
-        ],
+    @html.div(class="history-table-caption-block", [
+      @html.strong(
+        id="trend-table-caption",
+        class="history-table-caption",
+        group.label,
+      ),
+      @html.span(
+        class="history-table-caption-meta",
+        "趋势数据表 · " + row_count.to_string() + " 行",
       ),
     ]),
+    @html.p(
+      id="trend-table-hint",
+      class="history-table-hint",
+      attrs=@html.Attrs::build().data_set("role", "table-scroll-hint"),
+      "表格可横向滚动；聚焦表格后按 ← / →、Home / End 查看左右两端，按 ↑ / ↓ 竖向滚动页面。",
+    ),
+    @html.div(
+      class="history-table-wrap history-table-wrap-scroll",
+      attrs=@html.Attrs::build()
+        .attribute("tabindex", "0")
+        .role("group")
+        .aria_label(
+          "趋势数据表可横向滚动。聚焦后按左右方向键滚动，按 Home 或 End 跳到左右两端。",
+        )
+        .attribute("aria-describedby", "trend-table-hint"),
+      [
+        @html.table(
+          id="trend-table",
+          class="history-table history-trend-table",
+          attrs=@html.Attrs::build()
+            .attribute("data-group", group.key)
+            .attribute("aria-labelledby", "trend-table-caption")
+            .attribute("aria-describedby", "trend-table-hint"),
+          [
+            @html.thead([
+              @html.tr([
+                @html.th("记录 ID"),
+                @html.th("时间（UTC）"),
+                @html.th("阈值"),
+                @html.th("状态"),
+                @html.th("log10_sd"),
+                @html.th("时间依据"),
+              ]),
+            ]),
+            @html.tbody(rows),
+          ],
+        ),
+      ],
+    ),
   ])
 }
 
