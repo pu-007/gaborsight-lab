@@ -227,12 +227,24 @@ let workflow =
   #|            bounds = result_focus.evaluate("""el => {
   #|                const r = el.getBoundingClientRect();
   #|                const s = getComputedStyle(el);
-  #|                const edge = (parseFloat(s.outlineWidth) || 0) +
-  #|                    Math.max(0, parseFloat(s.outlineOffset) || 0);
-  #|                return {top: r.top - edge, left: r.left - edge,
+  #|                const outlineWidth = parseFloat(s.outlineWidth) || 0;
+  #|                const edge = outlineWidth + Math.max(0, parseFloat(s.outlineOffset) || 0);
+  #|                // Let Chromium resolve alpha across CSS color spaces.
+  #|                const color = new OffscreenCanvas(1, 1).getContext('2d');
+  #|                color.fillStyle = s.outlineColor;
+  #|                color.fillRect(0, 0, 1, 1);
+  #|                return {focusVisible: el.matches(':focus-visible'),
+  #|                        visible: el.checkVisibility({opacityProperty: true}),
+  #|                        outlineStyle: s.outlineStyle, outlineWidth,
+  #|                        outlineAlpha: color.getImageData(0, 0, 1, 1).data[3],
+  #|                        top: r.top - edge, left: r.left - edge,
   #|                        bottom: r.bottom + edge, right: r.right + edge,
   #|                        width: innerWidth, height: innerHeight};
   #|            }""")
+  #|            if new_ui:
+  #|                assert bounds['focusVisible'] and bounds['visible'], bounds
+  #|                assert bounds['outlineStyle'] not in ('none', 'hidden'), bounds
+  #|                assert bounds['outlineWidth'] > 0 and bounds['outlineAlpha'] > 0, bounds
   #|            assert bounds['top'] >= 0 and bounds['left'] >= 0 and \
   #|                bounds['bottom'] <= bounds['height'] and bounds['right'] <= bounds['width'], bounds
   #|            page.keyboard.press('Tab')
