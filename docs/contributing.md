@@ -37,6 +37,16 @@ python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-all" \
 生成。跨标签、故障恢复、历史、备份和质量矩阵的覆盖范围见
 [quality-matrix.md](quality-matrix.md)；新反例优先加到对应脚本，而不是只改说明。
 
+改到首页、版本页脚或公开静态站点时，另运行站点构建与子路径回归：
+
+```sh
+moon test scripts/build-site.mbtx --target wasm --deny-warn
+moonx scripts/build-site.mbtx --output _site --commit "$(git rev-parse HEAD)"
+python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/
+```
+
+在线 Demo 的构建、部署、权限、回滚与隐私边界见[pages.md](pages.md)。
+
 ## 数据与文档规则
 
 - 保留旧版本只读入口、原检查点字节和无效尝试原因；修改存储前记录旧格式、迁移

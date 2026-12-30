@@ -10,6 +10,8 @@
 
 > **P4 更新（2026-12-30）：** 当前 Lab 主线已升级到注册表 Science `0.6.0`（ZIP SHA-256 `3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc`，362 文件）并接入 `photometry.contrast_sensitivity`。在 WSL 隔离环境重新执行十组质量矩阵分组（`smoke,backup,integration,config` 77.9s 与 `cross-mode,resilience,tabs,history,a11y,visual` 200.3s，parallel 2）、`preview.py`、`single-demo`、`modes-browser`、`triplet-browser`、`clear_demo --combined`、`full_modes`、`full_mode_edges` 及 `scripts/release.mbtx check`（本地，未上传）全部通过；本页 P2 基线 SHA、版本与耗时保留为历史记录。
 
+> **P5 更新（2026-12-30）：** Lab 主线新增首页首次使用说明/版本页脚、`scripts/build-site.mbtx`、`tests/public_demo.py` 与 `.github/workflows/pages.yml`。在 WSL 隔离环境重新执行 `preview.py`、`quality_all.py --groups quick`（smoke 22.9s、a11y 5.9s）与 `visual`（29.6s）全部通过；本地 `/gaborsight-lab/` 子路径完整 `public_demo.py`（五模式、快速体验与完整实验、真实 JSON/CSV 下载与独立复算、历史、备份导出/只读导入、配置/自定义/错误提示、深链接、前进后退、同源跨标签冲突、独立上下文、1440×900/1920×1080 DPR2/390×844/200% 缩放与全部请求 GET 审计）通过；详见 [在线 Demo](pages.md)。
+
 ## 一、覆盖矩阵
 
 既有覆盖已经充分的部分不重复实现；新增脚本只补缺口，并复用其下载和状态契约。

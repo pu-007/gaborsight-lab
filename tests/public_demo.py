@@ -21,9 +21,10 @@ import urllib.error
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import time
 from urllib.parse import urlsplit
 
-from playwright.sync_api import expect
+from playwright.sync_api import Error as PlaywrightError, expect
 
 from browser import headless_browser
 from quality_harness import (
@@ -59,6 +60,39 @@ class SiteFailure(AssertionError):
     pass
 
 
+def _transient_network(error):
+    text = str(error)
+    return any(token in text for token in (
+        'ERR_NETWORK_CHANGED', 'ERR_TIMED_OUT', 'ERR_CONNECTION',
+        'ERR_SOCKET', 'ERR_ABORTED', 'Timeout'))
+
+
+def goto(page, url):
+    last_error = None
+    for attempt in range(4):
+        try:
+            return page.goto(url, wait_until='load', timeout=60_000)
+        except PlaywrightError as error:
+            last_error = error
+            if not _transient_network(error):
+                raise
+            time.sleep(2 * (attempt + 1))
+    raise last_error
+
+
+def reload_page(page):
+    last_error = None
+    for attempt in range(4):
+        try:
+            return page.reload(wait_until='load', timeout=60_000)
+        except PlaywrightError as error:
+            last_error = error
+            if not _transient_network(error):
+                raise
+            time.sleep(2 * (attempt + 1))
+    raise last_error
+
+
 def route_url(base, route):
     if route.startswith('/?'):
         return base + route[1:]
@@ -72,13 +106,20 @@ def route_url(base, route):
 def fetch(url):
     request = urllib.request.Request(
         url, headers={'User-Agent': 'GaborSight-public-demo-check'})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.status, dict(response.headers), response.read()
-    except urllib.error.HTTPError as error:
-        raise SiteFailure(f'HTTP {error.code} for {url}') from error
-    except Exception as error:
-        raise SiteFailure(f'Request failed for {url}: {error}') from error
+    last_error = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=40) as response:
+                return response.status, dict(response.headers), response.read()
+        except urllib.error.HTTPError as error:
+            if error.code < 500:
+                raise SiteFailure(f'HTTP {error.code} for {url}') from error
+            last_error = error
+        except Exception as error:
+            last_error = error
+        if attempt < 3:
+            time.sleep(1.5 * (attempt + 1))
+    raise SiteFailure(f'Request failed for {url}: {last_error}') from last_error
 
 
 def fetch_text(url):
@@ -164,6 +205,10 @@ class Monitor:
         self.responses = []
 
     def attach(self, page, label):
+        # Public Pages requests can be slower than a local server; keep the
+        # assertions strict while allowing a fresh 3 MB script download.
+        page.set_default_timeout(20_000)
+
         def on_console(msg):
             if msg.type == 'error':
                 self.errors.append(f'{label}: console error: {msg.text}')
@@ -329,7 +374,7 @@ def check_routes(browser, base, monitor, screenshots):
     monitor.attach(page, 'routes')
     try:
         for route, text in routes:
-            response = page.goto(base + route)
+            response = goto(page, base + route)
             assert response is not None and response.status == 200, route
             expect(page.locator('header strong')).to_have_text('GaborSight Lab')
             expect(page.locator('h1')).to_be_visible()
@@ -337,7 +382,7 @@ def check_routes(browser, base, monitor, screenshots):
             expect(page.get_by_role('button', name='全屏校准')).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         if screenshots:
-            page.goto(base + '?mode=triplet&protocol=spacing-full&session=a')
+            goto(page, base + '?mode=triplet&protocol=spacing-full&session=a')
             page.screenshot(path=screenshots / 'route-full-entry-1440x900.png',
                             full_page=True)
     finally:
@@ -389,7 +434,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
     page = context.new_page()
     monitor.attach(page, 'main')
     try:
-        response = page.goto(base)
+        response = goto(page, base)
         assert response is not None and response.status == 200
         assert_home(page, info)
         shot(page, 'home-1440x900.png')
@@ -424,7 +469,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         verify_download(spec_single, files['json'], files['csv'], stamp=stamp,
                         width=1440, height=900, dpr=1)
         # Refresh restores the finished record and its result.
-        page.reload()
+        reload_page(page)
         expect(page.locator('#trial-session')).to_contain_text('单图训练')
         expect(page.locator('#session-result')).to_contain_text('阈值估计')
         expect(page.locator('#session-result')).to_contain_text('有效 7 次')
@@ -437,12 +482,12 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         assert total >= 1, total
         expect(page.locator('.history-page')).to_contain_text('单图训练')
         shot(page, 'history-1440x900.png')
-        page.reload()
+        reload_page(page)
         expect(page.locator('h1')).to_contain_text('历史中心')
         assert int(page.locator('#history-summary-total').inner_text()) >= 1
 
         # Full adaptive experiment path (triplet unflanked control full).
-        response = page.goto(route_url(base, spec_full['url']))
+        response = goto(page, route_url(base, spec_full['url']))
         assert response is not None and response.status == 200
         expect(page.locator('#trial-session')).to_contain_text('三图')
         calibrate(page, dpr=1)
@@ -462,7 +507,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
                         stamp=stamp, width=1440, height=900, dpr=1)
 
         # Export a local backup containing both completed sessions.
-        page.goto(base + '?mode=backup')
+        goto(page, base + '?mode=backup')
         expect(page.locator('h1')).to_have_text('本地备份与恢复')
         with page.expect_download() as pending:
             page.locator('#backup-download').click()
@@ -487,7 +532,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
     page = context.new_page()
     monitor.attach(page, 'backup-import')
     try:
-        page.goto(base + '?mode=backup')
+        goto(page, base + '?mode=backup')
         expect(page.locator('h1')).to_have_text('本地备份与恢复')
         expect(page.locator('#backup-imported-empty')).to_be_visible()
         with page.expect_file_chooser() as chooser:
@@ -500,7 +545,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         expect(page.locator('#backup-result-summary')).to_contain_text('失败 0 条')
         assert page.locator('#backup-imported li').count() >= 2
         shot(page, 'backup-import-result-1440x900.png')
-        page.goto(base + '?view=history')
+        goto(page, base + '?view=history')
         expect(page.locator('h1')).to_contain_text('历史中心')
         assert int(page.locator('#history-summary-total').inner_text()) >= 2
         expect(page.locator('.history-page')).to_contain_text('导入')
@@ -515,7 +560,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
     page = context.new_page()
     monitor.attach(page, 'config')
     try:
-        page.goto(base)
+        goto(page, base)
         page.get_by_role('link', name='选择快速演示或完整流程').click()
         expect(page.locator('h1')).to_contain_text('实验配置 · 单图检测')
         page.locator('#cfg-preset-quick').click()
@@ -544,12 +589,12 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
             ('?mode=single&configure=1&session=b', '实验配置'),
             ('?mode=triplet&protocol=spacing&session=a', '三图'),
         ]:
-            response = page.goto(base + route)
+            response = goto(page, base + route)
             assert response is not None and response.status == 200, route
             expect(page.locator('h1')).to_contain_text(heading)
-            page.reload()
+            reload_page(page)
             expect(page.locator('h1')).to_contain_text(heading)
-        page.goto(base)
+        goto(page, base)
         page.get_by_role('link', name='查看历史与趋势').click()
         expect(page.locator('.history-page')).to_be_visible()
         page.go_back()
@@ -570,8 +615,8 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
     monitor.attach(page_b, 'tab-b')
     try:
         spec_b = spec['single-b']
-        page_a.goto(route_url(base, spec_b['url']))
-        page_b.goto(route_url(base, spec_b['url']))
+        goto(page_a, route_url(base, spec_b['url']))
+        goto(page_b, route_url(base, spec_b['url']))
         expect(page_a.locator('#session-phase-status')).to_have_text('等待校准')
         expect(page_b.locator('#session-phase-status')).to_have_text('等待校准')
         page_a.bring_to_front()
@@ -607,7 +652,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
     page = context.new_page()
     monitor.attach(page, 'isolated')
     try:
-        page.goto(base + '?mode=single&session=a')
+        goto(page, base + '?mode=single&session=a')
         expect(page.locator('#trial-session')).to_contain_text('单图训练')
         assert page.evaluate('() => Object.keys(localStorage).length') == 0
     finally:
@@ -632,7 +677,7 @@ def viewport_checks(browser, base, info, monitor, shots_dir):
         page = context.new_page()
         monitor.attach(page, label)
         try:
-            response = page.goto(base)
+            response = goto(page, base)
             assert response is not None and response.status == 200
             page.wait_for_function('document.fonts.ready')
             assert page.evaluate(
@@ -646,7 +691,7 @@ def viewport_checks(browser, base, info, monitor, shots_dir):
                         return [r.left, r.right, r.width, r.height]; })""")
                 assert all(left >= -1 and right <= width + 1 and w > 1 and h > 1
                            for left, right, w, h in rects), rects
-                page.goto(base + '?mode=single&session=a')
+                goto(page, base + '?mode=single&session=a')
                 expect(page.locator('#trial-session')).to_contain_text('单图训练')
                 assert page.evaluate(
                     'document.documentElement.scrollWidth <= innerWidth')
@@ -663,7 +708,7 @@ def smoke_only(browser, base, info, monitor, shots_dir):
     page = context.new_page()
     monitor.attach(page, 'smoke')
     try:
-        response = page.goto(base)
+        response = goto(page, base)
         assert response is not None and response.status == 200
         page.wait_for_function('document.fonts.ready')
         assert_home(page, info)

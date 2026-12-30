@@ -6,11 +6,14 @@
 - **Rabbita `0.18.0`**：MoonBit Web 框架，Apache License 2.0；项目地址
   <https://github.com/moonbit-community/rabbita>，包页面
   <https://mooncakes.io/docs/moonbit-community/rabbita>。通过 Mooncakes 依赖
-  解析并在构建时使用；分发编译后的 JS 静态产物时应附 Apache-2.0 许可与适用版权
-  声明。当前候选的 Mooncakes 源码包只分发本仓源码与文档，不打包第三方构建产物。
+  解析并在构建时使用；Mooncakes 源码包只分发本仓源码与文档，不打包第三方构建产物。
+  公开 GitHub Pages 静态站点分发编译后的 JS，因此站点输出附带
+  `third-party/rabbita-LICENSE.txt`（Apache-2.0 全文，源文件 `docs/licenses/Apache-2.0.txt`）
+  和 `THIRD-PARTY.md` 声明。
 - **Science `0.6.0`**：同一作者的 MIT MoonBit 库，由 Mooncakes 注册表解析；
   `scripts/science-stamp.mbtx` 核对版本与 ZIP SHA-256。Lab 不复制 Science 公式
-  或阶梯实现，只调用公开接口。
+  或阶梯实现，只调用公开接口（包括 `photometry.contrast_sensitivity`）。公开静态
+  站点输出附带 `third-party/science-LICENSE.txt`（MIT 文本副本）。
 - **MoonBit 工具链与标准库**：由开发者从官方安装，不在仓库内重新分发。生成
   `.mbti` 时使用 `moon 0.1.20261218` / `moonc v1.0.0-rc3`。
 - **原作与历史资产**：TypeScript + Vue 初版归作者所有，归档采用 MIT；Lab 不复制

@@ -1,5 +1,13 @@
 # GaborSight Lab
 
+[![Lab CI](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml)
+[![Lab quality](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml)
+[![Lab Pages](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml)
+[![Mooncakes](https://img.shields.io/badge/Mooncakes-0.6.0-155d52)](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+**在线体验（GitHub Pages）：<https://pu-007.github.io/gaborsight-lab/>** · [使用说明](docs/README.md) · [Mooncakes 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) · [Science](https://github.com/pu-007/gaborsight-science) · [在线 Demo 说明](docs/pages.md)
+
 **GaborSight Lab** 是基于 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发的实验性 Web 应用，面向成人弱视视觉感知训练、视觉实验教学和训练数据复核。它在本地浏览器里完成从实验配置、全屏校准、练习、正式作答，到中断恢复、结果估计、历史/趋势和备份恢复的完整流程。数据只保存在当前浏览器配置中，不上传个人记录。
 
 视觉训练记录需要说明分数是怎样得来的。换一块屏幕，同样宽的条纹可能占据不同的视角。切换一次窗口，使用者可能只看到两个时段中的一个。如果只保存答对了几题，事后就无法区分观看条件变化、呈现中断和真正的辨别错误。
@@ -14,7 +22,7 @@ Lab 将画布尺寸、校准条件、题目计划和每次尝试关联起来。*
 
 [GaborSight Science](https://github.com/pu-007/gaborsight-science) 计算刺激、抽题计划和阶梯动作。Lab 决定这次呈现是否完整、按键是否有效、结果是否已保存。[GaborSight Workspace](https://github.com/pu-007/gaborsight-workspace) 记录两仓的设计取舍、失败样本和独立复验。
 
-[本地运行](#本地运行) · [五种模式](#五种训练模式与协议) · [配置/历史/备份](#实验配置历史中心与本地备份) · [历史中心](docs/history.md) · [备份恢复](docs/backup-and-restore.md) · [用途与限制](#用途与许可) · [贡献](docs/contributing.md) · [版本变更](docs/changelog.md)
+[本地运行](#本地运行) · [五种模式](#五种训练模式与协议) · [配置/历史/备份](#实验配置历史中心与本地备份) · [历史中心](docs/history.md) · [备份恢复](docs/backup-and-restore.md) · [在线 Demo](docs/pages.md) · [用途与限制](#用途与许可) · [贡献](docs/contributing.md) · [版本变更](docs/changelog.md)
 
 ## 五种训练模式与协议
 
@@ -42,6 +50,14 @@ Lab 将画布尺寸、校准条件、题目计划和每次尝试关联起来。*
 
 交换后，中心目标出现在时段 02，四个侧翼仍在原位。[查看操作前后对照](docs/training.md#预览操作对照) · [查看完整截图](docs/images/preview/swapped.webp)
 
+## 在线体验
+
+公开在线 Demo：<https://pu-007.github.io/gaborsight-lab/>（GitHub Pages，静态站点，记录只保存在当前浏览器本地）。首页提供「第一次使用？」说明、快速体验/配置/历史/备份入口、五种模式与演示/完整实验区别，以及校准、隐私边界、版本页脚（Lab 版本、Science `0.6.0` 注册表摘要前缀、实际部署提交、源码/文档/第三方许可入口）。静态站点由 `.github/workflows/pages.yml` 在检查、测试和 `/gaborsight-lab/` 子路径浏览器验证通过后部署；回退方式与数据边界见[在线 Demo 与 GitHub Pages](docs/pages.md)。
+
+![GaborSight Lab 在线 Demo 首页（GitHub Pages，1440×900 合成无头截图）](docs/images/online-demo-home.webp)
+
+*在线 Demo 首页截图：1440×900、DPR 1 的隔离无头 Chromium 合成画面；实际部署提交、Lab 与 Science 版本见页脚。在线 Demo 由发布后的 `main` 构建，不与 Mooncakes `0.6.0` 源码包逐字节相同。*
+
 ## 本地运行
 
 使用 [MoonBit](https://www.moonbitlang.com/download)（已验证 `moon 0.1.20261218`、`moonc v1.0.0-rc3`）、Node.js 和 Python 3。
@@ -61,7 +77,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 浏览器回归在 WSL Linux 或 Linux CI 中进行。使用 Python 虚拟环境安装 `playwright==1.66.0` 和 Chromium，运行 `python tests/preview.py`。也可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试使用无头浏览器和隔离的临时配置。Linux/WSL 是构建、浏览器验证与 CI 的已验证平台；Windows 已记录 RC3 格式检查和构建，macOS 未验证，不作通过声明。[复跑与视觉检查](docs/testing.md) · [贡献与验证入口](docs/contributing.md)
 
-[Mooncakes Lab 0.5.0 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.5.0) 提供已发布的五模式构建。包含三图与清晰图像完整实验模式、对比敏感度接入和 Science `0.6.0` 依赖升级的本轮改动保留在 `main`，待负责人授权后发布下一版本。[首发与安装范围](docs/release.md#首发与安装范围)
+[Mooncakes Lab 0.6.0 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) 已发布（2026-12-30，发布源 `12fa035`，注册表 ZIP SHA-256 `4dcd82a0…`），包含三图与清晰图像完整实验模式、对比敏感度接入和 Science `0.6.0` 依赖。公开[在线 Demo](https://pu-007.github.io/gaborsight-lab/) 由发布后的 `main` 构建，页脚与 `version.json` 记录实际部署提交；它包含首页首次使用引导与静态站点打包脚本，不与 Mooncakes `0.6.0` 源码包逐字节相同。[首发与安装范围](docs/release.md#首发与安装范围) · [在线 Demo 说明](docs/pages.md#版本来源与边界)
 
 ## 全屏校准：从页面尺寸换算到绘图像素
 
@@ -184,7 +200,7 @@ Lab 的 JS 测试覆盖预览、校准、试次状态、发布包的局部帧、
 | 拥挤 | 判断 E 视标阵列中是否有中心目标 | 两时段 5×5 阵列线性阶梯会话与阈值估计已实现，协议布局与帧渲染使用 Science `crowding` |
 | 拥挤方向识别 | 判断中心 E 的开口方向 | 独立单时段 4AFC 协议、线性阶梯阈值估计（michelson_ratio）、独立存储键与导出已实现，使用 Science `crowding` 呈现 |
 
-在[注册表构建与五模式验收](docs/testing.md#注册表构建与五模式验收)中，从同一首页进入五种模式；`0.6.0` 候选已补实验配置、历史/趋势、本地备份与恢复和跨标签保存协调，并升级到已发布 Science `0.6.0`，接入对比敏感度展示与导出。旧 0.5.0 记录仍由「查看 0.5.0 旧会话」只读打开。真实长期训练编排、实体设备亮度/时序、真实读屏和临床解释未验证；短协议仅作流程/教学，完整流程也不是医疗器械。[五种模式与训练数据](docs/training.md#五种训练模式与长期记录) · [三图协议与 Science 接口交接](docs/three-target.md) · [文档目录](docs/README.md) · [贡献](docs/contributing.md) · [版本变更](docs/changelog.md)
+在[注册表构建与五模式验收](docs/testing.md#注册表构建与五模式验收)中，从同一首页进入五种模式；`0.6.0` 已补实验配置、历史/趋势、本地备份与恢复和跨标签保存协调，并依赖已发布 Science `0.6.0` 接入对比敏感度展示与导出。旧 0.5.0 记录仍由「查看 0.5.0 旧会话」只读打开。真实长期训练编排、实体设备亮度/时序、真实读屏和临床解释未验证；短协议仅作流程/教学，完整流程也不是医疗器械。[五种模式与训练数据](docs/training.md#五种训练模式与长期记录) · [三图协议与 Science 接口交接](docs/three-target.md) · [文档目录](docs/README.md) · [贡献](docs/contributing.md) · [版本变更](docs/changelog.md)
 
 ## 用途与许可
 

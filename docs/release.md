@@ -27,4 +27,28 @@ moon test scripts/release.mbtx --target wasm --deny-warn
 
 Lab 的 `cmd/web` 是 JS 可执行包。安装回查验证源码交付及独立构建。Lab 首发包 0.1.0 支持预览和校准。Lab 主线直接依赖 Mooncakes Science 0.6.0，并通过 `cmd/web/science_stamp.mbt` 与 `scripts/science-stamp.mbtx` 核对实际下载的来源，见[运行步骤](../README.md#本地运行)。
 
-Mooncakes 分发源码、文档和回归脚本。部署 Web 预览时另行组装静态入口、样式、所需 JS 构建产物和第三方许可。
+Mooncakes 分发源码、文档和回归脚本。公开在线 Demo 的静态站点（入口、编译 JS、样式、第三方许可与版本信息）由 `scripts/build-site.mbtx` 组装并经 `.github/workflows/pages.yml` 部署，详见[在线 Demo 与 GitHub Pages](pages.md)。
+
+## 0.6.0 发布记录
+
+- 2026-12-30 发布 `pu-007/gaborsight-lab@0.6.0`，发布源提交
+  `12fa03529962718606214f534bcd47a3a263fad4`（同提交 CI
+  [52678934533](https://github.com/pu-007/gaborsight-lab/actions/runs/52678934533) 与 quality
+  [52678934499](https://github.com/pu-007/gaborsight-lab/actions/runs/52678934499) 成功；
+  `moonx scripts/release.mbtx check` 通过后先 `dry-run`（HTTP 202），再 `publish ... --confirm-publish`
+  （预检 202、正式 200、回查一致）。注册表 `created_at` 为
+  `2026-12-30T05:08:54.771532+00:00`，`latest_version=0.6.0`，MIT、未弃用；依赖
+  `moonbit-community/rabbita@0.18.0` 与 `pu-007/gaborsight-science@0.6.0`。
+- 注册表 ZIP：206 个文件、压缩 4,371,898 字节、SHA-256
+  `4dcd82a0fc56d485e179f6ef66ff1c866a8366172495c83e24473d2d5dc97ef5`；本地 Windows
+  工作树候选 ZIP（4,368,601 字节、SHA-256 `76d2a757…`）与发布包仅在 `AGENT.md`：前者
+  是 9 字节符号链接占位文件，Linux `git archive` 取到其指向 `AGENTS.md` 的 5,692 字节内容；
+  其余 205 个文件逐字节一致。
+- 独立只读 `moonx scripts/release.mbtx verify 0.6.0` 在全新 Moon home（`MOON_WORK=off`、无登录）
+  通过：确认归档摘要并在新模块固定安装，下载源码单独构建 `web.js`（3,411,260 字节）。
+  另从注册表下载源码重新构建，`science-stamp.mbtx check-registry`、`tests/preview.py`、
+  两档 `tests/single-demo.mbtx` 与 `recompute_single_session.py --mutations` 全部通过
+  （阈值 0.282843、对比敏感度 3.535534、CSV 末尾四列复算与 39 session / 192 calibration
+  篡改拒绝）。
+- 发布后主线追加了 GitHub Pages 在线 Demo 与首页说明（`ede27eb`），不属于 Mooncakes
+  `0.6.0` 源码包；在线站点版本以 [`pages.md`](pages.md) 和站点 `version.json` 为准。

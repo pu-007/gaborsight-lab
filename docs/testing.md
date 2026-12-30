@@ -398,3 +398,26 @@ python3 -B tests/quality_visual.py "$PWD" _build/quality/visual --webp-out docs/
 - `tests/quality_tabs.py --expect-fixed` 是已修复的并发门禁：Web Locks（不可用时降级读比对+回读）核对原始快照、`storage` 事件冻结冲突并显示 `#trial-reload`、重复保存幂等；`tests/quality_all.py tabs` 自动附带 `--expect-fixed`。
 - `tests/quality_all.py` 分组：`quick`（smoke+a11y）、`tabs`、`integration`、`config`/`history`/`backup`（模块矩阵）、以及手动 `full`（cross-mode、resilience、visual）。`.github/workflows/quality.yml` 在 push main、pull_request 和 workflow_dispatch 上运行自动门禁，各 job 独立上传证据；原 `.github/workflows/ci.yml` 保留五模式/恢复/旧版/完整导出既有测试。`backup_reference.py` 的独立参考检查保留在 `ci.yml`。
 - 本次集成实际查看合并后的配置、历史详情/趋势、备份预览/导入、窄屏缓冲提示、冲突提示和焦点截图；无头 Chromium 结果不等同于真实屏幕阅读器或实体显示器发光/时序测量。
+
+## 在线 Demo 静态站点与公网验证
+
+公开 GitHub Pages 站点：<https://pu-007.github.io/gaborsight-lab/>。构建与部署流程、
+输出白名单、子路径路由、隐私边界和回滚方法见[在线 Demo 与 GitHub Pages](pages.md)。
+
+```sh
+moon build
+moonx scripts/build-site.mbtx --output _site --commit "$(git rev-parse HEAD)"
+python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \
+  --screenshots /tmp/gs-public-shots
+python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke
+```
+
+`tests/build-site.mbtx` 的 `moon test` 覆盖 manifest/stamp 解析、入口重写和 source map
+剥离；`tests/public_demo.py` 在 Linux 无头 Chromium 隔离上下文中同时验证本地子路径与
+公网 HTTPS：首页首次使用说明和版本页脚、五种模式与方向识别入口、单图快速体验与三图
+无侧翼对照完整实验、校准输入错误提示与键盘操作、刷新恢复、历史中心、真实 JSON/CSV
+下载、备份导出/只读导入、配置页自定义与错误提示、深链接与前进/后退、同源多标签冲突、
+独立上下文隔离、1920×1080 DPR 2 / 390×844 / 200% 缩放视口，以及全部请求方法/路径审计
+（仅同源静态 `GET`，无上传）。`.github/workflows/pages.yml` 在部署前运行同一完整检查，
+部署后对实际 Pages URL 运行 smoke；`.github/workflows/ci.yml` 也构建站点并运行子路径
+smoke。`_site/` 是忽略目录，不提交编译后 JS。

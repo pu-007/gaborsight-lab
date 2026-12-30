@@ -2,10 +2,12 @@
 
 [文档目录](README.md) · [发布手册](release.md) · [第三方来源与许可](third-party.md)
 
-本页记录 Lab 的版本变化。当前主线为未发布的 `0.6.0` 候选，最近已发布版本为
-`0.5.0`；正式发布需维护者另行授权，候选内容不能视为已上线的包。
+本页记录 Lab 的版本变化。当前主线版本为 `0.6.0`（2026-12-30 已发布，发布源
+`12fa03529962718606214f534bcd47a3a263fad4`）；发布后主线追加了 GitHub Pages
+在线 Demo 的静态站点构建、首次使用说明与版本页脚，这些改动不属于 Mooncakes
+`0.6.0` 源码包，详见[在线 Demo 与 GitHub Pages](pages.md)。
 
-## 0.6.0 — 未发布候选
+## 0.6.0 — 2026-12-30 发布
 
 ### 新增与修复
 
@@ -42,9 +44,17 @@
   强制包含并校验。
 - 默认标准配置保持原有存储键和导出字段；只有自定义或非默认配置增加
   `config_snapshot` 与 `:cfg:` 键。导入只读记录不写入实时训练槽位。
-- 当前候选依赖已发布 Science `0.6.0`（已按发布流程完成注册表 verify 与消费者接入），
-  来源由 `cmd/web/science_stamp.mbt` 与 `scripts/science-stamp.mbtx` 核对。Lab 0.6.0
-  尚未发布到 Mooncakes，需维护者另行授权。
+- 依赖已发布 Science `0.6.0`（注册表 ZIP SHA-256
+  `3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc`，来源由
+  `cmd/web/science_stamp.mbt` 与 `scripts/science-stamp.mbtx` 核对）。
+- 2026-12-30 已按固定发布脚本发布到 Mooncakes：发布源 `12fa035`（同提交 CI
+  `52678934533`，quality `52678934499`），注册表 `created_at` `2026-12-30T05:08:54Z`，
+  ZIP 206 文件、压缩 4,371,898 字节、SHA-256
+  `4dcd82a0fc56d485e179f6ef66ff1c866a8366172495c83e24473d2d5dc97ef5`，MIT、未弃用、
+  `latest_version=0.6.0`；独立 `verify 0.6.0` 与下载源码构建通过（web.js 3,411,260 字节）。
+  发布前 P4 在 Windows 工作树得到的本地候选 ZIP（4,368,601 字节，SHA-256 `76d2a757…`）把
+  符号链接 `AGENT.md` 打成 9 字节占位文件；Linux 发布用 `git archive` 取到其指向
+  `AGENTS.md` 的 5,692 字节内容，其余 205 个文件逐字节一致。
 
 ### 已知限制
 
@@ -52,7 +62,19 @@
   标准心理物理阈值或感受野大小。
 - 跨标签并发只在 Linux 无头 Chromium 隔离上下文中验证，未验证实体显示器上的
   物理多窗口焦点；真实屏幕阅读器、实体亮度/视距/发光时序和真实训练效果未验证。
-- Lab 仅以 JS 为目标；本候选未发布到 Mooncakes，也未部署站点。
+- Lab 仅以 JS 为目标；在线 Demo 是静态站点，记录仍只保存在当前浏览器本地；GitHub Pages
+  可能保留服务器访问日志，同一 `github.io` 账号下的项目共享源。
+
+### 发布后主线变更（不属于 Mooncakes 0.6.0 包）
+
+- 新增 `scripts/build-site.mbtx` 与 `.github/workflows/pages.yml`，从经过检查、测试和
+  子路径浏览器验证的 `main` 提交构建静态站点并部署到 GitHub Pages；`_site/` 只含
+  白名单内的入口、编译 JS、CSS、许可、第三方声明与版本信息，不提交到仓库。
+- 首页增加「第一次使用？」说明、快速体验/配置/历史/备份入口、五种模式与演示/完整实验
+  区别，以及校准、隐私和托管日志边界说明；页脚显示 Lab 版本、Science `0.6.0`、
+  部署提交和源码/文档/第三方许可入口。
+- 新增 `tests/public_demo.py` 对公开 HTTPS 或本地 `/gaborsight-lab/` 子路径站点执行完整
+  浏览器回归，并纳入 CI 与 Pages 工作流。
 
 ## 0.5.0 — 2026-12-29
 
