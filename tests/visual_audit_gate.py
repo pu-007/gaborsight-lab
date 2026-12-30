@@ -283,6 +283,7 @@ LAYOUT_JS = r"""(args) => {
     range.selectNodeContents(node);
     return [...range.getClientRects()];
   };
+  const targetSelector = 'a, button, summary, select, input, textarea, [role="button"]';
   const sharesProseLine = el => {
     const r = el.getBoundingClientRect();
     if (r.height <= 0) return false;
@@ -296,6 +297,8 @@ LAYOUT_JS = r"""(args) => {
         if (!node.textContent.trim()) continue;
         if (rectsOfTextNode(node).some(overlapsLine)) return true;
       } else if (node.nodeType === 1) {
+        // Adjacent controls cannot supply the surrounding prose for each other.
+        if (node.matches(targetSelector) || node.querySelector(targetSelector)) continue;
         if (!visible(node)) continue;
         if (!(node.textContent || '').trim()) continue;
         const s = getComputedStyle(node);
@@ -336,8 +339,7 @@ LAYOUT_JS = r"""(args) => {
   const small = [], tiny = [], exceptions = [];
   let collapsedHidden = 0;
   const collapsedSamples = [];
-  for (const el of document.querySelectorAll(
-      'a, button, summary, select, input, textarea, [role="button"]')) {
+  for (const el of document.querySelectorAll(targetSelector)) {
     if (el.closest('svg')) continue;
     const inClosedDetails = !!el.closest('details:not([open])') &&
       !el.closest('summary');
@@ -393,8 +395,7 @@ LAYOUT_JS = r"""(args) => {
     if (!visible(root)) continue;
     const rootName = root.classList.contains('gs-protocols') ?
       'protocol-disclosure' : 'card-actions';
-    const items = [...root.querySelectorAll(
-        'a, button, summary, select, input, textarea, [role="button"]')]
+    const items = [...root.querySelectorAll(targetSelector)]
       .filter(visible).filter(el => !el.closest('svg'))
       .filter(el => el.tagName !== 'SUMMARY')
       .filter(el => !isDisabled(el) && !isInlineTextLink(el));
@@ -1388,14 +1389,13 @@ def contrast_threshold(info):
 
 def check_boundary_self_test(audit, browser):
     fixture = VISUAL_FIXTURES / 'boundary-targets.html'
+    non_inline = {'pill-19', 'cta-21', 'standalone-19', 'nav-first', 'nav-next'}
     expected_tiny = {
         'h-19', 'h-20', 'h-23', 'w-19', 'w-20', 'w-23',
-        'summary-19', 'summary-20', 'summary-23', 'open-19',
-        'pill-19', 'cta-21', 'standalone-19'}
+        'summary-19', 'summary-20', 'summary-23', 'open-19', *non_inline}
     expected_small = {'h-24', 'w-24', 'summary-24'}
     expected_inline = {'inline-16', 'inline-footer-a', 'inline-footer-b'}
     expected_disabled = {'disabled-19'}
-    non_inline = {'pill-19', 'cta-21', 'standalone-19'}
     for scheme in ('light', 'dark'):
         context = browser.new_context(
             viewport={'width': 800, 'height': 600}, color_scheme=scheme)

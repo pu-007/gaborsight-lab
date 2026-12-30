@@ -379,9 +379,9 @@ CHROMIUM_PATH=/home/pu/.cache/ms-playwright/chromium_headless_shell-1260/chrome-
 ### 9.2 尺寸、行内例外与可见性
 
 - 独立目标硬下限为 24×24 CSS px，按 `24 - 0.05` 与未舍入 `getBoundingClientRect()` 判定：19/20/23 硬失败，24 进入 advisory，32/44 按桌面/触控建议单列；`summary` 同样按真实盒尺寸检查。
-- 取消 `display:inline` 与 `.gs-link` 类名的直接豁免。行内文本链接例外必须满足：`a` 的 computed display 为 `inline`、无可见 border/非透明背景/内边距，并与同一段落同一行上的可见文字共享行盒。19px 配置胶囊（即使带 `.gs-link` 或 inline-flex）和独占一行的 21px 独立 CTA 都按独立目标检查，不再进入 `inline-text-link`。
+- 取消 `display:inline` 与 `.gs-link` 类名的直接豁免。行内文本链接例外必须满足：`a` 的 computed display 为 `inline`、无可见 border/非透明背景/内边距，并与同一段落同一行上的可见文字共享行盒。相邻链接或其他控件（含包裹控件的元素）不能互作正文；原有正文链接和带独立间隔点的页脚链接仍单独检查。19px 配置胶囊（即使带 `.gs-link` 或 inline-flex）和独占一行的 21px 独立 CTA 都按独立目标检查，不再进入 `inline-text-link`。
 - 保留 `disabled-control` 例外；折叠 `details` 内不可见控件记录为 `collapsed-invisible` 理由与样本，不计硬失败，展开后立即按可见控件检查。`nav.training-entry` 的 link-wall 计数改为实际可见链接数；新增展开态 1440/390 的布局与对比度检查、23 条链接展开后的键盘可达性检查及深色展开检查。
-- 自测夹具 `tests/fixtures/visual_audit/boundary-targets.html` 在浅色和深色上下文覆盖 19/20/23/24/32/44 宽高、`summary` 19–44、19px 配置胶囊、21px 独立 CTA、19px 独立链接、真行内链接、禁用控件、4px/8px 间距，并在打开折叠详情后重新断言原隐藏 19px 控件转为硬失败。
+- 自测夹具 `tests/fixtures/visual_audit/boundary-targets.html` 在浅色和深色上下文覆盖 19/20/23/24/32/44 宽高、`summary` 19–44、19px 配置胶囊、21px 独立 CTA、19px 独立链接、仅空格分隔的相邻导航链接、真行内链接、禁用控件、4px/8px 间距，并在打开折叠详情后重新断言原隐藏 19px 控件转为硬失败。
 
 ### 9.3 CLI 与真实站点产物校验
 

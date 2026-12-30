@@ -6,9 +6,9 @@
 
 用两个时段做一次视觉辨别练习，看看每次作答怎样改变下一题的难度。GaborSight Lab 用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 构建，科学计算来自 GaborSight Science。
 
-[![GaborSight Lab 候选首页：探索视觉感知、三步首次练习与五种模式入口（1440×900，浅色，隔离无头 Chromium 合成截图）。](docs/images/readme-home-1440.webp)](https://pu-007.github.io/gaborsight-lab/)
+[![GaborSight Lab 首页：探索视觉感知、三步首次练习与五种模式入口（1440×900，浅色，隔离无头 Chromium 合成截图）。](docs/images/readme-home-1440.webp)](https://pu-007.github.io/gaborsight-lab/)
 
-*最终候选的真实首页（候选 UI 提交 `0db2a58472328058abbb7af893ebf5375ab56050`，本机未推送）：标题、主要操作、预览、三步首次练习与实验大厅入口。1440×900、DPR 1、浅色，隔离无头 Chromium 合成画面，不含用户记录；在线站点的实际部署提交以页脚与 `version.json` 为准。*
+*首页：标题、主要操作、预览、三步首次练习与实验大厅入口。1440×900、DPR 1、浅色，隔离无头 Chromium 合成画面，不含用户记录。*
 
 > **第一次练习**
 >
@@ -20,7 +20,7 @@
 
 ![GaborSight Lab 单图训练结果：2 cpd 会话有效 7 次、无效 0 次，达到反转次数停止，阈值估计 0.282843。](docs/images/readme-result-1440.webp)
 
-*单图训练合成结果（同一候选，1440×900、DPR 1、浅色）：校准 401 CSS px / 500 mm 后练习，正式作答 7 次有效（对、对、对、错、对、对、对）达到 2 次反转停止，阈值估计 0.282843（log10 SD 0.212860），并显示对比敏感度 3.535534（不表示视力或临床结果）。结果区与历史同页，可直接导出 JSON/CSV；合成数据不代表实体显示器或临床效果。*
+*单图训练合成结果（1440×900、DPR 1、浅色）：校准 401 CSS px / 500 mm 后练习，正式作答 7 次有效（对、对、对、错、对、对、对）达到 2 次反转停止，阈值估计 0.282843（log10 SD 0.212860），并显示对比敏感度 3.535534（不表示视力或临床结果）。结果区与历史同页，可直接导出 JSON/CSV；合成数据不代表实体显示器或临床效果。*
 
 ## 五种训练模式与协议
 
@@ -90,7 +90,11 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 [MIT](LICENSE)。初版原创代码同样采用 MIT 许可，未复用旧应用的第三方素材。Rabbita 采用 Apache-2.0，分发构建包时应附相应许可及版权声明，详见[第三方来源与许可](docs/third-party.md)。Lab 供研究、教学与训练辅助，不是医疗器械，不提供诊断或疗效保证。
 
-**版本与证据区分：** 本页的两张截图来自候选 UI 提交 `0db2a58472328058abbb7af893ebf5375ab56050`（本机未推送，在线站点的部署提交以页脚和 `version.json` 为准）。[在线 Demo](https://pu-007.github.io/gaborsight-lab/) 由发布后的 `main` 构建为静态站点；当前公开部署仍为 P6 的 `dc51642`，新候选尚未推送/部署。[Mooncakes Lab 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) 是正式发行源码包（2026-12-30 发布，发布源 `12fa035`，注册表 ZIP SHA-256 `4dcd82a0…97ef5`，依赖 Science `0.6.0`），不与候选或 Pages 构建逐字节相同；P6/P6.1 等历史证据保留在 [docs](docs/README.md) 与 Workspace，不随本页重写。
+**版本与证据**
+
+- [在线 Demo](https://pu-007.github.io/gaborsight-lab/) 由 `main` 构建。实际部署提交、Lab 版本与 Science 来源戳见 [version.json](https://pu-007.github.io/gaborsight-lab/version.json)。
+- 本页两张截图均来自 [UI 提交 `0db2a58`](https://github.com/pu-007/gaborsight-lab/tree/0db2a58472328058abbb7af893ebf5375ab56050)。历史验收记录见 [docs](docs/README.md) 与 Workspace。
+- [Mooncakes Lab 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) 于 2026-12-30 发布，发布源为 `12fa035`，注册表 ZIP SHA-256 为 `4dcd82a0…97ef5`，依赖 Science `0.6.0`。
 
 **隐私与托管边界：** 训练与校准记录只保存在当前浏览器的本地存储（localStorage），应用不会自动上传；同一 `github.io` 账号下的项目共享 origin（同源边界），本地存储不是敏感数据的安全隔离边界；静态托管服务（如 GitHub Pages）可能保留访问日志。换设备前请用本地备份导出；[在线 Demo 说明](docs/pages.md)记录部署与数据边界。
 
