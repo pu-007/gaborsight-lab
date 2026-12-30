@@ -72,7 +72,7 @@
       "role": "experiment-figure",
       "sha256": "5364fc553814d63100c5fdc4b9a13373bb1e584533e5b6f2d7f7d564d4c1bea6",
       "source": {
-        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "commit": "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3",
         "path": "docs/images/contrast-pair.webp",
         "repository": "pu-007/gaborsight-science",
         "sha256": "5364fc553814d63100c5fdc4b9a13373bb1e584533e5b6f2d7f7d564d4c1bea6"
@@ -207,7 +207,7 @@
       "role": "scientific-figure",
       "sha256": "34df0e10717aa786011872d5328d449203aed24b18567bf229079a5c257bc131",
       "source": {
-        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "commit": "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3",
         "path": "docs/images/benchmark-scaling.svg",
         "repository": "pu-007/gaborsight-science",
         "sha256": "34df0e10717aa786011872d5328d449203aed24b18567bf229079a5c257bc131"
@@ -227,7 +227,7 @@
       "role": "scientific-figure",
       "sha256": "413520b51a95d93eb8d9e904f890124680da9f29f18c9788fdbf202096d1b9e3",
       "source": {
-        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "commit": "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3",
         "path": "docs/images/csf-synthetic.svg",
         "repository": "pu-007/gaborsight-science",
         "sha256": "413520b51a95d93eb8d9e904f890124680da9f29f18c9788fdbf202096d1b9e3"
@@ -274,12 +274,12 @@
       "notes": "Vector figure rebuilt from examples/staircase_robustness output (4 configs x 200 deterministic seeds); simulated observer, not human data.",
       "path": "figures/staircase-robustness.svg",
       "role": "scientific-figure",
-      "sha256": "bcd039b64af2c14e5080c7c04014e1f10184b71706b563be8facbe024e36a3ce",
+      "sha256": "cee32f5931781e4c5874bd4ccfd6f236ad3c9a0a997f5c14af4306b5356404aa",
       "source": {
-        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "commit": "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3",
         "path": "docs/images/staircase-robustness.svg",
         "repository": "pu-007/gaborsight-science",
-        "sha256": "bcd039b64af2c14e5080c7c04014e1f10184b71706b563be8facbe024e36a3ce"
+        "sha256": "cee32f5931781e4c5874bd4ccfd6f236ad3c9a0a997f5c14af4306b5356404aa"
       },
       "title": "Staircase robustness with a simulated Weibull observer",
       "width": 980
@@ -296,7 +296,7 @@
       "role": "scientific-figure",
       "sha256": "18297f33a9588a7066190d9e2c09052a2e10ee4b89aebf1e1b81e5fa8cfce681",
       "source": {
-        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "commit": "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3",
         "path": "docs/images/staircase-trajectory.svg",
         "repository": "pu-007/gaborsight-science",
         "sha256": "18297f33a9588a7066190d9e2c09052a2e10ee4b89aebf1e1b81e5fa8cfce681"
@@ -316,7 +316,7 @@
       "role": "scientific-figure",
       "sha256": "cee9d3fd6bf8d35f36d861fe675115906e58efd062e80dc4a0997c23962dcd73",
       "source": {
-        "commit": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+        "commit": "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3",
         "path": "docs/images/weibull-curves.svg",
         "repository": "pu-007/gaborsight-science",
         "sha256": "cee9d3fd6bf8d35f36d861fe675115906e58efd062e80dc4a0997c23962dcd73"
@@ -387,7 +387,7 @@
   ],
   "fixed_commits": {
     "pu-007/gaborsight-lab": "48de18a3a90efa7e776783b99bcbd5843ff641f4",
-    "pu-007/gaborsight-science": "9687f4c82bc9e3dfa822293c0aaa899fa19de201",
+    "pu-007/gaborsight-science": "17e22c55bc4c6c2b14a7e6e4c665f49654579ce3",
     "pu-007/gaborsight-workspace": "fe5ce38ae3fc571dcd7c3940836025141f62fc70"
   },
   "gallery": "gallery/",

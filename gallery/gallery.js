@@ -68,6 +68,7 @@
 
   const imageWrap = document.getElementById('lightbox-image-wrap');
   const image = document.getElementById('lightbox-image');
+  const caption = dialog.querySelector('.lightbox-caption');
   const title = document.getElementById('lightbox-title');
   const description = document.getElementById('lightbox-desc');
   const counter = document.getElementById('lightbox-counter');
@@ -79,6 +80,7 @@
   const topButton = document.getElementById('lightbox-top');
   const originalLink = document.getElementById('lightbox-original');
   const downloadLink = document.getElementById('lightbox-download');
+  const scrollHint = document.getElementById('lightbox-scroll-hint');
 
   let group = [];
   let index = 0;
@@ -86,9 +88,30 @@
   let restoreFocus = true;
 
   const resetScroll = () => {
-    if (!imageWrap) return;
-    imageWrap.scrollTop = 0;
-    imageWrap.scrollLeft = 0;
+    if (imageWrap) {
+      imageWrap.scrollTop = 0;
+      imageWrap.scrollLeft = 0;
+    }
+    if (caption) {
+      caption.scrollTop = 0;
+      caption.scrollLeft = 0;
+    }
+  };
+
+  const hasHorizontalOverflow = () => Boolean(
+    imageWrap && imageWrap.scrollWidth > imageWrap.clientWidth + 1,
+  );
+
+  const updateOverflowState = () => {
+    const overflowing = hasHorizontalOverflow();
+    if (scrollHint) scrollHint.hidden = !overflowing;
+    if (imageWrap) {
+      if (overflowing) {
+        imageWrap.setAttribute('aria-describedby', 'lightbox-scroll-hint');
+      } else {
+        imageWrap.removeAttribute('aria-describedby');
+      }
+    }
   };
 
   const defaultZoom = () => (
@@ -107,11 +130,17 @@
       actualButton.setAttribute('aria-pressed', next === 'actual' ? 'true' : 'false');
     }
     if (reset) resetScroll();
+    updateOverflowState();
   };
 
   const show = (position) => {
     const trigger = group[position];
     if (!trigger) return;
+    const focusWasInCaption = Boolean(
+      caption && document.activeElement && caption.contains(document.activeElement)
+        && document.activeElement !== caption
+        && document.activeElement !== title,
+    );
     index = position;
     const data = trigger.dataset;
     image.src = data.src || '';
@@ -140,7 +169,15 @@
     nextButton.hidden = !multiple;
     resetScroll();
     if (typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(resetScroll);
+      window.requestAnimationFrame(() => {
+        resetScroll();
+        updateOverflowState();
+      });
+    } else {
+      updateOverflowState();
+    }
+    if (focusWasInCaption && title && typeof title.focus === 'function') {
+      title.focus({ preventScroll: true });
     }
   };
 
@@ -166,10 +203,29 @@
       dialog.setAttribute('aria-modal', 'true');
     }
     root.classList.add('lightbox-open');
+    updateOverflowState();
     closeButton.focus();
     if (typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(resetScroll);
+      window.requestAnimationFrame(() => {
+        resetScroll();
+        updateOverflowState();
+      });
+    } else {
+      updateOverflowState();
     }
+  };
+
+  const alignTop = () => {
+    const focusInCaption = Boolean(
+      caption && document.activeElement && caption.contains(document.activeElement)
+        && document.activeElement !== caption
+        && document.activeElement !== title,
+    );
+    resetScroll();
+    if (focusInCaption && title && typeof title.focus === 'function') {
+      title.focus({ preventScroll: true });
+    }
+    updateOverflowState();
   };
 
   const close = () => {
@@ -200,7 +256,9 @@
   nextButton.addEventListener('click', () => step(1));
   if (fitButton) fitButton.addEventListener('click', () => setZoom('fit'));
   if (actualButton) actualButton.addEventListener('click', () => setZoom('actual'));
-  if (topButton) topButton.addEventListener('click', resetScroll);
+  if (topButton) topButton.addEventListener('click', alignTop);
+  image.addEventListener('load', updateOverflowState);
+  window.addEventListener('resize', updateOverflowState);
 
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
@@ -226,14 +284,16 @@
       close();
       return;
     }
-    if (event.key === 'ArrowLeft') {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const target = event.target;
+      const canvasHasFocus = Boolean(
+        imageWrap && (target === imageWrap || imageWrap.contains(target)),
+      );
+      if (canvasHasFocus && hasHorizontalOverflow()) {
+        return;
+      }
       event.preventDefault();
-      step(-1);
-      return;
-    }
-    if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      step(1);
+      step(event.key === 'ArrowLeft' ? -1 : 1);
       return;
     }
     if (event.key === 'Home' || event.key === 'End') {

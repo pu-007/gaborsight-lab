@@ -1393,6 +1393,21 @@ html.lightbox-open {
   display: none;
 }
 
+.lightbox-scroll-hint {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(245, 241, 230, 0.14);
+  background: #101A24;
+  color: #F4C766;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.lightbox-scroll-hint[hidden] {
+  display: none;
+}
+
 .lightbox-figure {
   display: flex;
   flex: 1 1 auto;
@@ -1686,6 +1701,20 @@ html.lightbox-open {
 
   .exhibit-media .figure-button {
     max-width: 100%;
+  }
+}
+
+@media (max-width: 900px) {
+  .lightbox[data-zoom="fit"] .lightbox-shell {
+    height: auto;
+  }
+
+  .lightbox[data-zoom="fit"] .lightbox-image-wrap {
+    flex: 0 1 auto;
+  }
+
+  .lightbox[data-zoom="fit"] .lightbox-stage {
+    min-height: 0;
   }
 }
 
