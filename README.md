@@ -1,6 +1,6 @@
 # GaborSight Lab
 
-**GaborSight Lab** 是基于 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发的实验性 Web 应用，面向成人弱视视觉感知训练、视觉实验教学和训练数据复核。首页可预览目标与侧翼的位置并检查屏幕尺度。选择「进入单图训练」后，可从全屏校准走到练习、正式作答、反馈、中断恢复和下载。
+**GaborSight Lab** 是基于 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 开发的实验性 Web 应用，面向成人弱视视觉感知训练、视觉实验教学和训练数据复核。它在本地浏览器里完成从实验配置、全屏校准、练习、正式作答，到中断恢复、结果估计、历史/趋势和备份恢复的完整流程。数据只保存在当前浏览器配置中，不上传个人记录。
 
 视觉训练记录需要说明分数是怎样得来的。换一块屏幕，同样宽的条纹可能占据不同的视角。切换一次窗口，使用者可能只看到两个时段中的一个。如果只保存答对了几题，事后就无法区分观看条件变化、呈现中断和真正的辨别错误。
 
@@ -13,6 +13,26 @@ Lab 将画布尺寸、校准条件、题目计划和每次尝试关联起来。*
 | 开发自己的实验界面 | [应用状态](docs/application.md) · [回归方法](docs/testing.md) | 查看 Rabbita 如何处理页面事件，区分呈现失败、输入无效和保存失败。 |
 
 [GaborSight Science](https://github.com/pu-007/gaborsight-science) 计算刺激、抽题计划和阶梯动作。Lab 决定这次呈现是否完整、按键是否有效、结果是否已保存。[GaborSight Workspace](https://github.com/pu-007/gaborsight-workspace) 记录两仓的设计取舍、失败样本和独立复验。
+
+[本地运行](#本地运行) · [五种模式](#五种训练模式与协议) · [配置/历史/备份](#实验配置历史中心与本地备份) · [历史中心](docs/history.md) · [备份恢复](docs/backup-and-restore.md) · [用途与限制](#用途与许可) · [贡献](docs/contributing.md) · [版本变更](docs/changelog.md)
+
+## 五种训练模式与协议
+
+| 模式 | 任务 | 演示与完整实验 | 阈值单位 | 说明 |
+|---|---|---|---|---|
+| 单图检测 | 两时段中选择出现 Gabor 的时段 | 单图练习/正式会话；配置预设可选标准或完整流程 | Michelson 对比度 | 几何阶梯，按空间频率保存 |
+| 三图侧向掩蔽 | 两时段都有侧翼时，选择出现中心目标的时段 | 四题演示 + 三个独立完整协议（固定间距测中心对比度、固定对比度调间距、无侧翼对照） | Michelson 对比度或 λ | 侧翼间距完整实验是探索性估计 |
+| 清晰图像 | 选择两个同几何 Gabor 中对比度较高的时段 | 四题线性演示 + 清晰图像完整实验 | 相对增量 Δ | 完整实验使用几何阶梯 |
+| 移图 | 单时段判断中心 Gabor 相对两侧参考的偏移方向 | 四向单时段练习/正式会话 | 度（°） | 左/下与右/上映射到四个方向 |
+| 拥挤与方向识别 | 判断 5×5 Tumbling E 阵列中心是否存在；或单独判断中心 E 开口方向 | 中心存在性两时段；开口方向为独立 4AFC 协议 | Michelson 对比度 | 方向识别使用独立协议 ID、存储键和导出 |
+
+**演示不是正式测量。** 四题演示保留固定规则、原协议 ID 和 `estimator_unavailable` 缺阈值语义；完整实验与配置预设使用独立协议 ID、存储键、阶梯配置和结果字段，不能与演示混算。短阶梯（标准练习）定位为流程和教学配置；完整流程采用更长反转/有效上限配置，但模拟结果不等于临床测量。[训练与记录要求](docs/training.md)
+
+**五种模式共用一条路径：** 在配置页选预设或自定义参数 → 保存配置与不可变快照 → 全屏校准（卡宽、视距、DPR/缩放）→ 练习（不写入正式记录）→ 正式作答（失焦、超时、重复按键和保存失败都保留原因）→ 结果与阈值/缺失原因 → 退出全屏查看历史、趋势与 JSON/CSV 导出 → 本地备份、只读导入和恢复。配置、历史、备份和恢复的契约分别见[实验配置](docs/experiment-configuration.md)、[历史中心](docs/history.md)、[备份与恢复](docs/backup-and-restore.md)。
+
+![GaborSight Lab 首页（五种训练入口与当前会话状态），1440×900 合成无头截图。](docs/images/quality/single-1440x900-dpr1-entry.webp)
+
+*首页同时提供五种训练模式的演示/完整入口和当前会话状态；截图由隔离无头 Chromium 用合成数据生成，不代表实机亮度或临床效果。*
 
 ## 课堂预览：对照中心目标与侧翼
 
@@ -39,7 +59,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science 0.5.0 和 Rabbita 0.18.0；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 0.1.0、0.2.0、0.3.0 与 0.4.0 会话保留只读查看入口（0.3.0 之前不含移图与拥挤模式）。
 
-浏览器回归在 WSL Linux 或 Linux CI 中进行。使用 Python 虚拟环境安装 `playwright==1.66.0` 和 Chromium，运行 `python tests/preview.py`。也可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试使用无头浏览器和隔离的临时配置。[复跑与视觉检查](docs/testing.md)
+浏览器回归在 WSL Linux 或 Linux CI 中进行。使用 Python 虚拟环境安装 `playwright==1.66.0` 和 Chromium，运行 `python tests/preview.py`。也可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试使用无头浏览器和隔离的临时配置。Linux/WSL 是构建、浏览器验证与 CI 的已验证平台；Windows 已记录 RC3 格式检查和构建，macOS 未验证，不作通过声明。[复跑与视觉检查](docs/testing.md) · [贡献与验证入口](docs/contributing.md)
 
 [Mooncakes Lab 0.5.0 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.5.0) 提供已发布的五模式构建。包含三图与清晰图像完整实验模式的本轮改动保留在 `main`，待负责人授权后发布下一版本。[首发与安装范围](docs/release.md#首发与安装范围)
 
@@ -127,6 +147,10 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 [本地备份与恢复](docs/backup-and-restore.md)（`?mode=backup`）导出包含当前槽位、长期归档记录和导入记录的 `gabor-sight-backup` v1 文件；导入先在浏览器内校验和预览，可取消，只写入只读导入命名空间，不覆盖实时训练槽位，重复导入幂等，校验失败原件隔离且不进入历史/趋势，写入中途失败会回滚。
 
+![本地备份只读导入预览：2 条可验证记录、协议与阈值摘要，确认和取消按钮；确认前不修改本地存储。](docs/images/backup-preview.webp)
+
+*本地备份页的只读预览截图（1440×900 合成夹具，`tests/backup_browser.py` 生成）；已存在、冲突、损坏和未验证原件不会覆盖已有的实时训练记录。*
+
 ## MoonBit 和 Rabbita 的分工
 
 同一作者的 [TypeScript + Vue 初版](https://github.com/pu-007/gaborsight-archive) 已有五种训练模式。新旧应用都运行在浏览器里。初版有一条路径从呈现程序向训练页面传递结果时，[漏传了无效标记](https://github.com/pu-007/gaborsight-science/blob/main/docs/provenance.md)。现在每次尝试都保留有效性判断和中断原因，开发者能分开测试页面事件、作答规则和保存结果。
@@ -158,8 +182,8 @@ Lab 的 JS 测试覆盖预览、校准、试次状态、发布包的局部帧、
 | 拥挤 | 判断 E 视标阵列中是否有中心目标 | 两时段 5×5 阵列线性阶梯会话与阈值估计已实现，协议布局与帧渲染使用 Science `crowding` |
 | 拥挤方向识别 | 判断中心 E 的开口方向 | 独立单时段 4AFC 协议、线性阶梯阈值估计（michelson_ratio）、独立存储键与导出已实现，使用 Science `crowding` 呈现 |
 
-在[注册表构建与五模式验收](docs/testing.md#注册表构建与五模式验收)中，从同一首页选择单图、三图或清晰图像。接下来扩展训练模式和测量方法。长期报告需要保留设备、校准和协议的变化。[五种模式与训练数据](docs/training.md#五种训练模式与长期记录) · [三图协议与 Science 接口交接](docs/three-target.md) · [文档目录](docs/README.md)
+在[注册表构建与五模式验收](docs/testing.md#注册表构建与五模式验收)中，从同一首页进入五种模式；`0.6.0` 候选已补实验配置、历史/趋势、本地备份与恢复和跨标签保存协调，仍保持 Science `0.5.0` 正式依赖。真实长期训练编排、实体设备亮度/时序、真实读屏和临床解释未验证；短协议仅作流程/教学，完整流程也不是医疗器械。[五种模式与训练数据](docs/training.md#五种训练模式与长期记录) · [三图协议与 Science 接口交接](docs/three-target.md) · [文档目录](docs/README.md) · [贡献](docs/contributing.md) · [版本变更](docs/changelog.md)
 
 ## 用途与许可
 
-[MIT](LICENSE)。初版原创代码同样采用 MIT 许可，未复用旧应用的第三方素材。Rabbita 采用 Apache-2.0，分发构建包时应附相应许可及适用的版权声明。Lab 供研究、教学与训练辅助，不是医疗器械，不提供诊断或疗效保证。[实现边界](docs/application.md)
+[MIT](LICENSE)。初版原创代码同样采用 MIT 许可，未复用旧应用的第三方素材。Rabbita 采用 Apache-2.0，分发构建包时应附相应许可及适用的版权声明，详见[第三方来源与许可](docs/third-party.md)。Lab 供研究、教学与训练辅助，不是医疗器械，不提供诊断或疗效保证。[实现边界](docs/application.md) · [贡献](docs/contributing.md) · [版本变更](docs/changelog.md)

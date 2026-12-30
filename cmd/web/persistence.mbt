@@ -909,13 +909,19 @@ extern "js" fn commit_trial_checkpoint(
   key : String,
   expected : String,
   value : String,
+  on_saved : () -> Unit,
   done : (Int32, String) -> Unit,
 ) =
-  #| (key, expected, value, done) => {
+  #| (key, expected, value, on_saved, done) => {
   #|   let finished = false;
   #|   const finish = (code, detail) => {
   #|     if (finished) return;
   #|     finished = true;
+  #|     if (code === 1) {
+  #|       // Archive inside the same exclusive lock as the checkpoint write so
+  #|       // concurrent tabs cannot read and overwrite each other's index update.
+  #|       try { on_saved(); } catch (_) {}
+  #|     }
   #|     try { done(code, detail || ''); } catch (_) {}
   #|   };
   #|   const attempt = () => {
@@ -935,7 +941,7 @@ extern "js" fn commit_trial_checkpoint(
   #|     if (typeof navigator !== 'undefined' && navigator.locks &&
   #|         typeof navigator.locks.request === 'function') {
   #|       navigator.locks.request(
-  #|         'gabor-sight:checkpoint:' + key,
+  #|         'gabor-sight:checkpoint',
   #|         { mode: 'exclusive' },
   #|         () => { attempt(); }
   #|       ).catch(error => finish(0, String(error && error.message || error)));

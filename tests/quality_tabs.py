@@ -35,6 +35,56 @@ SPEC_B = SPECS['single-b']
 PREFIX_A = SPEC_A['prefix']
 PREFIX_B = SPEC_B['prefix']
 CONFLICT_WORDS = ('冲突', '另一个标签页', '已更新', '覆盖', '重新加载')
+HISTORY_INDEX_KEY = 'gabor-sight:history:index:v1'
+HISTORY_RECORD_PREFIX = 'gabor-sight:history:record:v1:'
+NO_LOCKS_INIT = """(() => {
+    try { delete Navigator.prototype.locks; } catch (_) {}
+    try {
+        Object.defineProperty(Navigator.prototype, 'locks', {
+            get() { return undefined; }, configurable: true
+        });
+    } catch (_) {
+        try {
+            Object.defineProperty(navigator, 'locks', {value: undefined});
+        } catch (_) {}
+    }
+})()"""
+NO_STORAGE_EVENTS_INIT = """(() => {
+    const original = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+        if (type === 'storage') return;
+        return original.call(this, type, listener, options);
+    };
+})()"""
+
+
+def install_index_barrier(page, tab_id, other_id, timeout_ms=1000):
+    """Make both tabs read the same stale index before either writes.
+
+    With per-key checkpoint locks, different slots reach history_write_index
+    concurrently, both read the old index and one entry is lost. Serializing
+    the archive update makes the second read observe the first entry.
+    """
+    page.evaluate("""args => {
+        const originalGet = Storage.prototype.getItem;
+        const originalSet = Storage.prototype.setItem;
+        const indexKey = args.index;
+        window.__p3IndexBarrierDone = false;
+        Storage.prototype.getItem = function (key) {
+            const value = originalGet.call(this, key);
+            if (this === localStorage && key === indexKey &&
+                    !window.__p3IndexBarrierDone) {
+                window.__p3IndexBarrierDone = true;
+                originalSet.call(localStorage, 'p3-read-' + args.tab, '1');
+                const start = Date.now();
+                while (Date.now() - start < args.timeout &&
+                       originalGet.call(localStorage, 'p3-read-' + args.other) !== '1') {
+                }
+            }
+            return value;
+        };
+    }""", {'tab': tab_id, 'other': other_id,
+           'index': HISTORY_INDEX_KEY, 'timeout': timeout_ms})
 
 
 class Tab:
@@ -397,9 +447,168 @@ def main():
                 print('focus/fullscreen contention: blocked ok', flush=True)
                 for tab in (t1, t2):
                     tab.page.close()
+                # 8. Concurrent archive updates from two slots must both survive
+                # in the history index. A barrier forces both reads to see the
+                # old index unless the checkpoint/archive lock is serialized.
+                reset_storage(context, origin)
+                t1 = Tab(context, origin, 'index-1', errors)
+                t2 = Tab(context, origin, 'index-2', errors)
+                t1.goto(SPEC_A)
+                t2.goto(SPEC_B)
+                t1.ensure_ready(SPEC_A)
+                t2.ensure_ready(SPEC_B)
+                install_index_barrier(t1.page, 'a', 'b')
+                install_index_barrier(t2.page, 'b', 'a')
+                t1.page.bring_to_front()
+                t1.page.locator('#trial-start').click(no_wait_after=True)
+                t2.page.bring_to_front()
+                t2.page.locator('#trial-start').click(no_wait_after=True)
+                t1.page.wait_for_function(
+                    """prefix => Object.keys(localStorage).filter(
+                        key => key.startsWith(prefix)).length >= 2""",
+                    arg=HISTORY_RECORD_PREFIX, timeout=5000)
+                t1.page.wait_for_timeout(250)
+                records = sorted(
+                    key[len(HISTORY_RECORD_PREFIX):]
+                    for key in t1.page.evaluate('() => Object.keys(localStorage)')
+                    if key.startswith(HISTORY_RECORD_PREFIX))
+                index = json.loads(
+                    t1.page.evaluate('key => localStorage.getItem(key)',
+                                     HISTORY_INDEX_KEY))
+                entries = sorted(entry['id'] for entry in index['entries'])
+                assert len(records) == 2, records
+                assert entries == records, (entries, records)
+                report['scenarios']['concurrent_history_index'] = {
+                    'result': 'both concurrent archive entries merged',
+                    'record_ids': records,
+                    'index_ids': entries,
+                }
+                print('concurrent history index: both entries merged',
+                      flush=True)
+                for tab in (t1, t2):
+                    tab.page.close()
+
+                # 9. pagehide writes synchronously without waiting for the lock
+                # held by another tab's async save; it must preserve exactly one
+                # settled attempt and the other tab must surface a conflict.
+                reset_storage(context, origin)
+                t1 = Tab(context, origin, 'hide-1', errors)
+                t1.goto(SPEC_A)
+                t1.ensure_ready(SPEC_A)
+                t1.page.bring_to_front()
+                activate(t1.page, '#trial-start')
+                wait_presentation(t1.page, SPEC_A['kind'])
+                active = stored(t1.page, PREFIX_A)[1]['trial']
+                assert active.get('active') is not None
+                assert len(active['attempts']) == 0
+                t2 = Tab(context, origin, 'hide-2', errors)
+                t2.page.goto(origin + SPEC_A['url'])
+                expect(t2.page.locator('#session-phase-status')).to_have_text(
+                    '等待恢复')
+                expect(t2.page.locator('#trial-stop')).to_be_visible()
+                t2.page.evaluate("""() => {
+                    const original = navigator.locks.request.bind(navigator.locks);
+                    navigator.locks.request = (name, options, callback) =>
+                        original(name, options, async () => {
+                            await new Promise(resolve => setTimeout(resolve, 700));
+                            return callback();
+                        });
+                }""")
+                t2.page.bring_to_front()
+                t2.page.locator('#trial-stop').click()
+                t2.page.wait_for_timeout(80)
+                t1.page.bring_to_front()
+                t1.page.reload(wait_until='domcontentloaded')
+                t1.page.wait_for_timeout(1400)
+                final = stored(t2.page, PREFIX_A)[1]['trial']
+                assert len(final['attempts']) == 1, final['attempts']
+                assert 'FocusLost' in final['attempts'][0]['outcome']
+                assert final.get('stopped') is not True
+                expect(t2.page.locator('#trial-reload')).to_be_visible()
+                expect(t2.page.locator('#trial-storage-status')).to_contain_text(
+                    '冲突')
+                report['scenarios']['pagehide_vs_async_save'] = {
+                    'result': 'synchronous pagehide write preserved; async stale save conflicted',
+                    'attempts': 1,
+                    'outcome': final['attempts'][0]['outcome'],
+                    'conflict_visible': True,
+                }
+                print('pagehide vs async save: preserved ok', flush=True)
+                for tab in (t1, t2):
+                    tab.page.close()
                 assert not errors, errors
             finally:
                 context.close()
+
+        # 10. Web Locks unavailable: the synchronous compare/write/read-back
+        # fallback plus storage events still blocks a stale tab.
+        no_lock_errors = []
+        no_lock_context = browser.new_context(
+            viewport={'width': 1440, 'height': 900},
+            device_scale_factor=1, accept_downloads=True)
+        no_lock_context.add_init_script(NO_LOCKS_INIT)
+        try:
+            reset_storage(no_lock_context, origin)
+            t1 = Tab(no_lock_context, origin, 'nolock-1', no_lock_errors)
+            t2 = Tab(no_lock_context, origin, 'nolock-2', no_lock_errors)
+            t1.goto(SPEC_A)
+            t2.goto(SPEC_A)
+            assert t1.page.evaluate('() => typeof navigator.locks') == \
+                'undefined'
+            first = t1.attempt(SPEC_A, True)
+            t1.leave()
+            notice = t2.wait_conflict()
+            final = stored(t2.page, PREFIX_A)[1]
+            assert len(final['trial']['attempts']) == 1
+            assert outcome_text(final) == outcome_text(first['record'])
+            t2.reload()
+            assert len(stored(t2.page, PREFIX_A)[1]['trial']['attempts']) == 1
+            report['scenarios']['web_locks_unavailable'] = {
+                'result': 'compare/write/read-back fallback blocked stale tab',
+                'conflict_visible': True,
+                'attempts': 1,
+                'notice': notice,
+            }
+            print('web locks unavailable: fallback blocked ok', flush=True)
+        finally:
+            no_lock_context.close()
+        assert not no_lock_errors, no_lock_errors
+
+        # 11. Even when storage event delivery is lost, a stale action must be
+        # rejected by the raw base comparison instead of overwriting.
+        event_errors = []
+        event_context = browser.new_context(
+            viewport={'width': 1440, 'height': 900},
+            device_scale_factor=1, accept_downloads=True)
+        event_context.add_init_script(NO_STORAGE_EVENTS_INIT)
+        try:
+            reset_storage(event_context, origin)
+            t1 = Tab(event_context, origin, 'noevent-1', event_errors)
+            t2 = Tab(event_context, origin, 'noevent-2', event_errors)
+            t1.goto(SPEC_A)
+            t2.goto(SPEC_A)
+            t1.ensure_ready(SPEC_A)
+            t2.ensure_ready(SPEC_A)
+            first = t1.attempt(SPEC_A, True)
+            t1.leave()
+            assert t2.page.locator('#trial-reload').count() == 0
+            t2.page.bring_to_front()
+            t2.page.locator('#trial-start').click()
+            expect(t2.page.locator('#trial-reload')).to_be_visible(timeout=5000)
+            expect(t2.page.locator('#trial-storage-status')).to_contain_text(
+                '冲突')
+            final = stored(t2.page, PREFIX_A)[1]
+            assert len(final['trial']['attempts']) == 1
+            assert outcome_text(final) == outcome_text(first['record'])
+            report['scenarios']['storage_event_lost'] = {
+                'result': 'stale action rejected by raw comparison without event',
+                'conflict_visible': True,
+                'attempts': 1,
+            }
+            print('storage event lost: raw comparison blocked ok', flush=True)
+        finally:
+            event_context.close()
+        assert not event_errors, event_errors
 
     scenarios = report['scenarios']
     for name in ('same_slot_open', 'write_then_stale_continue',
@@ -410,6 +619,11 @@ def main():
             scenario.get('preserved_attempts', 0) >= 1), scenario
     assert scenarios['different_slots']['result'] == \
         'independent records and verified downloads'
+    assert scenarios['concurrent_history_index']['record_ids'] == \
+        scenarios['concurrent_history_index']['index_ids']
+    assert scenarios['pagehide_vs_async_save']['conflict_visible']
+    assert scenarios['web_locks_unavailable']['conflict_visible']
+    assert scenarios['storage_event_lost']['conflict_visible']
     output = args.destination / 'tabs-report.json'
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     print(f'cross-tab report: {output}')

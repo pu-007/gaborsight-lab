@@ -370,11 +370,6 @@ fn adopt_saved_trial(
   renderer : TrialRenderer?,
   emit : @cmd.Emit[TrialMsg],
 ) -> (LabSession, @cmd.Cmd) {
-  match state.storage {
-    Some(storage) =>
-      ignore(history_archive_live(storage.key(), raw, history_now_ms()))
-    None => ()
-  }
   let previous = state.trial
   // The checkpoint write is asynchronous. Start the frame-latency window only
   // once the write has completed and presentation can actually begin.
@@ -445,14 +440,20 @@ fn session_trial_update(
   let key = storage.key()
   let expected = state.base_raw
   let cmd = @cmd.custom_cmd(scheduler => {
-    commit_trial_checkpoint(key, expected, raw, (status, _) => {
-      let outcome = match status {
-        1 => SaveSucceeded
-        2 => SaveConflicted
-        _ => SaveFailed
-      }
-      scheduler.add(session_emit(SaveFinished(trial, outcome, raw)))
-    })
+    commit_trial_checkpoint(
+      key,
+      expected,
+      raw,
+      () => ignore(history_archive_live(key, raw, history_now_ms())),
+      (status, _) => {
+        let outcome = match status {
+          1 => SaveSucceeded
+          2 => SaveConflicted
+          _ => SaveFailed
+        }
+        scheduler.add(session_emit(SaveFinished(trial, outcome, raw)))
+      },
+    )
   })
   (
     {

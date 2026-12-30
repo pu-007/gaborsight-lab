@@ -320,6 +320,124 @@ def run_suite(browser, origin, root, dest, stamp):
     finally:
         failure.close()
 
+    # Same content-derived record id already present locally but with different
+    # checkpoint bytes: preview must flag a conflict, import must not overwrite
+    # the existing key, and the unrelated valid record may still be imported.
+    conflict = browser.new_context(
+        viewport={'width': 1440, 'height': 900}, accept_downloads=True
+    )
+    page = conflict.new_page()
+    errors = []
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.on('console', lambda msg: errors.append(msg.text)
+            if msg.type == 'error' else None)
+    try:
+        page.goto(origin + '/?mode=backup')
+        document = json.loads((fixtures / 'current-backup.json').read_text())
+        record_id = document['records'][0]['record_id']
+        existing_key = 'gabor-sight:backup-history:v1:' + record_id
+        existing_raw = json.dumps({
+            'import_version': 1,
+            'record_id': record_id,
+            'imported_at': '2026-12-28T00:00:00Z',
+            'local_note': 'different bytes under the same content id',
+            'checkpoint': {'different': True},
+        }, ensure_ascii=False, separators=(',', ':'))
+        page.evaluate(
+            '([key, value]) => localStorage.setItem(key, value)',
+            [existing_key, existing_raw]
+        )
+        baseline = storage_snapshot(page)
+        before_keys = backup_keys(page)
+        choose_file(page, fixtures / 'current-backup.json')
+        expect(page.locator('#backup-summary')).to_contain_text('可导入 1')
+        expect(page.locator('#backup-summary')).to_contain_text('冲突 1')
+        expect(page.locator('#backup-preview')).to_contain_text(
+            '相同标识的本地记录内容不同，默认不覆盖'
+        )
+        page.click('#backup-confirm')
+        expect(page.locator('#backup-result-summary')).to_contain_text(
+            '已导入 1 条'
+        )
+        expect(page.locator('#backup-result-summary')).to_contain_text(
+            '跳过 1 条'
+        )
+        after = storage_snapshot(page)
+        assert after[existing_key] == existing_raw
+        new_keys = sorted(set(backup_keys(page)) - set(before_keys))
+        assert len(new_keys) == 1 and new_keys[0].startswith(
+            'gabor-sight:backup-history:v1:'
+        ), new_keys
+        expect(page.locator('#backup-result-summary')).to_contain_text(
+            '写入 1 个键'
+        )
+        assert baseline[existing_key] == existing_raw
+        page.click('#backup-dismiss')
+        choose_file(page, fixtures / 'current-backup.json')
+        expect(page.locator('#backup-summary')).to_contain_text('已存在 1')
+        expect(page.locator('#backup-summary')).to_contain_text('冲突 1')
+        expect(page.locator('#backup-confirm')).to_be_disabled()
+        page.click('#backup-cancel')
+        assert storage_snapshot(page) == after
+        shot(page, dest, '10-same-id-conflict.png')
+        assert not errors, errors
+    finally:
+        conflict.close()
+
+    # Failure while writing an opaque quarantined original must roll back the
+    # earlier valid import too, then succeed on retry.
+    quarantine = browser.new_context(
+        viewport={'width': 1440, 'height': 900}, accept_downloads=True
+    )
+    page = quarantine.new_page()
+    errors = []
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.on('console', lambda msg: errors.append(msg.text)
+            if msg.type == 'error' else None)
+    try:
+        page.goto(origin + '/?mode=backup')
+        page.evaluate(
+            "() => localStorage.setItem('gabor-sight:test:existing', 'keep')"
+        )
+        page.evaluate(
+            """() => {
+              window.__originalSetItem = Storage.prototype.setItem;
+              let written = 0;
+              Storage.prototype.setItem = function (key, value) {
+                if (key.startsWith('gabor-sight:backup-')) {
+                  written += 1;
+                  if (written === 2) throw new Error('quota');
+                }
+                return window.__originalSetItem.call(this, key, value);
+              };
+            }"""
+        )
+        baseline = storage_snapshot(page)
+        choose_file(page, fixtures / 'partial-corrupt.json')
+        expect(page.locator('#backup-summary')).to_contain_text('可导入 1')
+        expect(page.locator('#backup-summary')).to_contain_text('损坏 2')
+        page.click('#backup-confirm')
+        expect(page.locator('#backup-result-error')).to_contain_text('回滚')
+        assert storage_snapshot(page) == baseline, storage_snapshot(page)
+        assert backup_keys(page) == [], backup_keys(page)
+        page.evaluate(
+            '() => { Storage.prototype.setItem = window.__originalSetItem; }'
+        )
+        choose_file(page, fixtures / 'partial-corrupt.json')
+        page.click('#backup-confirm')
+        expect(page.locator('#backup-result-summary')).to_contain_text(
+            '已导入 1 条'
+        )
+        expect(page.locator('#backup-result-summary')).to_contain_text(
+            '保留未验证原件 2 条'
+        )
+        assert len(backup_keys(page)) == 3
+        assert storage_snapshot(page)['gabor-sight:test:existing'] == 'keep'
+        shot(page, dest, '11-quarantine-rollback.png')
+        assert not errors, errors
+    finally:
+        quarantine.close()
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
