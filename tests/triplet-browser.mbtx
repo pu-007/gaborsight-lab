@@ -85,6 +85,7 @@ let workflow =
   #|    expect(page.locator('h1')).to_have_text(links[protocol])
   #|
   #|def calibrate(distance='500', enter=True):
+  #|    page.wait_for_function("() => document.querySelectorAll('link[rel=stylesheet]').length >= 4 && Array.from(document.querySelectorAll('link[rel=stylesheet]')).every(l => l.sheet)")
   #|    if enter:
   #|        page.locator('#enter').press('Enter')
   #|    expect(page.locator('#card-width')).to_be_focused()
@@ -349,13 +350,15 @@ let workflow =
   #|                    expect(page.locator('#card-width')).to_be_focused()
   #|                    page.locator('#distance').fill('20000')
   #|                    page.locator('#confirm').click()
-  #|                    page.locator('#trial-practice').click()
-  #|                    page.wait_for_function("() => { const t = document.querySelector('#trial-status')?.innerText || ''; return t.includes('画布边缘截断，未开始') || t.includes('至少 512 像素'); }")
-  #|                    message = page.locator('#trial-status').inner_text()
-  #|                    assert '画布边缘截断，未开始' in message or '至少 512 像素' in message, message
+  #|                    expect(page.locator('#display-gate')).to_be_visible()
+  #|                    expect(page.locator('#display-gate')).to_contain_text('显示条件不足')
+  #|                    message = page.locator('#display-gate').inner_text()
+  #|                    assert '512' in message and '视口' in message, message
+  #|                    expect(page.locator('#trial-practice')).to_be_disabled()
+  #|                    assert page.locator('#trial-status').inner_text().strip() == ''
   #|                    assert trial('contrast') is None
   #|                    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-  #|                    page.locator('#trial-status').scroll_into_view_if_needed()
+  #|                    page.locator('#display-gate').scroll_into_view_if_needed()
   #|                    screenshot('clipped-support')
   #|                    context.close()
   #|                assert not errors, errors

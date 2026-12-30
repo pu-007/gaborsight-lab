@@ -1001,8 +1001,16 @@ def run(handle, origin, destination, *, combined, historical_single,
                 shot(page, case, '00-entry')
                 activate(page, '#enter')
                 confirm(page, dpr, 500, card=300)
-                activate(page, '#trial-practice')
-                expect(page.locator('#trial-status')).to_contain_text('绘图缓冲宽高均需至少 512 像素')
+                gate = page.locator('#display-gate')
+                expect(gate).to_be_visible()
+                expect(gate).to_contain_text('显示条件不足')
+                expect(gate).to_contain_text('宽高均需至少 512 像素')
+                expect(page.locator('#result')).to_have_class('guidance')
+                assert '显示条件不足' not in page.locator('#result').inner_text()
+                expect(page.locator('#trial-phase')).to_have_text('无法开始训练')
+                if page.locator('#trial-practice').count():
+                    expect(page.locator('#trial-practice')).to_be_disabled()
+                assert page.locator('#trial-start').count() == 0
                 assert checkpoint(page) is None
                 shot(page, case, '01-window-too-small')
                 frames = {}

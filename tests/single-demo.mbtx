@@ -290,7 +290,17 @@ let workflow =
   #|        expect(page.locator('#result')).to_contain_text('输入已确认')
   #|        practice_button = page.locator('#trial-practice')
   #|        expect(practice_button).to_have_count(1)
-  #|        if practice_button.is_disabled():
+  #|        if page.locator('#display-gate').count():
+  #|            gate = page.locator('#display-gate')
+  #|            expect(gate).to_be_visible()
+  #|            expect(gate).to_contain_text('显示条件不足')
+  #|            message = gate.inner_text()
+  #|            assert '512' in message and '视口' in message, message
+  #|            expect(practice_button).to_be_disabled()
+  #|            expect(page.locator('#trial-status')).to_have_text('')
+  #|            expect(page.locator('#trial-phase')).to_have_text('无法开始训练')
+  #|            assert '显示条件不足' not in page.locator('#result').inner_text()
+  #|        elif practice_button.is_disabled():
   #|            message = page.locator('#trial-status').inner_text()
   #|            assert '512' in message and '视口' in message, message
   #|        else:

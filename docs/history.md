@@ -165,7 +165,7 @@
 
 ## 测试与独立复核
 
-单元测试（`cmd/web/history_wbtest.mbt`，`moon test --deny-warn` 当前全包 99 项通过，其中历史中心测试 9 项）覆盖：
+单元测试（`cmd/web/history_wbtest.mbt`，`moon test --deny-warn` 当前全包 110 项通过，其中历史中心测试 10 项）覆盖：
 
 - 单条完整记录：阈值、`log10_sd`、有效/错误数、反转位置与标记、阈值线；
 - 无效尝试不推进阶梯；会话内校准变化与 `calibration_epoch` 历史事实；
