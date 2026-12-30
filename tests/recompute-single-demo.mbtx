@@ -127,7 +127,15 @@ let replay =
   #|    assert all(r['stop_reason'] == stop and r['threshold_reason'] == reason for r in rows)
   #|    expected = dict(frequency_cpd=cpd, valid_count=valid, invalid_count=invalid,
   #|                    stop_reason=stop, threshold=None, threshold_reason=reason)
-  #|    assert document['result'] == expected
+  #|    result = document['result']
+  #|    contrast_keys = ('contrast_sensitivity', 'contrast_sensitivity_unit',
+  #|                     'contrast_sensitivity_source', 'contrast_sensitivity_reason')
+  #|    assert {k: v for k, v in result.items() if k not in contrast_keys} == expected
+  #|    if any(key in result for key in contrast_keys):
+  #|        assert result['contrast_sensitivity'] is None
+  #|        assert result['contrast_sensitivity_unit'] == 'contrast_sensitivity'
+  #|        assert result['contrast_sensitivity_source'].endswith('/photometry.contrast_sensitivity')
+  #|        assert result['contrast_sensitivity_reason'] == 'threshold_missing'
   #|    assert (valid, invalid, stop) == ((4, 1, 'plan_exhausted') if slot == 'a' else (0, 1, 'user_stopped'))
   #|    print(json.dumps(expected, ensure_ascii=False))
 

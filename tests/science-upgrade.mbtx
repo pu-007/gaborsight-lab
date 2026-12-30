@@ -29,6 +29,16 @@ let workflow =
   #|suffix = f':{stamp["kind"]}:{stamp["sha256"]}'
   #|revision = '1c5ae7764b2d479d2c2916fbb76e544935b936f0'
   #|
+  #|contrast_keys = ('contrast_sensitivity', 'contrast_sensitivity_unit',
+  #|                 'contrast_sensitivity_source', 'contrast_sensitivity_reason')
+  #|
+  #|def assert_legacy_result(result, original, reason):
+  #|    assert {k: v for k, v in result.items() if k not in contrast_keys} == original
+  #|    assert result.get('contrast_sensitivity') is None
+  #|    assert result.get('contrast_sensitivity_unit') == 'contrast_sensitivity'
+  #|    assert result.get('contrast_sensitivity_source') == f"pu-007/gaborsight-science@{stamp['version']}/photometry.contrast_sensitivity"
+  #|    assert result.get('contrast_sensitivity_reason') == reason
+  #|
   #|def put(key,value):
   #|    page.evaluate('([key,value]) => localStorage.setItem(key,value)', [key,value])
   #|
@@ -73,7 +83,7 @@ let workflow =
   #|            original = json.loads((old/f'{slot}.json').read_text())
   #|            raw = json.dumps(original['checkpoint'],separators=(',',':'))
   #|            doc, rows = open_read_only(prefix+slot,raw,mode+slot,slot,output/'finished')
-  #|            assert doc['result'] == original['result']
+  #|            assert_legacy_result(doc['result'], original['result'], 'threshold_missing')
   #|            assert doc['checkpoint']['trial']['attempts'] == original['checkpoint']['trial']['attempts']
   #|            assert all(row['science_revision']==revision for row in rows)
   #|        raw = (old/'a-open-checkpoint.json').read_text()
@@ -135,7 +145,8 @@ let workflow =
   #|                url = f'?mode=triplet&protocol={label}&session=a'
   #|                legacy = json.dumps(original['checkpoint'],separators=(',',':'))
   #|                reopened, rows = open_read_only(triplet_key,legacy,url,file)
-  #|                assert reopened['result']==original['result']
+  #|                assert_legacy_result(reopened['result'], original['result'],
+  #|                    'threshold_missing' if label=='control' else 'not_applicable_protocol')
   #|                assert reopened['checkpoint']['trial']['attempts']==original['checkpoint']['trial']['attempts']
   #|                assert all(r['science_revision']=='db05214ff70e81e715b5ec2ae1057fed5aa64835' for r in rows)
   #|        assert not errors,errors

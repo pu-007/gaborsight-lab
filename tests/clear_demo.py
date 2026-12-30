@@ -458,7 +458,17 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
             download_to(f'old-{mode}.csv', '导出 CSV')
             assert page.evaluate('key => localStorage.getItem(key)', key) == original
             exported = json.loads((dest / f'old-{mode}.json').read_text())
-            assert exported['result'] == old['result']
+            contrast_keys = ('contrast_sensitivity', 'contrast_sensitivity_unit',
+                             'contrast_sensitivity_source', 'contrast_sensitivity_reason')
+            result = dict(exported['result'])
+            for key in contrast_keys:
+                result.pop(key, None)
+            assert result == old['result']
+            if 'contrast_sensitivity_reason' in exported['result']:
+                expected_reason = ('threshold_missing' if mode == 'control'
+                                   else 'not_applicable_protocol')
+                assert exported['result']['contrast_sensitivity'] is None
+                assert exported['result']['contrast_sensitivity_reason'] == expected_reason
             assert exported['checkpoint']['trial']['attempts'] == old['checkpoint']['trial']['attempts']
             tab_to(page, page.get_by_role('link', name='返回当前构建的会话', exact=True))
             page.keyboard.press('Enter')
