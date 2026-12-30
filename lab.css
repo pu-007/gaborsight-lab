@@ -96,6 +96,19 @@ button, input, summary, #session-result { scroll-margin-block: 1rem; }
   .tools { width: 100%; justify-content: space-between; }
 }
 
+.first-visit { display: block; margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid #cedad5; border-radius: 14px; background: #fff; }
+.first-visit h2 { margin: .2rem 0 .5rem; font-size: 1.15rem; }
+.first-visit p, .first-visit li { color: #465e60; font-size: .93rem; line-height: 1.6; }
+.first-visit p { margin: .45rem 0; }
+.first-visit .quick-actions { display: flex; flex-wrap: wrap; gap: .55rem .7rem; margin: .8rem 0; }
+.first-visit .quick-actions a { display: inline-block; padding: .35rem .7rem; border: 1px solid #9bb5ae; border-radius: 8px; background: #f7faf8; color: #155d52; font-weight: 600; text-decoration: none; }
+.first-visit .quick-actions a:hover { background: #deece7; }
+.first-visit summary { cursor: pointer; color: #164643; font-weight: 600; }
+.first-visit details summary:focus-visible { outline: 3px solid #b5582d; outline-offset: 3px; }
+.first-visit ul { margin: .4rem 0 .6rem; padding-left: 1.2rem; }
+footer p { margin: 0 0 .35rem; font-size: .9rem; }
+footer p:last-child { margin-bottom: 0; }
+
 .clear-answer { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 1.5rem; text-align: center; background: #bcbcbc; color: #142f34; font-size: clamp(1rem, 2.5vw, 1.5rem); }
 
 /* Experiment configuration page and in-session snapshot summary */

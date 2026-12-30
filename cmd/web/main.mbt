@@ -343,6 +343,7 @@ fn lab(
             ]),
             @html.section([interval(s, first=true), interval(s, first=false)]),
             @html.button(on_click=emit(Swap), "交换时段顺序"),
+            first_visit_guide(),
           ]
         },
         training_links(),
@@ -568,7 +569,7 @@ fn lab(
             ]
           None => []
         },
-        @html.footer("本应用不提供医学评估。"),
+        site_footer(),
       ],
     )
   })

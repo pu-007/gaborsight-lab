@@ -22,16 +22,20 @@ jobs:
           moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
       - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx tests/legacy_registry.mbtx tests/modes-browser.mbtx scripts/science-stamp.mbtx
-      - run: moon fmt --check scripts/release.mbtx
+      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
+      - run: moon test scripts/build-site.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
       - run: moon build
+      - run: moonx scripts/build-site.mbtx --output _site --commit "$GITHUB_SHA"
       - run: moon test --deny-warn
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.66.0
       - run: python -m playwright install --with-deps chromium
+      - name: Public static-site subpath smoke
+        run: python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --smoke --expect-commit "$GITHUB_SHA"
       - run: python tests/preview.py
       - name: Single-target training and download replay
         run: |

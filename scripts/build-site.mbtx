@@ -1,0 +1,368 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let repository = "https://github.com/pu-007/gaborsight-lab"
+
+///|
+let docs_url = "https://github.com/pu-007/gaborsight-lab/blob/main/README.md"
+
+///|
+fn is_hex_digit(c : Char) -> Bool {
+  (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
+///|
+fn valid_commit_text(text : String) -> Bool {
+  !text.is_empty() &&
+  text.length() <= 64 &&
+  text.iter().all(c => c == '-' || is_hex_digit(c) || (c >= 'a' && c <= 'z'))
+}
+
+///|
+fn valid_version(version : String) -> Bool {
+  let parts = version.split(".").collect()
+  parts.length() == 3 &&
+  parts.all(part => {
+    let text = part.to_owned()
+    !text.is_empty() && text.iter().all(c => c.is_ascii_digit())
+  })
+}
+
+///|
+fn manifest_version(text : String) -> String raise {
+  let versions = text
+    .split("\n")
+    .filter_map(line => {
+      guard line.trim().strip_prefix("version = \"") is Some(field) else {
+        return None
+      }
+      field.strip_suffix("\"").map(value => value.to_owned())
+    })
+    .collect()
+  guard versions is [version] && valid_version(version) else {
+    fail("Expected one explicit Lab version in moon.mod.")
+  }
+  version
+}
+
+///|
+fn stamp_values(text : String) -> (String, String) raise {
+  let mut version = ""
+  let mut sha256 = ""
+  for line in text.split("\n") {
+    let parts = line.split("\"").collect()
+    if parts.length() >= 3 {
+      let label = parts[0].to_owned().trim()
+      if label == "version:" && version.is_empty() {
+        version = parts[1].to_owned()
+      } else if label == "sha256:" && sha256.is_empty() {
+        sha256 = parts[1].to_owned()
+      }
+    }
+  }
+  guard valid_version(version) else {
+    fail("Cannot read the checked-in Science version stamp.")
+  }
+  guard sha256.length() == 64 && sha256.iter().all(is_hex_digit) else {
+    fail("Cannot read the checked-in Science ZIP SHA-256 stamp.")
+  }
+  (version, sha256)
+}
+
+///|
+fn rewrite_index(text : String) -> String raise {
+  let old = "<script defer src=\"_build/js/debug/build/cmd/web/web.js\"></script>"
+  let replacement = "<script defer src=\"build-info.js\"></script>\n  <script defer src=\"web.js\"></script>"
+  let parts = text.split(old).collect()
+  guard parts.length() == 2 else {
+    fail("index.html must reference the compiled Lab entry exactly once.")
+  }
+  let html = parts[0].to_owned() + replacement + parts[1].to_owned()
+  guard !html.contains("src=\"/") && !html.contains("href=\"/") else {
+    fail("Static index.html must not use root-absolute asset paths.")
+  }
+  guard !html.contains("_build/") else {
+    fail("Static index.html still references _build.")
+  }
+  html
+}
+
+///|
+fn strip_sourcemap(text : String) -> String {
+  let output = StringBuilder()
+  let lines = text
+    .split("\n")
+    .filter(line => !line.to_owned().has_prefix("//# sourceMappingURL="))
+    .collect()
+  for index, line in lines {
+    if index > 0 {
+      output.write_string("\n")
+    }
+    output.write_string(line.to_owned())
+  }
+  output.to_string()
+}
+
+///|
+async fn list_files(dir : String, prefix : String) -> Array[String] {
+  let output : Array[String] = []
+  for name in @fs.readdir(dir, sort=true) {
+    let path = "\{dir}/\{name}"
+    let relative = if prefix.is_empty() { name } else { "\{prefix}/\{name}" }
+    match @fs.kind(path, follow_symlink=false) {
+      Directory =>
+        for nested in list_files(path, relative) {
+          output.push(nested)
+        }
+      Regular => output.push(relative)
+      _ => fail("Static site contains a non-regular entry: \{relative}")
+    }
+  }
+  output
+}
+
+///|
+async fn copy_file(source : String, target : String) -> Unit {
+  guard @fs.exists(source) else { fail("Missing required file: \{source}") }
+  @fs.write_binary(target, @fs.read_binary(source))
+}
+
+///|
+fn parse_args(args : ArrayView[String]) -> (String, String) raise {
+  let mut output = "_site"
+  let mut commit = ""
+  let mut index = 0
+  while index < args.length() {
+    match args[index] {
+      "--output" => {
+        guard index + 1 < args.length() else {
+          fail("--output requires a directory.")
+        }
+        output = args[index + 1]
+        index += 2
+      }
+      "--commit" => {
+        guard index + 1 < args.length() else {
+          fail("--commit requires a value.")
+        }
+        commit = args[index + 1]
+        index += 2
+      }
+      _ =>
+        fail(
+          "Usage: moonx scripts/build-site.mbtx [--output DIR] [--commit SHA]",
+        )
+    }
+  }
+  (output, commit)
+}
+
+///|
+async fn git_value(args : Array[String]) -> String {
+  let result = @process.run(
+    "git",
+    args,
+    stdin=Empty,
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code == 0 {
+    result.stdout_text().trim().to_owned()
+  } else {
+    ""
+  }
+}
+
+///|
+async fn resolve_commit(requested : String) -> String {
+  if !requested.is_empty() {
+    guard valid_commit_text(requested) else {
+      fail("--commit must be a short Git SHA, a label, or 'local'.")
+    }
+    return requested
+  }
+  if @env.get_env_var("GITHUB_SHA") is Some(sha) && valid_commit_text(sha) {
+    return sha
+  }
+  let head = git_value(["rev-parse", "HEAD"])
+  if head.length() == 40 && head.iter().all(is_hex_digit) {
+    let status = git_value(["status", "--porcelain"])
+    if status.is_empty() {
+      head
+    } else {
+      head + "-dirty"
+    }
+  } else {
+    "local"
+  }
+}
+
+///|
+async fn validate_output(output : String) -> Unit {
+  guard !output.is_empty() &&
+    output != "." &&
+    output != "/" &&
+    !output.contains("..") else {
+    fail("Refusing an unsafe static site output path: \{output}")
+  }
+  guard !@fs.exists("\{output}/moon.mod") && !@fs.exists("\{output}/.git") else {
+    fail("Refusing to write the static site over a repository: \{output}")
+  }
+}
+
+///|
+fn check_public_text(name : String, text : String) -> Unit raise {
+  for
+    needle in [
+      "C:\\Users\\", "C:/Users/", "/mnt/c/Users/", "/var/tmp/", "file:///", "sourceMappingURL=",
+    ] {
+    guard !text.contains(needle) else {
+      fail(
+        "Static site file \{name} contains a forbidden local reference: \{needle}",
+      )
+    }
+  }
+}
+
+///|
+async fn main {
+  guard @fs.exists("moon.mod") && @fs.exists("index.html") else {
+    fail("Run scripts/build-site.mbtx from the Lab repository root.")
+  }
+  let (output, requested_commit) = parse_args(@env.args()[1:])
+  validate_output(output)
+  let manifest = @fs.read_text("moon.mod")
+  guard manifest.contains("name = \"pu-007/gaborsight-lab\"") else {
+    fail("moon.mod does not identify pu-007/gaborsight-lab.")
+  }
+  let lab_version = manifest_version(manifest)
+  let (science_version, science_sha256) = stamp_values(
+    @fs.read_text("cmd/web/science_stamp.mbt"),
+  )
+  let commit = resolve_commit(requested_commit)
+  let built_js = "_build/js/debug/build/cmd/web/web.js"
+  guard @fs.exists(built_js) && @fs.file_size(built_js) > 0 else {
+    fail("Compiled Lab entry is missing; run moon build first.")
+  }
+  let index_source = @fs.read_text("index.html")
+  let index_html = rewrite_index(index_source)
+  let web_js = strip_sourcemap(@fs.read_text(built_js))
+  guard web_js.length() > 0 else { fail("Compiled Lab entry is empty.") }
+  let info : Json = {
+    "app": "GaborSight Lab",
+    "lab_version": lab_version,
+    "science_version": science_version,
+    "science_source": "registry",
+    "science_sha256": science_sha256,
+    "commit": commit,
+    "repository": repository,
+    "docs": docs_url,
+    "kind": "github-pages-static",
+  }
+  let build_info =
+    $|/* Generated by scripts/build-site.mbtx for the public static site. */
+    $|globalThis.GABORSIGHT_BUILD_INFO = Object.freeze({
+    $|  labVersion: \{Json::string(lab_version).stringify()},
+    $|  scienceVersion: \{Json::string(science_version).stringify()},
+    $|  scienceSha256: \{Json::string(science_sha256).stringify()},
+    $|  commit: \{Json::string(commit).stringify()},
+    $|  repository: \{Json::string(repository).stringify()},
+    $|  docs: \{Json::string(docs_url).stringify()}
+    $|});
+    $|
+  let third_party =
+    $|# 第三方来源与许可（静态站点）
+    $|
+    $|本静态站点由 GaborSight Lab \{lab_version}（提交 `\{commit}`）构建，包含 MoonBit 编译后的 JavaScript 和 CSS；不包含源码工作树、测试夹具或任何用户训练数据。
+    $|
+    $|- **GaborSight Lab**：MIT，见 `LICENSE`。
+    $|- **GaborSight Science \{science_version}**：同一作者的 MIT MoonBit 库，注册表 ZIP SHA-256 `\{science_sha256}`；许可副本见 `third-party/science-LICENSE.txt`，源码见 <https://github.com/pu-007/gaborsight-science>。
+    $|- **Rabbita 0.18.0**：Apache License 2.0，源码与声明见 <https://github.com/moonbit-community/rabbita>；许可副本见 `third-party/rabbita-LICENSE.txt`。
+    $|- **MoonBit 工具链与标准库**：由开发者从官方安装，不在仓库内重新分发；编译产物包含运行时片段。
+    $|
+    $|完整说明与更新规则见 <https://github.com/pu-007/gaborsight-lab/blob/main/docs/third-party.md>。应用不上传训练记录；静态托管方可能保留访问日志。同一 github.io 账号下的项目共享源，请勿在本应用保存真实身份信息。
+    $|
+  if @fs.exists(output) {
+    @fs.remove(output, recursive=true)
+  }
+  @fs.mkdir(output)
+  @fs.mkdir("\{output}/third-party")
+  @fs.write_text("\{output}/index.html", index_html)
+  @fs.write_text("\{output}/build-info.js", build_info)
+  @fs.write_text("\{output}/web.js", web_js)
+  @fs.write_text("\{output}/version.json", info.stringify(indent=2) + "\n")
+  @fs.write_text("\{output}/THIRD-PARTY.md", third_party)
+  copy_file("lab.css", "\{output}/lab.css")
+  copy_file("history.css", "\{output}/history.css")
+  copy_file("LICENSE", "\{output}/LICENSE")
+  copy_file(
+    ".mooncakes/pu-007/gaborsight-science/LICENSE",
+    "\{output}/third-party/science-LICENSE.txt",
+  )
+  copy_file(
+    "docs/licenses/Apache-2.0.txt",
+    "\{output}/third-party/rabbita-LICENSE.txt",
+  )
+  let actual = list_files(output, "")
+  let expected = [
+    "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "index.html", "lab.css",
+    "third-party/rabbita-LICENSE.txt", "third-party/science-LICENSE.txt", "version.json",
+    "web.js",
+  ]
+  let actual_sorted = actual.copy()..sort()
+  let expected_sorted = expected.copy()..sort()
+  guard actual_sorted == expected_sorted else {
+    fail(
+      "Static site file list differs from the allowlist: \{actual_sorted.join(", ")}",
+    )
+  }
+  for
+    file in [
+      "index.html", "build-info.js", "version.json", "THIRD-PARTY.md", "web.js",
+      "lab.css", "history.css",
+    ] {
+    check_public_text(file, @fs.read_text("\{output}/\{file}"))
+  }
+  let mut bytes : Int64 = 0
+  for file in actual {
+    bytes += @fs.file_size("\{output}/\{file}")
+  }
+  println(
+    "Built \{output}: \{actual.length()} files, \{bytes} bytes, Lab \{lab_version}, Science \{science_version}, commit \{commit}.",
+  )
+}
+
+///|
+test "manifest and stamp parsing" {
+  assert_eq(
+    manifest_version("name = \"pu-007/gaborsight-lab\"\nversion = \"0.6.0\"\n"),
+    "0.6.0",
+  )
+  let (version, sha) = stamp_values(
+    "let compiled_science = Some({\n  artifact: Some({\n    version: \"0.6.0\",\n    kind: \"registry\",\n    sha256: \"3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc\",\n  }),\n})\n",
+  )
+  assert_eq(version, "0.6.0")
+  assert_eq(sha.length(), 64)
+  assert_true(valid_commit_text("12fa03529962718606214f534bcd47a3a263fad4"))
+  assert_true(valid_commit_text("local-dirty"))
+  assert_false(valid_commit_text("../escape"))
+}
+
+///|
+test "index rewrite and sourcemap stripping" {
+  let html = rewrite_index(
+    "<html><head><script defer src=\"_build/js/debug/build/cmd/web/web.js\"></script></head></html>",
+  )
+  assert_true(html.contains("src=\"build-info.js\""))
+  assert_true(html.contains("src=\"web.js\""))
+  assert_false(html.contains("_build/"))
+  let js = strip_sourcemap("let a = 1;\n//# sourceMappingURL=web.js.map\n")
+  assert_eq(js, "let a = 1;\n")
+}
