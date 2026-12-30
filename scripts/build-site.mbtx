@@ -2,6 +2,8 @@
 import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 }
@@ -111,13 +113,13 @@ fn strip_sourcemap(text : String) -> String {
 }
 
 ///|
-/// Explicit output allowlist for the 12 base files. The gallery entry files and
-/// manifest-listed assets below add the other 21 files; expected names are
-/// never derived from a directory enumeration.
+/// Explicit output allowlist for the 12 base files. Gallery entry files and
+/// the 17 reviewed gallery assets below add the other 21 files; expected names
+/// are never derived from a directory enumeration or from the manifest.
 let base_site_files : Array[String] = [
-  "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "home.css",
-  "index.html", "lab.css", "ui-tokens.css", "third-party/rabbita-LICENSE.txt",
-  "third-party/science-LICENSE.txt", "version.json", "web.js",
+  "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "home.css", "index.html",
+  "lab.css", "ui-tokens.css", "third-party/rabbita-LICENSE.txt", "third-party/science-LICENSE.txt",
+  "version.json", "web.js",
 ]
 
 ///|
@@ -125,8 +127,25 @@ let base_site_files : Array[String] = [
 /// manifest. `gallery/assets/manifest.json` is included here and is also the
 /// controlled resource list for the 17 gallery assets.
 let gallery_entry_files : Array[String] = [
-  "gallery/assets/manifest.json", "gallery/gallery.css", "gallery/gallery.js",
-  "gallery/index.html",
+  "gallery/assets/manifest.json", "gallery/gallery.css", "gallery/gallery.js", "gallery/index.html",
+]
+
+///|
+/// Independent reviewed allowlist for the 17 gallery manifest assets. The
+/// checked-in manifest must list exactly these paths and the built output must
+/// contain each file with the manifest's byte count and SHA-256. Renaming an
+/// asset and updating only the manifest path is rejected because HTML/JS/CSS
+/// still reference the reviewed path and this list stays independent.
+let gallery_asset_files : Array[String] = [
+  "gallery/assets/branding/gaborsight-lab.png", "gallery/assets/branding/gaborsight-science.png",
+  "gallery/assets/branding/gaborsight-workspace.png", "gallery/assets/experiments/clear-contrast.webp",
+  "gallery/assets/experiments/crowding-frame.webp", "gallery/assets/experiments/moving-frame.webp",
+  "gallery/assets/experiments/single-frame.webp", "gallery/assets/experiments/triplet-preview.png",
+  "gallery/assets/figures/benchmark-scaling.svg", "gallery/assets/figures/csf-synthetic.svg",
+  "gallery/assets/figures/lab-history-trend.webp", "gallery/assets/figures/staircase-robustness.svg",
+  "gallery/assets/figures/staircase-trajectory.svg", "gallery/assets/figures/weibull-curves.svg",
+  "gallery/assets/gabor/science-gabor-2cpd-0deg.png", "gallery/assets/gabor/science-gabor-2p5cpd-30deg.png",
+  "gallery/assets/gabor/science-gabor-4cpd-90deg.png",
 ]
 
 ///|
@@ -136,7 +155,10 @@ fn valid_relative_asset_path(path : String) -> Bool {
   !path.contains("\\") &&
   !path.contains("..") &&
   !path.contains("//") &&
-  path.split("/").collect().all(part => {
+  path
+  .split("/")
+  .collect()
+  .all(part => {
     let name = part.to_owned()
     !name.is_empty() && name != "." && name != ".."
   })
@@ -173,6 +195,118 @@ fn manifest_asset_files(manifest_text : String) -> Array[String] raise {
 }
 
 ///|
+/// Parsed manifest entry with the reviewed per-file size and SHA-256.
+struct ManifestAsset {
+  path : String
+  bytes : Int64
+  sha256 : String
+}
+
+///|
+/// Strict manifest parser used for output verification: every asset must have
+/// a safe unique relative path plus numeric bytes and a 64-hex SHA-256.
+fn manifest_entries(manifest_text : String) -> Array[ManifestAsset] raise {
+  let parsed : Json = @json.parse(manifest_text)
+  guard parsed is { "assets": Array(assets), .. } else {
+    fail("gallery/assets/manifest.json must contain an assets array.")
+  }
+  guard !assets.is_empty() else {
+    fail("gallery/assets/manifest.json must list controlled assets.")
+  }
+  let entries : Array[ManifestAsset] = []
+  for asset in assets {
+    guard asset
+      is {
+        "path": String(path),
+        "bytes": Number(bytes, ..),
+        "sha256": String(sha),
+        ..
+      } else {
+      fail(
+        "Each gallery manifest asset must have string path, numeric bytes and string sha256.",
+      )
+    }
+    guard valid_relative_asset_path(path) else {
+      fail("Unsafe gallery manifest asset path: \{path}")
+    }
+    guard sha.length() == 64 && sha.iter().all(is_hex_digit) else {
+      fail("Invalid gallery manifest sha256 for \{path}")
+    }
+    let size = bytes.to_int64()
+    guard size >= 0 && size.to_double() == bytes else {
+      fail("Invalid gallery manifest byte count for \{path}")
+    }
+    entries.push({
+      path: "gallery/assets/" + path,
+      bytes: size,
+      sha256: sha.to_lower(),
+    })
+  }
+  let paths = entries.map(entry => entry.path)
+  paths.sort()
+  for index in 1..<paths.length() {
+    guard paths[index - 1] != paths[index] else {
+      fail("Duplicate gallery manifest asset path: \{paths[index]}")
+    }
+  }
+  entries
+}
+
+///|
+fn expected_site_files() -> Array[String] {
+  let expected : Array[String] = []
+  for file in base_site_files {
+    expected.push(file)
+  }
+  for file in gallery_entry_files {
+    expected.push(file)
+  }
+  for file in gallery_asset_files {
+    expected.push(file)
+  }
+  expected.sort()
+  expected
+}
+
+///|
+fn sha256_hex(data : Bytes) -> String {
+  @hex.encode(@sha256.sum256(data)).to_lower()
+}
+
+///|
+/// Extract local `assets/...` references from HTML, CSS or JS text.
+fn asset_tokens(text : String) -> Array[String] {
+  let tokens : Array[String] = []
+  let parts = text.split("assets/").collect()
+  for index in 1..<parts.length() {
+    let tail = parts[index]
+    let token = StringBuilder()
+    token.write_string("assets/")
+    for c in tail {
+      if c == '"' ||
+        c == '\'' ||
+        c == ')' ||
+        c == ' ' ||
+        c == '\n' ||
+        c == '\r' ||
+        c == '\t' ||
+        c == '?' ||
+        c == '#' ||
+        c == '>' ||
+        c == '<' ||
+        c == ',' ||
+        c == ';' ||
+        c == '`' {
+        break
+      }
+      token.write_char(c)
+    }
+    tokens.push(token.to_string())
+  }
+  tokens
+}
+
+///|
 fn contains_name(names : Array[String], target : String) -> Bool {
   for name in names {
     if name == target {
@@ -183,7 +317,10 @@ fn contains_name(names : Array[String], target : String) -> Bool {
 }
 
 ///|
-fn names_missing(actual : Array[String], expected : Array[String]) -> Array[String] {
+fn names_missing(
+  actual : Array[String],
+  expected : Array[String],
+) -> Array[String] {
   let missing : Array[String] = []
   for name in expected {
     if !contains_name(actual, name) {
@@ -245,9 +382,17 @@ async fn copy_file(source : String, target : String) -> Unit {
 }
 
 ///|
-fn parse_args(args : ArrayView[String]) -> (String, String) raise {
+struct BuildArgs {
+  output : String
+  commit : String
+  verify_only : String?
+}
+
+///|
+fn parse_args(args : ArrayView[String]) -> BuildArgs raise {
   let mut output = "_site"
   let mut commit = ""
+  let mut verify_only : String? = None
   let mut index = 0
   while index < args.length() {
     match args[index] {
@@ -265,13 +410,20 @@ fn parse_args(args : ArrayView[String]) -> (String, String) raise {
         commit = args[index + 1]
         index += 2
       }
+      "--verify" => {
+        guard index + 1 < args.length() else {
+          fail("--verify requires a built site directory.")
+        }
+        verify_only = Some(args[index + 1])
+        index += 2
+      }
       _ =>
         fail(
-          "Usage: moonx scripts/build-site.mbtx [--output DIR] [--commit SHA]",
+          "Usage: moonx scripts/build-site.mbtx [--output DIR] [--commit SHA] [--verify DIR]",
         )
     }
   }
-  (output, commit)
+  { output, commit, verify_only, }
 }
 
 ///|
@@ -343,11 +495,128 @@ fn check_public_text(name : String, text : String) -> Unit raise {
 }
 
 ///|
+/// Verify the actual to-be-uploaded directory: independent path allowlist,
+/// manifest path agreement, per-item bytes/SHA-256, local reference integrity
+/// and manifest-asset reachability. Never counts files alone.
+async fn verify_site(output : String) -> Unit {
+  guard @fs.exists(output) &&
+    @fs.kind(output, follow_symlink=false) is Directory else {
+    fail("Static site output directory does not exist: \{output}")
+  }
+  guard !@fs.exists("\{output}/moon.mod") && !@fs.exists("\{output}/.git") else {
+    fail("Refusing to verify a repository as a static site: \{output}")
+  }
+  let actual = list_files(output, "")
+  actual.sort()
+  let expected = expected_site_files()
+  guard actual == expected else {
+    let missing = names_missing(actual, expected)
+    let unexpected = names_missing(expected, actual)
+    fail(
+      "Built static site differs from the independent 33-file allowlist. missing: [\{missing.join(", ")}]; unexpected: [\{unexpected.join(", ")}]",
+    )
+  }
+  let manifest_text = @fs.read_text("\{output}/gallery/assets/manifest.json")
+  let entries = manifest_entries(manifest_text)
+  let manifest_paths = entries.map(entry => entry.path)
+  manifest_paths.sort()
+  let expected_manifest = gallery_asset_files.copy()
+  expected_manifest.sort()
+  let manifest_missing = names_missing(manifest_paths, expected_manifest)
+  let manifest_unexpected = names_missing(expected_manifest, manifest_paths)
+  guard manifest_missing.is_empty() && manifest_unexpected.is_empty() else {
+    fail(
+      "Built manifest differs from the independent 17-asset allowlist. missing: [\{manifest_missing.join(", ")}]; unexpected: [\{manifest_unexpected.join(", ")}]",
+    )
+  }
+  for entry in entries {
+    let full = "\{output}/\{entry.path}"
+    guard @fs.exists(full) && @fs.kind(full, follow_symlink=false) is Regular else {
+      fail("Built manifest asset is missing: \{entry.path}")
+    }
+    let actual_bytes = @fs.file_size(full)
+    guard actual_bytes == entry.bytes else {
+      fail(
+        "Built manifest byte count mismatch for \{entry.path}: manifest \{entry.bytes}, actual \{actual_bytes}",
+      )
+    }
+    let actual_hash = sha256_hex(@fs.read_binary(full))
+    guard actual_hash == entry.sha256 else {
+      fail(
+        "Built manifest sha256 mismatch for \{entry.path}: manifest \{entry.sha256}, actual \{actual_hash}",
+      )
+    }
+  }
+  let gallery_files = [
+    "gallery/index.html", "gallery/gallery.js", "gallery/gallery.css",
+  ]
+  let texts : Array[(String, String)] = []
+  let combined = StringBuilder()
+  for name in gallery_files {
+    let full = "\{output}/\{name}"
+    guard @fs.exists(full) else {
+      fail("Built static site is missing required gallery file: \{name}")
+    }
+    let text = @fs.read_text(full)
+    texts.push((name, text))
+    combined.write_string(text)
+    combined.write_string("\n")
+  }
+  for pair in texts {
+    let name = pair.0
+    let text = pair.1
+    for token in asset_tokens(text) {
+      guard valid_relative_asset_path(token) else {
+        fail("Unsafe gallery asset reference in \{name}: \{token}")
+      }
+      let full = "\{output}/gallery/\{token}"
+      guard @fs.exists(full) && @fs.kind(full, follow_symlink=false) is Regular else {
+        fail(
+          "Built gallery file \{name} references a missing asset: gallery/\{token}",
+        )
+      }
+    }
+  }
+  let combined_text = combined.to_string()
+  for path in gallery_asset_files {
+    let relative = path[8:].to_owned()
+    guard combined_text.contains(relative) else {
+      fail(
+        "Built manifest asset is not referenced by gallery HTML, JavaScript or CSS: \{path}",
+      )
+    }
+  }
+  let root_html = @fs.read_text("\{output}/index.html")
+  for name in ["build-info.js", "web.js"] {
+    guard root_html.contains("src=\"\{name}\"") else {
+      fail("Built index.html does not reference \{name}")
+    }
+  }
+  for name in ["ui-tokens.css", "lab.css", "history.css", "home.css"] {
+    guard root_html.contains("href=\"\{name}\"") else {
+      fail("Built index.html does not reference \{name}")
+    }
+  }
+}
+
+///|
 async fn main {
+  let build_args = parse_args(@env.args()[1:])
+  match build_args.verify_only {
+    Some(directory) => {
+      verify_site(directory)
+      println(
+        "Verified \{directory}: \{expected_site_files().length()} files, manifest hashes, references and reachability.",
+      )
+      return
+    }
+    None => ()
+  }
   guard @fs.exists("moon.mod") && @fs.exists("index.html") else {
     fail("Run scripts/build-site.mbtx from the Lab repository root.")
   }
-  let (output, requested_commit) = parse_args(@env.args()[1:])
+  let output = build_args.output
+  let requested_commit = build_args.commit
   validate_output(output)
   let manifest = @fs.read_text("moon.mod")
   guard manifest.contains("name = \"pu-007/gaborsight-lab\"") else {
@@ -402,8 +671,19 @@ async fn main {
     $|
   let gallery_manifest_text = @fs.read_text("gallery/assets/manifest.json")
   let manifest_assets = manifest_asset_files(gallery_manifest_text)
+  let manifest_sorted = manifest_assets.copy()
+  manifest_sorted.sort()
+  let fixed_manifest = gallery_asset_files.copy()
+  fixed_manifest.sort()
+  let manifest_missing = names_missing(manifest_sorted, fixed_manifest)
+  let manifest_unexpected = names_missing(fixed_manifest, manifest_sorted)
+  guard manifest_missing.is_empty() && manifest_unexpected.is_empty() else {
+    fail(
+      "Gallery manifest differs from the independent reviewed asset allowlist. missing: [\{manifest_missing.join(", ")}]; unexpected: [\{manifest_unexpected.join(", ")}]",
+    )
+  }
   let expected_gallery = gallery_entry_files.copy()
-  for file in manifest_assets {
+  for file in gallery_asset_files {
     expected_gallery.push(file)
   }
   expected_gallery.sort()
@@ -418,18 +698,13 @@ async fn main {
     ("LICENSE", "LICENSE"),
     ("docs/licenses/Apache-2.0.txt", "third-party/rabbita-LICENSE.txt"),
     (
-      ".mooncakes/pu-007/gaborsight-science/LICENSE",
-      "third-party/science-LICENSE.txt",
+      ".mooncakes/pu-007/gaborsight-science/LICENSE", "third-party/science-LICENSE.txt",
     ),
   ]
   for (source, _) in copy_sources {
     guard @fs.exists(source) else { fail("Missing required file: \{source}") }
   }
-  let expected = base_site_files.copy()
-  for file in expected_gallery {
-    expected.push(file)
-  }
-  expected.sort()
+  let expected = expected_site_files()
   for index in 1..<expected.length() {
     guard expected[index - 1] != expected[index] else {
       fail("Duplicate static site allowlist entry: \{expected[index]}")
@@ -486,6 +761,8 @@ async fn main {
       check_public_text(file, @fs.read_text("\{output}/\{file}"))
     }
   }
+  errdefer @fs.remove(output, recursive=true)
+  verify_site(output)
   let mut bytes : Int64 = 0
   for file in actual {
     bytes += @fs.file_size("\{output}/\{file}")
@@ -527,13 +804,10 @@ test "index rewrite and sourcemap stripping" {
 test "controlled gallery allowlist from manifest" {
   let manifest =
     #|{"assets":[{"path":"figures/b.svg"},{"path":"branding/a.png"}]}
-  assert_eq(
-    manifest_asset_files(manifest),
-    ["gallery/assets/figures/b.svg", "gallery/assets/branding/a.png"],
-  )
-  let escaped = manifest_asset_files(
-    "{\"assets\":[{\"path\":\"../escape\"}]}",
-  ) catch {
+  assert_eq(manifest_asset_files(manifest), [
+    "gallery/assets/figures/b.svg", "gallery/assets/branding/a.png",
+  ])
+  let escaped = manifest_asset_files("{\"assets\":[{\"path\":\"../escape\"}]}") catch {
     _ => []
   }
   assert_eq(escaped.length(), 0)
@@ -543,9 +817,7 @@ test "controlled gallery allowlist from manifest" {
     _ => []
   }
   assert_eq(duplicate.length(), 0)
-  let malformed = manifest_asset_files(
-    "{\"assets\":[{\"path\":1}]}",
-  ) catch {
+  let malformed = manifest_asset_files("{\"assets\":[{\"path\":1}]}") catch {
     _ => []
   }
   assert_eq(malformed.length(), 0)
@@ -553,6 +825,43 @@ test "controlled gallery allowlist from manifest" {
   assert_eq(empty.length(), 0)
   assert_eq(base_site_files.length(), 12)
   assert_eq(gallery_entry_files.length(), 4)
+  assert_eq(gallery_asset_files.length(), 17)
+  assert_eq(expected_site_files().length(), 33)
+}
+
+///|
+test "manifest entries require bytes and sha256" {
+  let good =
+    #|{"assets":[{"path":"figures/a.svg","bytes":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}
+  let entries = manifest_entries(good)
+  assert_eq(entries.length(), 1)
+  assert_eq(entries[0].path, "gallery/assets/figures/a.svg")
+  assert_eq(entries[0].bytes, 3)
+  assert_eq(
+    sha256_hex(b"abc"),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  )
+  let missing_hash = manifest_entries(
+    "{\"assets\":[{\"path\":\"figures/a.svg\",\"bytes\":3}]}",
+  ) catch {
+    _ => []
+  }
+  assert_eq(missing_hash.length(), 0)
+  let bad_bytes = manifest_entries(
+    "{\"assets\":[{\"path\":\"figures/a.svg\",\"bytes\":-1,\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}]}",
+  ) catch {
+    _ => []
+  }
+  assert_eq(bad_bytes.length(), 0)
+}
+
+///|
+test "asset reference extraction trims delimiters" {
+  let html =
+    #|<img src="assets/figures/a.svg"><a data-src='assets/gabor/b.png'>x</a><style>url(assets/c.webp)</style>
+  assert_eq(asset_tokens(html), [
+    "assets/figures/a.svg", "assets/gabor/b.png", "assets/c.webp",
+  ])
 }
 
 ///|

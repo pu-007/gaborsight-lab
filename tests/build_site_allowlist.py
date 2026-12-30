@@ -117,6 +117,43 @@ def combined(result):
     return (result.stdout + '\n' + result.stderr).strip()
 
 
+def run_verify(site, moonx):
+    return subprocess.run(
+        [moonx, str(REPO / 'scripts/build-site.mbtx'), '--verify', str(site)],
+        cwd=REPO, text=True, capture_output=True, timeout=180,
+        env={**os.environ, 'NO_COLOR': '1'})
+
+
+def expect_verify_failure(site, moonx, needles, label):
+    result = run_verify(site, moonx)
+    if result.returncode == 0:
+        raise AssertionError(
+            f'{label}: --verify unexpectedly succeeded:\n{combined(result)}')
+    text = combined(result)
+    for needle in needles:
+        if needle not in text:
+            raise AssertionError(
+                f'{label}: missing {needle!r} in verification output:\n{text}')
+    return text
+
+
+def mutate_rename_manifest(site, target):
+    shutil.copytree(site, target)
+    old = target / 'gallery/assets/figures/csf-synthetic.svg'
+    new = target / 'gallery/assets/figures/csf-synthetic-renamed.svg'
+    if not old.exists():
+        raise AssertionError(f'missing fixture asset: {old}')
+    old.rename(new)
+    manifest = target / 'gallery/assets/manifest.json'
+    original = manifest.read_text(encoding='utf-8')
+    updated = original.replace('"figures/csf-synthetic.svg"',
+                               '"figures/csf-synthetic-renamed.svg"')
+    if updated == original:
+        raise AssertionError('manifest path figures/csf-synthetic.svg not found')
+    manifest.write_text(updated, encoding='utf-8')
+    return target
+
+
 def fresh_case(tmp, template, name):
     case = tmp / name
     shutil.copytree(template, case)
@@ -154,7 +191,8 @@ def run_cases(moonx):
         if result.returncode != 0:
             raise AssertionError(
                 f'clean build failed ({result.returncode}):\n{combined(result)}')
-        files = site_files(case / '_site')
+        clean_site = case / '_site'
+        files = site_files(clean_site)
         if files != EXPECTED_FILES:
             raise AssertionError(
                 f'clean build file list differs:\nmissing: '
@@ -216,6 +254,26 @@ def run_cases(moonx):
             'equal-count wrong path')
         passed.append('equal-count wrong asset path rejected')
 
+        # 5b. Rename the source asset AND update only the manifest path while
+        # leaving gallery HTML untouched: the reviewed manifest allowlist and
+        # source allowlist must reject it before output is written.
+        case = fresh_case(tmp, template, 'replaced-path-manifest')
+        old = case / 'gallery/assets/figures/csf-synthetic.svg'
+        new = case / 'gallery/assets/figures/csf-synthetic-renamed.svg'
+        old.rename(new)
+        manifest = case / 'gallery/assets/manifest.json'
+        original = manifest.read_text(encoding='utf-8')
+        manifest.write_text(
+            original.replace('"figures/csf-synthetic.svg"',
+                             '"figures/csf-synthetic-renamed.svg"'),
+            encoding='utf-8')
+        expect_failure(
+            case, moonx, '_site_replaced_manifest_path',
+            ['csf-synthetic.svg', 'csf-synthetic-renamed.svg'],
+            'renamed source asset with manifest path only')
+        passed.append(
+            'renamed source asset + manifest path without HTML rejected')
+
         # 6. Existing output residue must not leak into the rebuilt site.
         case = fresh_case(tmp, template, 'residue')
         output = case / '_site'
@@ -245,14 +303,117 @@ def run_cases(moonx):
             ['Unsafe gallery manifest asset path'], 'unsafe manifest path')
         passed.append('unsafe manifest path rejected')
 
+        # 8. The clean output passes the explicit artifact verification mode.
+        result = run_verify(clean_site, moonx)
+        if result.returncode != 0:
+            raise AssertionError(
+                f'explicit --verify failed on clean site:\n{combined(result)}')
+        passed.append('built _site passes explicit independent --verify')
+
+        # 9. Artifact negative controls operate on the actual built output,
+        # not the source tree. Each mutation keeps the 33-file count intact.
+        artifact_cases = tmp / 'artifacts'
+        artifact_cases.mkdir()
+        renamed = mutate_rename_manifest(
+            clean_site, artifact_cases / 'renamed-manifest')
+        expect_verify_failure(
+            renamed, moonx,
+            ['csf-synthetic-renamed.svg', 'csf-synthetic.svg', 'allowlist'],
+            'artifact renamed asset + manifest path without HTML update')
+        passed.append(
+            'artifact rename + manifest path without HTML rejected')
+
+        tampered = artifact_cases / 'tampered-hash'
+        shutil.copytree(clean_site, tampered)
+        target = tampered / 'gallery/assets/figures/csf-synthetic.svg'
+        data = bytearray(target.read_bytes())
+        if not data:
+            raise AssertionError('synthetic asset unexpectedly empty')
+        data[-1] ^= 0x01
+        target.write_bytes(bytes(data))
+        expect_verify_failure(
+            tampered, moonx,
+            ['sha256 mismatch', 'csf-synthetic.svg'],
+            'artifact same-size tampered asset')
+        passed.append('artifact per-item sha256 mismatch rejected')
+
+        dangling = artifact_cases / 'dangling-reference'
+        shutil.copytree(clean_site, dangling)
+        html = dangling / 'gallery/index.html'
+        text = html.read_text(encoding='utf-8')
+        html.write_text(
+            text.replace('assets/figures/csf-synthetic.svg',
+                         'assets/figures/missing-probe.svg'),
+            encoding='utf-8')
+        expect_verify_failure(
+            dangling, moonx,
+            ['references a missing asset', 'missing-probe.svg'],
+            'artifact dangling HTML reference')
+        passed.append('artifact dangling reference rejected')
+
+        unreferenced = artifact_cases / 'unreferenced-asset'
+        shutil.copytree(clean_site, unreferenced)
+        html = unreferenced / 'gallery/index.html'
+        text = html.read_text(encoding='utf-8')
+        html.write_text(
+            text.replace('assets/figures/csf-synthetic.svg',
+                         'assets/figures/weibull-curves.svg'),
+            encoding='utf-8')
+        expect_verify_failure(
+            unreferenced, moonx,
+            ['not referenced', 'csf-synthetic.svg'],
+            'artifact unreachable manifest asset')
+        passed.append('artifact unreachable asset rejected')
+
         return passed
+
+
+def verify_real_site(site, moonx):
+    site = site.resolve()
+    if not site.is_dir():
+        raise AssertionError(f'static site directory does not exist: {site}')
+    passed = []
+    result = run_verify(site, moonx)
+    if result.returncode != 0:
+        raise AssertionError(
+            f'real site verification failed:\n{combined(result)}')
+    passed.append(f'real site {site.name} passes artifact verification')
+    with tempfile.TemporaryDirectory(prefix='gs-site-negative-') as raw:
+        tmp = Path(raw)
+        renamed = mutate_rename_manifest(site, tmp / 'renamed-manifest')
+        expect_verify_failure(
+            renamed, moonx,
+            ['csf-synthetic-renamed.svg', 'csf-synthetic.svg', 'allowlist'],
+            'real site renamed asset + manifest path without HTML update')
+        passed.append(
+            'real site negative control rejected rename + manifest path '
+            'without HTML update')
+        tampered = tmp / 'tampered-hash'
+        shutil.copytree(site, tampered)
+        target = tampered / 'gallery/assets/figures/csf-synthetic.svg'
+        data = bytearray(target.read_bytes())
+        if not data:
+            raise AssertionError('site asset unexpectedly empty')
+        data[-1] ^= 0x01
+        target.write_bytes(bytes(data))
+        expect_verify_failure(
+            tampered, moonx,
+            ['sha256 mismatch', 'csf-synthetic.svg'],
+            'real site same-size tampered asset')
+        passed.append('real site negative control rejected tampered hash')
+    return passed
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--moonx', default='moonx')
+    parser.add_argument('--site', type=Path,
+                        help='verify this built site directory and run '
+                             'artifact negative controls on private copies')
     args = parser.parse_args()
     passed = run_cases(args.moonx)
+    if args.site is not None:
+        passed += verify_real_site(args.site, args.moonx)
     for item in passed:
         print(f'PASS {item}')
     print(f'build-site allowlist checks: {len(passed)}/{len(passed)} passed')

@@ -72,6 +72,11 @@ jobs:
           export CHROMIUM_PATH="$chromium"
           python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \
             --expect-commit "$GITHUB_SHA"
+      - name: Independent visual audit gate (distinct from quality_visual.py)
+        run: |
+          chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          export CHROMIUM_PATH="$chromium"
+          python -B tests/visual_audit_gate.py "$PWD/_site" "$PWD/_build/visual-audit"
       - name: Check static site inventory
         run: |
           test ! -e _site/moon.mod
@@ -86,6 +91,10 @@ jobs:
           test -f _site/LICENSE
           test -f _site/gallery/index.html
           test -f _site/gallery/assets/manifest.json
+      - name: Verify actual built artifact before upload
+        run: |
+          moonx scripts/build-site.mbtx --verify _site
+          python -B tests/build_site_allowlist.py --site _site
       - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: _site

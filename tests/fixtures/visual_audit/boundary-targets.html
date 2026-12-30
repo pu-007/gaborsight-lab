@@ -7,6 +7,12 @@
   * { box-sizing: border-box; }
   body { margin: 12px; width: 760px; background: #fff; color: #111;
          font: 14px/1.2 sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #0e1719; color: #e9e5d8; }
+    a { color: #68d3cb; }
+    button, summary, .pill { background: #1d3032; color: #e9e5d8;
+      border-color: #4d6a6d; }
+  }
   .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0;
          align-items: flex-start; }
   button, summary {
@@ -14,12 +20,21 @@
     color: #111; font: 14px/1.2 sans-serif; display: inline-flex;
     align-items: center; justify-content: center; overflow: hidden;
   }
-  a { display: inline; padding: 0; margin: 0; font: 14px/16px sans-serif; }
+  a { display: inline; padding: 0; margin: 0; font: 14px/16px sans-serif;
+      color: #06c; text-decoration: underline; }
   .summary-box { display: inline-flex; align-items: center;
                  justify-content: center; width: 120px; }
   .spacer { width: 20px; height: 44px; }
   p { margin: 10px 0; line-height: 18px; }
-  a { color: #06c; text-decoration: underline; }
+  .pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0 6px; border: 1px solid #333; border-radius: 999px;
+    background: #eee; color: #111; font: 14px/1.2 sans-serif;
+    text-decoration: none;
+  }
+  .cta-row { margin: 6px 0; }
+  .cta { display: inline; font: 14px/21px sans-serif; }
+  .standalone { display: inline; font: 14px/19px sans-serif; }
 </style>
 </head>
 <body>
@@ -39,15 +54,29 @@
     <button id="w-32" style="width:32px;height:44px">w-32</button>
     <button id="w-44" style="width:44px;height:44px">w-44</button>
   </div>
-  <div class="row">
+  <div class="row" aria-label="summary boundaries">
+    <details><summary id="summary-19" class="summary-box" style="height:19px">summary-19</summary></details>
+    <details><summary id="summary-20" class="summary-box" style="height:20px">summary-20</summary></details>
     <details><summary id="summary-23" class="summary-box" style="height:23px">summary-23</summary></details>
     <details><summary id="summary-24" class="summary-box" style="height:24px">summary-24</summary></details>
     <details><summary id="summary-32" class="summary-box" style="height:32px">summary-32</summary></details>
+    <details><summary id="summary-44" class="summary-box" style="height:44px">summary-44</summary></details>
   </div>
   <p>Inline prose <a id="inline-16" href="#inline">inline-16</a> end.</p>
+  <p><a id="inline-footer-a" href="#footer-a">GitHub 源码</a><span> · </span><a id="inline-footer-b" href="#footer-b">使用说明</a></p>
   <div class="row">
     <button id="disabled-19" disabled aria-disabled="true"
             style="width:19px;height:19px">disabled-19</button>
+  </div>
+  <div class="row">
+    <a id="pill-19" class="gs-link gs-config-link pill" href="#pill"
+       style="width:120px;height:19px">配置 · 单图检测</a>
+  </div>
+  <div class="cta-row training-config">
+    <a id="cta-21" class="cta" href="#config">查看或编辑实验配置</a>
+  </div>
+  <div class="cta-row">
+    <a id="standalone-19" class="standalone" href="#standalone">standalone-19</a>
   </div>
   <div class="row">
     <details>
