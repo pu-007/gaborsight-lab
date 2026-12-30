@@ -40,13 +40,13 @@
 ## 静态站点内容
 
 打包脚本：`scripts/build-site.mbtx`，默认输出 `_site/`（`.gitignore` 已忽略，不提交
-编译后的 JS）。输出白名单固定为 10 个文件：
+编译后的 JS）。输出白名单固定为 11 个文件：
 
 | 文件 | 用途 |
 |---|---|
 | `index.html` | 页面入口；脚本改为相对路径 `build-info.js`、`web.js` |
 | `web.js` | `moon build` 生成的 Lab JS 入口；剥离 `sourceMappingURL` 注释，不附带 source map |
-| `lab.css`、`history.css` | 页面样式 |
+| `lab.css`、`history.css`、`home.css` | 页面样式（首页与品牌导航样式在 `home.css`） |
 | `version.json`、`build-info.js` | Lab 版本、Science 注册表版本与 ZIP 摘要、部署提交、源码与文档入口 |
 | `LICENSE`、`THIRD-PARTY.md` | MIT 许可与静态站点第三方声明 |
 | `third-party/rabbita-LICENSE.txt`、`third-party/science-LICENSE.txt` | Rabbita Apache-2.0 与 Science MIT 许可副本 |

@@ -175,40 +175,39 @@ fn lab(
         attrs~,
       )
     }
+    let is_home = !training_page &&
+      !source_pending &&
+      !clear_requested &&
+      !clear_full_requested &&
+      !moving_requested &&
+      !crowding_requested &&
+      !crowding_direction_requested &&
+      triplet is None
+    if is_home {
+      return @html.main_(
+        class="gs-home",
+        [
+          home_site_header(true, false, adjust),
+          @html.div(
+            class="notice",
+            attrs=@html.Attrs::build().role("status"),
+            c.notice,
+          ),
+          ..home_sections(s, emit, adjust),
+          site_footer(),
+        ],
+      )
+    }
+    let header_calibrate = !((
+        triplet is Some(_) ||
+        source_pending ||
+        clear_requested ||
+        clear_full_requested
+      ) &&
+      !training_page)
     @html.main_(
       [
-        @html.header([
-          @html.strong("GaborSight Lab"),
-          @html.div(
-            class="tools",
-            [
-              @html.a(
-                href="https://github.com/pu-007/gaborsight-science",
-                escape=true,
-                "Science ↗",
-              ),
-              ..if (
-                  triplet is Some(_) ||
-                  source_pending ||
-                  clear_requested ||
-                  clear_full_requested
-                ) &&
-                !training_page {
-                []
-              } else {
-                [
-                  @html.button(
-                    id="enter",
-                    class="primary",
-                    on_click=adjust(Request(true)),
-                    "全屏校准",
-                  ),
-                ]
-              },
-              @html.a(href="?view=history", escape=true, "历史中心"),
-            ],
-          ),
-        ]),
+        home_site_header(false, header_calibrate, adjust),
         @html.div(
           class="notice",
           attrs=@html.Attrs::build().role("status"),

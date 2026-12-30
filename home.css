@@ -1,0 +1,1330 @@
+/* GaborSight Lab · home page and shared brand navigation.
+   All home styling is scoped under .gs-home; navigation under .gs-site-header.
+   Public design tokens come from optional ui-tokens.css with local fallbacks. */
+
+.gs-site-header,
+.gs-home {
+  --home-paper: var(--gs-paper, #f3f0e7);
+  --home-surface: var(--gs-surface, #fbf9f2);
+  --home-well: #e9e5d8;
+  --home-ink: var(--gs-ink, #101826);
+  --home-muted: var(--gs-muted, #4e5d5a);
+  --home-primary: var(--gs-primary, #155d52);
+  --home-primary-hover: #10473f;
+  --home-on-primary: #f8f4e8;
+  --home-border: var(--gs-border, #d6d1c3);
+  --home-accent: var(--gs-accent, #e7a33c);
+  --home-cyan: #2fb5b2;
+  --home-focus: var(--gs-focus, #b5582d);
+  --home-radius: var(--gs-radius, 14px);
+  --home-radius-sm: 9px;
+  --home-max: 1240px;
+}
+
+.gs-home {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--home-paper);
+  color: var(--home-ink);
+  min-height: 100vh;
+  overflow-x: clip;
+  color-scheme: light;
+}
+
+html:has(main.gs-home) {
+  background: var(--gs-paper, #f3f0e7);
+}
+
+.gs-home *,
+.gs-home *::before,
+.gs-home *::after,
+.gs-site-header *,
+.gs-site-header *::before,
+.gs-site-header *::after {
+  box-sizing: border-box;
+}
+
+/* Shared brand navigation */
+
+.gs-site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  width: 100%;
+  max-width: var(--home-max);
+  margin: 0 auto 1.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--home-border);
+}
+
+.gs-home .gs-site-header {
+  width: min(92%, var(--home-max));
+  margin-bottom: 0;
+  padding: 1.1rem 0;
+}
+
+.gs-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 44px;
+  color: var(--home-ink);
+  text-decoration: none;
+}
+
+.gs-brand:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+.gs-brand-mark {
+  display: inline-block;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      var(--home-primary) 0 4px,
+      var(--home-surface) 4px 8px
+    );
+  -webkit-mask-image: radial-gradient(circle at center, #000 48%, rgba(0, 0, 0, 0.88) 60%, transparent 72%);
+  mask-image: radial-gradient(circle at center, #000 48%, rgba(0, 0, 0, 0.88) 60%, transparent 72%);
+}
+
+.gs-site-header .gs-brand strong {
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--home-ink);
+  white-space: nowrap;
+}
+
+.gs-brand-sub {
+  padding-left: 0.7rem;
+  border-left: 1px solid var(--home-border);
+  color: var(--home-muted);
+  font-size: 0.76rem;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.gs-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.8rem;
+  margin-left: auto;
+}
+
+.gs-site-header .gs-nav-menu {
+  display: none;
+}
+
+.gs-site-header .gs-nav-desktop {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.gs-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--home-ink);
+  font-size: 0.9rem;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gs-nav-link:hover {
+  background: var(--home-well);
+  border-color: var(--home-border);
+}
+
+.gs-nav-link:active {
+  background: var(--home-border);
+}
+
+.gs-nav-pending,
+.gs-nav-pending:hover {
+  color: var(--home-muted);
+  background: transparent;
+  border: 1px dashed var(--home-border);
+  cursor: default;
+}
+
+.gs-header-action {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0.5rem 0.95rem;
+  border-radius: 9px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.gs-home a:focus-visible,
+.gs-home button:focus-visible,
+.gs-home summary:focus-visible,
+.gs-site-header a:focus-visible,
+.gs-site-header button:focus-visible,
+.gs-site-header summary:focus-visible {
+  outline: 3px solid var(--home-focus);
+  outline-offset: 3px;
+}
+
+/* Home shell sections */
+
+.gs-home > .notice {
+  width: min(92%, var(--home-max));
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.gs-home .gs-hero,
+.gs-home .gs-guide,
+.gs-home .gs-modes,
+.gs-home .gs-explore,
+.gs-home footer {
+  width: min(92%, var(--home-max));
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.gs-home .gs-section-head {
+  margin-bottom: clamp(1.5rem, 3vw, 2.2rem);
+}
+
+.gs-home .gs-kicker {
+  display: block;
+  margin-bottom: 0.55rem;
+  color: var(--home-primary);
+  font: 600 0.72rem/1.3 monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.gs-home .gs-section-head h2 {
+  margin: 0 0 0.6rem;
+  color: var(--home-ink);
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+
+.gs-home .gs-section-head p {
+  max-width: 44rem;
+  margin: 0;
+  color: var(--home-muted);
+  font-size: 0.96rem;
+  line-height: 1.7;
+}
+
+/* Buttons and links */
+
+.gs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.7rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.96rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    color 120ms ease, transform 80ms ease;
+}
+
+.gs-btn:active {
+  transform: translateY(1px);
+}
+
+.gs-btn-primary {
+  background: var(--home-primary);
+  border-color: var(--home-primary);
+  color: var(--home-on-primary);
+}
+
+.gs-btn-primary:hover {
+  background: var(--home-primary-hover);
+  border-color: var(--home-primary-hover);
+}
+
+.gs-btn-secondary {
+  background: var(--home-surface);
+  border-color: var(--home-border);
+  color: var(--home-ink);
+}
+
+.gs-btn-secondary:hover {
+  background: var(--home-well);
+  border-color: var(--home-primary);
+  color: var(--home-primary);
+}
+
+.gs-btn-outline {
+  background: transparent;
+  border-color: var(--home-border);
+  color: var(--home-primary);
+}
+
+.gs-btn-outline:hover {
+  background: var(--home-well);
+  border-color: var(--home-primary);
+}
+
+.gs-btn-compact {
+  min-height: 2.55rem;
+  padding: 0.52rem 0.85rem;
+  font-size: 0.86rem;
+}
+
+.gs-btn-small {
+  min-height: 2.25rem;
+  padding: 0.42rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.gs-link {
+  color: var(--home-primary);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.gs-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.gs-link:active {
+  color: var(--home-ink);
+}
+
+/* Hero */
+
+.gs-home .gs-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 4.2rem);
+  padding: clamp(2.4rem, 5.5vw, 4.5rem) 0 clamp(2.4rem, 5vw, 3.8rem);
+}
+
+.gs-home .gs-hero-copy {
+  min-width: 0;
+}
+
+.gs-home .gs-eyebrow {
+  display: block;
+  margin-bottom: 0.9rem;
+  color: var(--home-primary);
+  font: 600 0.72rem/1.4 monospace;
+  letter-spacing: 0.14em;
+}
+
+.gs-home .gs-hero h1 {
+  margin: 0 0 0.85rem;
+  color: var(--home-ink);
+  font-size: clamp(2.4rem, 4.6vw, 4rem);
+  font-weight: 720;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+}
+
+.gs-home .gs-subtitle {
+  margin: 0 0 1rem;
+  color: var(--home-primary);
+  font-size: clamp(1.05rem, 1.65vw, 1.32rem);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.gs-home .gs-lede {
+  max-width: 33rem;
+  margin: 0;
+  color: var(--home-muted);
+  font-size: 0.98rem;
+  line-height: 1.75;
+}
+
+.gs-home .gs-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.8rem;
+}
+
+.gs-home .gs-hero-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+  margin: 1.4rem 0 0;
+  color: var(--home-muted);
+  font: 500 0.76rem/1.6 monospace;
+  letter-spacing: 0.02em;
+}
+
+.gs-home .gs-hero-note span + span::before {
+  content: "·";
+  margin-right: 0.7rem;
+  color: var(--home-border);
+}
+
+/* Experiment principle preview */
+
+.gs-home .gs-preview {
+  display: block;
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.4rem);
+  border: 1px solid var(--home-border);
+  border-top: 3px solid var(--home-primary);
+  border-radius: var(--home-radius);
+  background: var(--home-surface);
+  box-shadow: 0 1px 0 rgba(16, 24, 38, 0.04), 0 14px 34px rgba(16, 24, 38, 0.06);
+}
+
+.gs-home .gs-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.8rem;
+}
+
+.gs-home .gs-preview-head h2 {
+  margin: 0;
+  color: var(--home-ink);
+  font-size: 1rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.gs-home .gs-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.6rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--home-border);
+  border-radius: 999px;
+  background: var(--home-paper);
+  color: var(--home-muted);
+  font: 600 0.68rem/1.2 monospace;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.gs-home .gs-preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin: 1rem 0 0.75rem;
+}
+
+.gs-home .gs-segments.options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.2rem;
+  border: 1px solid var(--home-border);
+  border-radius: 9px;
+  background: var(--home-paper);
+}
+
+.gs-home .gs-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--home-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.gs-home .gs-segment:hover:not(:disabled) {
+  background: var(--home-well);
+  border-color: var(--home-border);
+}
+
+.gs-home .gs-segment.selected,
+.gs-home .gs-segment.selected:disabled {
+  background: var(--home-primary);
+  border-color: var(--home-primary);
+  color: var(--home-on-primary);
+  opacity: 1;
+  cursor: default;
+}
+
+.gs-home .gs-selected-mark {
+  padding-left: 0.4rem;
+  border-left: 1px solid currentColor;
+  font: 600 0.62rem/1.2 monospace;
+  letter-spacing: 0.04em;
+}
+
+.gs-home .gs-swap {
+  min-height: 36px;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--home-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--home-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.gs-home .gs-swap:hover {
+  background: var(--home-well);
+  border-color: var(--home-primary);
+}
+
+.gs-home .gs-swap:active {
+  background: var(--home-paper);
+  transform: translateY(1px);
+}
+
+.gs-home .gs-preview-fields {
+  display: flex;
+  gap: 0.7rem;
+}
+
+.gs-home .gs-preview-fields article {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--home-border);
+  border-radius: var(--home-radius-sm);
+  background: var(--home-paper);
+}
+
+.gs-home .gs-preview-fields article small {
+  display: block;
+  color: var(--home-muted);
+  font: 600 0.68rem/1.4 monospace;
+  letter-spacing: 0.08em;
+}
+
+.gs-home .gs-preview-fields .field {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8%;
+  height: clamp(5.4rem, 8vw, 7.8rem);
+  margin: 0.45rem 0;
+  border-radius: 6px;
+  background: var(--home-well);
+}
+
+.gs-home .gs-preview-fields .field span {
+  width: 21%;
+  max-width: 54px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.gs-home .gs-preview-fields .field .patch {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--home-primary) 0 18%,
+    var(--home-paper) 18% 36%
+  );
+}
+
+.gs-home .gs-preview-fields article strong {
+  display: block;
+  color: var(--home-ink);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.gs-home .gs-preview-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.8rem;
+  margin-top: 0.85rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--home-border);
+}
+
+.gs-home .gs-preview-foot p {
+  flex: 1 1 12rem;
+  margin: 0;
+  color: var(--home-muted);
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+/* First-use guide */
+
+.gs-home .gs-guide.first-visit {
+  display: block;
+  margin-top: 0;
+  margin-bottom: 0;
+  padding: clamp(2.3rem, 5vw, 3.8rem) 0;
+  border: 0;
+  border-top: 1px solid var(--home-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.gs-home .gs-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 0 0 1.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.gs-home .gs-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  padding-top: 0.95rem;
+  border-top: 2px solid var(--home-border);
+}
+
+.gs-home .gs-step-num {
+  flex: 0 0 auto;
+  min-width: 2rem;
+  color: var(--home-primary);
+  font: 600 0.85rem/1.5 monospace;
+  letter-spacing: 0.06em;
+}
+
+.gs-home .gs-step h3 {
+  margin: 0 0 0.35rem;
+  color: var(--home-ink);
+  font-size: 1.02rem;
+  line-height: 1.4;
+}
+
+.gs-home .gs-step p {
+  margin: 0;
+  color: var(--home-muted);
+  font-size: 0.9rem;
+  line-height: 1.65;
+}
+
+.gs-home .gs-safety {
+  max-width: 56rem;
+  margin: 0 0 0.75rem;
+  padding: 0.35rem 0 0.35rem 0.9rem;
+  border-left: 3px solid var(--home-accent);
+  color: var(--home-ink);
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.gs-home .gs-privacy {
+  max-width: 56rem;
+  margin: 0 0 1.1rem;
+  color: var(--home-muted);
+  font-size: 0.86rem;
+  line-height: 1.7;
+}
+
+.gs-home .gs-detail {
+  max-width: 56rem;
+  border-top: 1px solid var(--home-border);
+  padding: 0.7rem 0;
+}
+
+.gs-home .gs-detail:last-of-type {
+  border-bottom: 1px solid var(--home-border);
+}
+
+.gs-home .gs-detail summary {
+  min-height: 30px;
+  cursor: pointer;
+  color: var(--home-ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.gs-home .gs-detail summary:hover {
+  color: var(--home-primary);
+}
+
+.gs-home .gs-detail[open] summary {
+  margin-bottom: 0.45rem;
+  color: var(--home-primary);
+}
+
+.gs-home .gs-detail p,
+.gs-home .gs-detail li {
+  color: var(--home-muted);
+  font-size: 0.86rem;
+  line-height: 1.7;
+}
+
+.gs-home .gs-detail p {
+  margin: 0 0 0.5rem;
+}
+
+.gs-home .gs-detail ul {
+  margin: 0 0 0.5rem;
+  padding-left: 1.2rem;
+}
+
+.gs-home .gs-guide-links {
+  margin-top: 1.2rem;
+  color: var(--home-muted);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.gs-home .gs-guide-links a {
+  color: var(--home-primary);
+  text-underline-offset: 0.18em;
+}
+
+/* Experiment hall */
+
+.gs-home .gs-modes {
+  display: block;
+  padding: clamp(2.3rem, 5vw, 3.8rem) 0;
+  border-top: 1px solid var(--home-border);
+}
+
+.gs-home .gs-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.15rem;
+  align-items: stretch;
+}
+
+.gs-home .gs-mode-card {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  padding: 1rem 1.1rem 1.15rem;
+  border: 1px solid var(--home-border);
+  border-top: 3px solid var(--card-accent, var(--home-primary));
+  border-radius: var(--home-radius);
+  background: var(--home-surface);
+  box-shadow: 0 1px 0 rgba(16, 24, 38, 0.03);
+}
+
+.gs-home .gs-card-triplet {
+  --card-accent: var(--home-cyan);
+}
+
+.gs-home .gs-card-clear {
+  --card-accent: var(--home-accent);
+}
+
+.gs-home .gs-card-crowding {
+  --card-accent: var(--home-cyan);
+}
+
+.gs-home .gs-card-moving,
+.gs-home .gs-card-crowding {
+  grid-column: span 3;
+}
+
+.gs-home .gs-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.8rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--home-border);
+}
+
+.gs-home .gs-card-index {
+  color: var(--home-primary);
+  font: 600 0.75rem/1.2 monospace;
+  letter-spacing: 0.08em;
+}
+
+.gs-home .gs-card-kicker {
+  color: var(--home-muted);
+  font: 600 0.66rem/1.3 monospace;
+  letter-spacing: 0.05em;
+  text-align: right;
+}
+
+.gs-home .gs-card-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 118px;
+  margin-bottom: 0.9rem;
+  padding: 0.55rem;
+  border: 1px solid var(--home-border);
+  border-radius: 8px;
+  background-color: var(--home-paper);
+  background-image: radial-gradient(rgba(16, 24, 38, 0.09) 0.7px, transparent 0.8px);
+  background-size: 12px 12px;
+  overflow: hidden;
+}
+
+.gs-home .gs-mode-card h3 {
+  margin: 0 0 0.35rem;
+  color: var(--home-ink);
+  font-size: 1.12rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.gs-home .gs-card-desc {
+  min-height: 3.2em;
+  margin: 0 0 0.85rem;
+  color: var(--home-muted);
+  font-size: 0.89rem;
+  line-height: 1.6;
+}
+
+.gs-home .gs-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.gs-home .gs-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.7rem;
+  min-height: 2.55rem;
+}
+
+.gs-home .gs-card-note {
+  margin: 0.55rem 0 0;
+  color: var(--home-muted);
+  font-size: 0.76rem;
+  line-height: 1.55;
+}
+
+.gs-home .gs-protocols {
+  margin-top: 0.8rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--home-border);
+}
+
+.gs-home .gs-protocols summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  cursor: pointer;
+  color: var(--home-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.gs-home .gs-protocols summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.gs-home .gs-protocols[open] summary {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.gs-home .gs-protocol-note {
+  margin: 0.45rem 0 0.35rem;
+  color: var(--home-muted);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+.gs-home .gs-protocol-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gs-home .gs-protocol-row {
+  margin: 0;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--home-border);
+}
+
+.gs-home .gs-protocol-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.7rem;
+  line-height: 1.55;
+}
+
+.gs-home .gs-protocol-links .gs-link {
+  font-size: 0.76rem;
+}
+
+/* Visual schematics */
+
+.gs-home .gs-pair {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  width: 100%;
+  height: 100%;
+}
+
+.gs-home .gs-mini {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.gs-home .gs-mini-label {
+  color: var(--home-muted);
+  font: 600 0.6rem/1.2 monospace;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.gs-home .gs-mini-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8%;
+  min-height: 60px;
+  border: 1px solid var(--home-border);
+  border-radius: 6px;
+  background: var(--home-well);
+  overflow: hidden;
+}
+
+.gs-home .gs-gabor {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--home-primary) 0 5px,
+    var(--home-paper) 5px 10px
+  );
+  -webkit-mask-image: radial-gradient(circle at center, #000 52%, rgba(0, 0, 0, 0.9) 62%, transparent 72%);
+  mask-image: radial-gradient(circle at center, #000 52%, rgba(0, 0, 0, 0.9) 62%, transparent 72%);
+}
+
+.gs-home .gs-gabor-small {
+  width: 28px;
+  height: 28px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--home-primary) 0 3px,
+    var(--home-paper) 3px 6px
+  );
+}
+
+.gs-home .gs-gabor-faint {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--home-muted) 0 2px,
+    transparent 2px 7px
+  );
+  opacity: 0.55;
+}
+
+.gs-home .gs-gabor-shift {
+  transform: translateY(-7px);
+}
+
+.gs-home .gs-slot-empty {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px dashed var(--home-border);
+}
+
+.gs-home .gs-pair-single .gs-mini {
+  flex: 1.5 1 0;
+}
+
+.gs-home .gs-direction-schematic {
+  display: flex;
+  flex: 0.55 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  color: var(--home-primary);
+  font: 600 1.15rem/1.2 monospace;
+}
+
+.gs-home .gs-e-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1px;
+  width: 68px;
+  height: 60px;
+  align-items: center;
+  justify-items: center;
+}
+
+.gs-home .gs-e {
+  color: var(--home-primary);
+  font: 700 8px/1 monospace;
+}
+
+.gs-home .gs-e-target {
+  padding: 1px 2px;
+  border-radius: 2px;
+  background: var(--home-accent);
+  color: #101826;
+}
+
+.gs-home .gs-e-gap {
+  width: 8px;
+  height: 8px;
+  border: 1px dashed var(--home-border);
+  border-radius: 50%;
+}
+
+/* Project exploration */
+
+.gs-home .gs-explore {
+  display: block;
+  padding: clamp(2.3rem, 5vw, 3.8rem) 0 2rem;
+  border-top: 1px solid var(--home-border);
+}
+
+.gs-home .gs-explore-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.gs-home .gs-explore-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.95rem 0 0;
+  border-top: 2px solid var(--home-border);
+  color: var(--home-ink);
+  text-decoration: none;
+}
+
+.gs-home a.gs-explore-item:hover {
+  border-top-color: var(--home-primary);
+}
+
+.gs-home a.gs-explore-item:hover .gs-explore-title {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.gs-home .gs-explore-tag {
+  color: var(--home-primary);
+  font: 600 0.66rem/1.3 monospace;
+  letter-spacing: 0.12em;
+}
+
+.gs-home .gs-explore-title {
+  color: var(--home-ink);
+  font-size: 0.98rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.gs-home .gs-explore-desc {
+  max-width: 22rem;
+  color: var(--home-muted);
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.gs-home .gs-explore-arrow {
+  position: absolute;
+  top: 0.85rem;
+  right: 0;
+  color: var(--home-primary);
+  font-size: 0.9rem;
+}
+
+.gs-home .gs-explore-pending {
+  border-top-style: dashed;
+  cursor: default;
+}
+
+.gs-home .gs-explore-status {
+  align-self: flex-start;
+  margin-top: 0.15rem;
+  padding: 0.12rem 0.45rem;
+  border: 1px solid var(--home-border);
+  border-radius: 4px;
+  color: var(--home-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+/* Footer within the home page */
+
+.gs-home footer {
+  margin-top: 1rem;
+  padding: 1.3rem 0 2.2rem;
+  border-top: 1px solid var(--home-border);
+  color: var(--home-muted);
+  font-size: 0.78rem;
+  line-height: 1.7;
+}
+
+.gs-home footer p {
+  margin: 0 0 0.35rem;
+  color: var(--home-muted);
+  font-size: 0.78rem;
+  line-height: 1.7;
+}
+
+.gs-home footer a {
+  color: var(--home-primary);
+  text-underline-offset: 0.18em;
+}
+
+/* Responsive layout */
+
+@media (max-width: 1099px) {
+  .gs-home .gs-mode-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gs-home .gs-mode-card,
+  .gs-home .gs-card-moving,
+  .gs-home .gs-card-crowding {
+    grid-column: span 1;
+  }
+
+  .gs-home .gs-card-crowding {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 900px) {
+  .gs-home .gs-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.8rem;
+    padding-top: 2.2rem;
+  }
+
+  .gs-home .gs-hero-copy {
+    max-width: 42rem;
+  }
+
+  .gs-home .gs-explore-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.2rem;
+  }
+}
+
+@media (max-width: 860px) {
+  .gs-site-header {
+    flex-wrap: wrap;
+    gap: 0.6rem 0.8rem;
+    padding: 0.85rem 0;
+    margin-bottom: 1.2rem;
+  }
+
+  .gs-home .gs-site-header {
+    width: min(92%, var(--home-max));
+    padding: 0.85rem 0;
+  }
+
+  .gs-brand-sub {
+    display: none;
+  }
+
+  .gs-site-header .gs-nav-desktop {
+    display: none;
+  }
+
+  .gs-site-header .gs-nav-menu {
+    display: block;
+    position: relative;
+  }
+
+  .gs-site-header .gs-nav-menu > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--home-border);
+    border-radius: 8px;
+    color: var(--home-ink);
+    font-size: 0.86rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .gs-site-header .gs-nav-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .gs-site-header .gs-nav-menu > summary::after {
+    content: "▾";
+    margin-left: 0.35rem;
+    font-size: 0.75rem;
+  }
+
+  .gs-site-header .gs-nav-menu[open] > summary::after {
+    content: "▴";
+  }
+
+  .gs-site-header .gs-nav-menu:not([open]) > .gs-nav {
+    display: none;
+  }
+
+  .gs-site-header .gs-nav-menu[open] > .gs-nav {
+    position: absolute;
+    top: calc(100% + 0.45rem);
+    right: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.15rem;
+    min-width: min(15rem, calc(100vw - 2rem));
+    padding: 0.45rem;
+    border: 1px solid var(--home-border);
+    border-radius: 12px;
+    background: var(--home-surface);
+    box-shadow: 0 12px 32px rgba(16, 24, 38, 0.16);
+  }
+
+  .gs-site-header .gs-nav-menu[open] > .gs-nav .gs-nav-link {
+    justify-content: flex-start;
+    width: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .gs-home .gs-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+
+  .gs-home .gs-mode-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gs-home .gs-card-crowding {
+    grid-column: span 1;
+  }
+
+  .gs-home .gs-card-desc {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .gs-home .gs-site-header {
+    width: min(93%, var(--home-max));
+  }
+
+  .gs-home .gs-hero h1 {
+    font-size: clamp(2.05rem, 12vw, 2.75rem);
+  }
+
+  .gs-home .gs-hero-actions .gs-btn {
+    flex: 1 1 100%;
+  }
+
+  .gs-home .gs-preview {
+    padding: 0.85rem;
+  }
+
+  .gs-home .gs-preview-fields {
+    gap: 0.5rem;
+  }
+
+  .gs-home .gs-preview-fields article {
+    padding: 0.5rem;
+  }
+
+  .gs-home .gs-card-visual {
+    height: 108px;
+  }
+
+  .gs-home .gs-e-grid {
+    width: 58px;
+    height: 52px;
+  }
+
+  .gs-home .gs-e {
+    font-size: 7px;
+  }
+}
+
+/* Dark environment: keep the lab-paper identity but reduce glare. */
+
+@media (prefers-color-scheme: dark) {
+  html:has(main.gs-home) {
+    background: var(--gs-paper, #0f1a1b);
+  }
+
+  .gs-home,
+  .gs-home .gs-site-header {
+    --home-paper: var(--gs-paper, #0f1a1b);
+    --home-surface: var(--gs-surface, #162527);
+    --home-well: #1d3032;
+    --home-ink: var(--gs-ink, #f3f0e7);
+    --home-muted: var(--gs-muted, #b7c6c1);
+    --home-primary: var(--gs-primary, #5cc6b5);
+    --home-primary-hover: #7bd7c8;
+    --home-on-primary: #0b1617;
+    --home-border: var(--gs-border, #314a4b);
+    --home-accent: var(--gs-accent, #e7a33c);
+    --home-focus: var(--gs-focus, #f0b45a);
+    color-scheme: dark;
+  }
+
+  .gs-home .gs-card-visual {
+    background-image: radial-gradient(rgba(243, 240, 231, 0.1) 0.7px, transparent 0.8px);
+  }
+
+  .gs-home .gs-preview {
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2), 0 14px 34px rgba(0, 0, 0, 0.25);
+  }
+}

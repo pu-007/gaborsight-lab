@@ -362,7 +362,11 @@ def run(args, browser, origin, destination):
         home_ax = report['ax']['home_preview']
         assert any(n['role'] == 'button' and n['name'] == '全屏校准'
                    for n in home_ax)
-        assert any(n['role'] == 'navigation' and n['name'] == '训练模式'
+        assert any(n['role'] == 'navigation' and n['name'] == '主导航'
+                   for n in home_ax)
+        assert any(n['role'] == 'heading' and n['name'] == '探索视觉感知'
+                   for n in home_ax)
+        assert any(n['role'] == 'link' and n['name'] == '开始快速体验'
                    for n in home_ax)
         train_ax = report['ax']['training_entry']
         assert any(n['role'] == 'button' and n['name'] == '导出 JSON'
