@@ -114,15 +114,15 @@ P6 集成已将画廊 worktree 合入 `main`、完成 `scripts/build-site.mbtx` 
 
 - `cmd/web/home_wbtest.mbt`：保留全部 21 个公开训练/配置/备份 URL 且标签与 URL 无重复。
 - `cmd/web/home_fix_wbtest.mbt`：P6.1 三组协议标题/动作/9 URL 唯一性、渲染后的新文案/键位与 `#modes-title` 可聚焦标题。
-- `tests/home_fix_browser.py`：P6.1 专测（6/6）覆盖布局/折叠/三图目标尺寸与 18 次模拟触摸/菜单 Esc/外部/跳转与跨页聚焦/深浅色六项四态对比度/桌面 32px 与 390 粗指针 44px 尺寸。
+- `tests/home_fix_browser.py`：P6.2 专测（12/12，`HOMEFIX_OK`）覆盖布局/折叠/三图目标尺寸、菜单 Esc/外部/跳转与跨页聚焦、深浅色六项四态对比度、桌面 32px 与 390 粗指针 44px 尺寸；新增菜单 `focusin` 离焦即关闭且不抢焦（2 视口×首页/训练×浅深×正反 16 组）、390/720 三图详情 DOM 与视觉顺序一致及断点切换保留展开与焦点、1440/1920 移图与拥挤各跨三列且右缘贴齐、20 个唯一地址×4 视口真实点击（80/80）、390 粗指针触摸内缘 36/36 与间隙中点 6/6、相邻外侧点 27/27 为浏览器触摸吸附而非 DOM 串路、独立 CTA 33/38 个尺寸（桌面≥32、粗指针/窄屏≥44）。
 - `tests/home_browser.py`：独立本地 HTTP + 无头 Chromium，覆盖 1440×900 DPR1、1920×1080 DPR2、1280×720、1024×768、390×844、200% 缩放等效视口（720×450 DPR2）与 `prefers-color-scheme: dark`；验证预览切换/交换、键盘焦点、三图协议展开、刷新与前进后退、全屏隐藏导航、窄屏菜单、卡片对齐与无横向滚动，并输出截图与 `report.json`。
-- `tests/preview.py`、`tests/calibration.py`：验证原有预览/校准确认流程；`calibration.py` 的首页 `#enter` 键盘到达改为按 Tab 循环（顶部导航增加后不再固定两次 Tab），`End` 滚动等待改为真正到达文档底部，避免平滑滚动未结算的 1px 抖动；校准界面、选择器与刺激不变。
+- `tests/preview.py`、`tests/calibration.py`：验证原有预览/校准确认流程；P6.2 改为按页面上下文区分入口按钮（首页 `main.gs-home` 内 `#enter` 名称精确为按钮「试用校准」，训练页为「全屏校准」，断言数量 1、tag 为 BUTTON、无模糊或另一名称），先聚焦再真实按 Enter 进入全屏，保留 Esc 还焦、重入与失焦清空；listener 计数计入持久共享 header 的 Escape 监听；`queued_change` 重入允许浏览器原生退全屏后的 `card-width`/`enter` 两个真实焦点目标。`preview.py` 在 P6.2 候选上 exit 0 / `PREVIEW_OK`（283 项证据）；校准界面、选择器与刺激不变。
 - `tests/quality_a11y.py`：首页 AX 断言更新为“主导航 / 探索视觉感知 / 进入单图练习 / 试用校准”，训练页面验证折叠 `nav.training-entry` 23 条链接默认 0 可见与紧凑空态。
 - `tests/public_demo.py`：首页断言更新为新版结构（新主/次按钮、任务句、试用校准、五卡片与入口 href）；静态站点资源白名单包含 `home.css`、`ui-tokens.css` 与 `gallery/**`。
 - `scripts/build-site.mbtx`：静态站点 allowlist 最终为 12 个基础文件加 21 个画廊文件（共 33 个），同时复制 `ui-tokens.css` 与 `gallery/`。
-- `tests/visual_audit_gate.py`：P6-D 独立布局/焦点/对比度门禁已适配新版首页选择器并对最终候选运行；`tests/gallery_site.py` 验证画廊子路径。
+- `tests/visual_audit_gate.py`：P6.2 独立布局/焦点/对比度门禁（`ROOT OUT` 位置参数，或 `--base-url URL OUT`）：24px 目标硬阈值（宽高 <23.95 失败，24 advisory）、取消 `display:inline`/`.gs-link` 直接豁免（仅页脚三条真行内文本与禁用控件例外）、折叠不可见内容单列、按实际可见链接统计 link-wall、展开 12 路由/23 链接焦点与深浅色检查、未知段落或空选择非零退出；本候选在 A/B/C/D 合入后复跑。`tests/gallery_site.py` 验证画廊子路径、17 资产与 FIG.04 刻度坐标。
 
-受影响但仅作结构适配的既有测试：`tests/quality_a11y.py`（首页 AX 名称）、`tests/public_demo.py`（首页文案/入口选择器、`home.css` 资源、退出全屏后焦点改到 `#session-result`）。`tests/single-demo.mbtx` 的展开详情计数计入折叠的 `nav.training-entry`（新 UI 会话档 10/7），`tests/triplet-browser.mbtx` 与 `tests/clear_demo.py` 通过训练页折叠导航或首页协议组进入模式（按当前槽链接打开后再显式切槽），并在「退出全屏查看历史与导出」后等待结果区取得焦点再下载。`tests/preview.py`、`tests/calibration.py`、`tests/integration_acceptance.py` 使用的旧入口名称（`进入单图训练`、`进入清晰图像演示`、`实验配置 · 单图检测`、`交换时段顺序`、`侧向掩蔽` 等）保持兼容。`docs/preview.mbtx` 是固定旧提交的文档配图复现脚本，不用于当前首页；其几何坐标不与新版布局对应。
+受影响但仅作结构适配的既有测试：`tests/quality_a11y.py`（首页 AX 名称）、`tests/public_demo.py`（首页文案/入口选择器、`home.css` 资源、退出全屏后焦点改到 `#session-result`）。`tests/single-demo.mbtx` 的展开详情计数计入折叠的 `nav.training-entry`（新 UI 会话档 10/7），`tests/triplet-browser.mbtx` 与 `tests/clear_demo.py` 通过训练页折叠导航或首页协议组进入模式（按当前槽链接打开后再显式切槽），并在「退出全屏查看历史与导出」后等待结果区取得焦点再下载。`tests/preview.py`、`tests/calibration.py`、`tests/integration_acceptance.py` 使用的旧入口名称（`进入单图训练`、`进入清晰图像演示`、`实验配置 · 单图检测`、`交换时段顺序`、`侧向掩蔽` 等）保持兼容。`docs/preview.mbtx` 是固定旧提交的文档配图复现脚本，不用于当前首页；其几何坐标不与新版布局对应。P6.2 集成后 `tests/training_b_fix.py` 另覆盖 720×450 DPR2 校准卡片与滑块同屏、390 DPR1 单一橙色显示条件提示、三条三图深链与 spacing 演示的题量/3σ（0.6°）/探索性说明、390 趋势表组名与键盘横滚提示；`tests/gallery_site.py` 覆盖灯箱内原尺寸画布 ←/→ 横滚不换图、切图/重开/顶对齐图注归零与焦点；`tests/config_browser.py`、`tests/history_browser.py` 与 `tests/quality_all.py` 十组在主对话最终候选上复跑。
 
 本地运行：
 
