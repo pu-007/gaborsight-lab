@@ -26,6 +26,45 @@ priv struct Training {
 }
 
 ///|
+fn training_task_card_wired(
+  task_name : String,
+  slot : SessionSlot,
+  trial : Trial,
+  phase : SessionPhase,
+  answer : String,
+  calibrate : @cmd.Emit[CalibrationMsg],
+  storage_blocked : Bool,
+  mode : TrainingMode,
+  config : ExperimentConfig?,
+) -> @rabbita.Html {
+  match config {
+    Some(cfg) =>
+      training_task_card(
+        task_name,
+        slot,
+        trial,
+        phase,
+        answer,
+        calibrate,
+        storage_blocked~,
+        mode~,
+        config=cfg,
+      )
+    None =>
+      training_task_card(
+        task_name,
+        slot,
+        trial,
+        phase,
+        answer,
+        calibrate,
+        storage_blocked~,
+        mode~,
+      )
+  }
+}
+
+///|
 fn lab(
   training? : Training,
   triplet? : TripletProtocol,
@@ -255,15 +294,21 @@ fn lab(
             Some(store) => store.mode.label()
             None => "单图检测"
           }
+          let mode = match storage {
+            Some(store) => store.mode
+            None => SingleTarget
+          }
           [
-            training_task_card(
+            training_task_card_wired(
               task_name,
               slot,
               session.trial,
               session.phase(),
               answer,
               adjust,
-              storage_blocked=session.storage_blocked,
+              session.storage_blocked,
+              mode,
+              training_config,
             ),
           ]
         } else if clear_full_requested {
@@ -359,15 +404,21 @@ fn lab(
             Some(store) => store.mode.label()
             None => "单图检测"
           }
+          let mode = match storage {
+            Some(store) => store.mode
+            None => SingleTarget
+          }
           [
-            training_task_card(
+            training_task_card_wired(
               task_name,
               slot,
               session.trial,
               session.phase(),
               answer,
               adjust,
-              storage_blocked=session.storage_blocked,
+              session.storage_blocked,
+              mode,
+              training_config,
             ),
           ]
         } else if source_pending {
