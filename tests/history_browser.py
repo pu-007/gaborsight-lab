@@ -1110,13 +1110,15 @@ def validate_narrow_trend(browser, origin, seed, dest_root):
 
             single = None
             multi = None
+            multi_count = 0
             for option in options:
                 select_group(option['value'])
                 count = page.locator('#trend-table tbody tr').count()
                 if count == 1 and single is None:
                     single = option
-                if count >= 2 and multi is None:
+                if count >= 2 and count > multi_count:
                     multi = option
+                    multi_count = count
             assert single is not None, options
             assert multi is not None, options
 
@@ -1200,6 +1202,18 @@ def validate_narrow_trend(browser, origin, seed, dest_root):
             expect(page.locator('#trend-chart-summary')).to_contain_text('该组')
             expect(page.locator('#trend-chart-summary')).to_contain_text('首点')
             expect(page.locator('#trend-chart-summary')).to_contain_text('查看趋势数据表')
+            labels = page.evaluate("""() => {
+                const nodes = Array.from(document.querySelectorAll(
+                    '#trend-chart .history-point-label'));
+                const boxes = nodes.map(node => node.getBoundingClientRect());
+                let overlaps = 0;
+                for (let i = 1; i < boxes.length; i++) {
+                    if (boxes[i].left < boxes[i - 1].right - 0.5) overlaps++;
+                }
+                return {count: boxes.length, overlaps};
+            }""")
+            assert labels['count'] >= 1, labels
+            assert labels['overlaps'] == 0, labels
             scroll = page.evaluate("""() => {
                 const w = document.querySelector('.history-chart-wrap-scroll');
                 const s = document.getElementById('trend-chart-summary');

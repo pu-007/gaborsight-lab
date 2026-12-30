@@ -773,7 +773,7 @@ fn history_trend_summary_text(group : TrendGroup) -> String {
     let last = group.points[count - 1]
     "该组 " +
     count.to_string() +
-    " 个有效阈值点；图表可横向滚动，聚焦图表后按 ← / → 或 Home / End 查看两端。首点 " +
+    " 个有效阈值点；图表可横向滚动，聚焦图表后按 ← / → 或 Home / End 查看两端。密集点标签自动抽稀以避免重叠，完整数值见下方数据表。首点 " +
     history_fmt(first.threshold) +
     " " +
     history_unit_label(first.unit) +
@@ -1105,6 +1105,7 @@ fn history_trend_svg(group : TrendGroup, log_scale : Bool) -> @rabbita.Html {
       ),
     )
   }
+  let placed_label_x : Array[Double] = []
   for point in group.points {
     let ms = point.effective_time_ms.unwrap_or(0.0)
     let x = x_at(ms)
@@ -1127,15 +1128,24 @@ fn history_trend_svg(group : TrendGroup, log_scale : Bool) -> @rabbita.Html {
     children.push(
       @svg.circle(cx~, cy~, r=5, class="history-trend-point", attrs~),
     )
-    children.push(
-      @svg.svg_text(
-        x=cx,
-        y=cy - 10,
-        text=history_fmt(point.threshold),
-        class="history-point-label",
-        attrs=@svg.Attrs::build().text_anchor("middle"),
-      ),
-    )
+    let mut label_allowed = true
+    for previous in placed_label_x {
+      if (x - previous).abs() < 76.0 {
+        label_allowed = false
+      }
+    }
+    if label_allowed {
+      placed_label_x.push(x)
+      children.push(
+        @svg.svg_text(
+          x=cx,
+          y=cy - 10,
+          text=history_fmt(point.threshold),
+          class="history-point-label",
+          attrs=@svg.Attrs::build().text_anchor("middle"),
+        ),
+      )
+    }
   }
   let aria = "多次实验趋势图：" +
     group.label +
