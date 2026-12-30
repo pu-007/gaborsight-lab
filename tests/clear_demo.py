@@ -72,6 +72,22 @@ def activate(page, selector):
     activate_target(page, page.locator(selector))
 
 
+def open_mode_link(page, href):
+    target = page.locator(f'.training-entry a[href="{href}"]')
+    if target.count() == 0:
+        target = page.locator(f'.gs-mode-card a[href="{href}"]')
+    if target.count() == 0:
+        target = page.locator(f'a[href="{href}"]')
+    target = target.first
+    if not target.is_visible():
+        details = page.locator('details.gs-protocols').filter(
+            has=page.locator(f'a[href="{href}"]'))
+        expect(details).to_have_count(1)
+        details.locator('summary').click()
+        expect(target).to_be_visible()
+    activate_target(page, target)
+
+
 def stored_trial(page, key):
     raw = page.evaluate('key => localStorage.getItem(key)', key)
     return json.loads(raw)['trial'] if raw else None
@@ -250,7 +266,7 @@ def exit_calibration(page):
 
 
 def visited_clear(page, dest, dpr):
-    activate(page, '.training-entry a[href="?mode=clear&session=a"]')
+    open_mode_link(page, '?mode=clear&session=a')
     expect(page.locator('#trial-session')).to_contain_text('清晰图像演示 · 会话 a')
     assert checkpoint(page) is None
     expect(page.locator('#trial-practice')).to_have_count(0)
@@ -396,7 +412,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
             href = f'?mode={mode}&session=a'
         else:
             href = f'?mode=triplet&protocol={mode}&session=a'
-        activate(page, f'.training-entry a[href="{href}"]')
+        open_mode_link(page, href)
         expect(page.locator('#trial-session')).to_contain_text('会话 a')
         if slot == 'b':
             activate_target(page, page.get_by_role('link', name='会话 b', exact=True))
