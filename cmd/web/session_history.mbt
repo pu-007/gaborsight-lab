@@ -81,6 +81,61 @@ fn SessionPhase::description(self : SessionPhase) -> String {
 }
 
 ///|
+fn session_phase_waiting_to_start(phase : SessionPhase) -> Bool {
+  match phase {
+    SessionNotStarted | AwaitingCalibration => true
+    _ => false
+  }
+}
+
+///|
+/// Only a brand-new session with no attempt and no active/stopped record gets
+/// the compact empty state. In particular invalid-only, interrupted, recovered,
+/// stopped-zero-valid, threshold-bearing and unreadable records stay visible.
+fn session_compact_empty(
+  trial : Trial,
+  phase : SessionPhase,
+  storage_blocked~ : Bool = false,
+) -> Bool {
+  !storage_blocked &&
+  !(phase is HistoryReadOnly) &&
+  session_phase_waiting_to_start(phase) &&
+  trial.attempts.is_empty() &&
+  trial.active is None &&
+  trial.stopped is None
+}
+
+///|
+fn session_status_label(
+  trial : Trial,
+  phase : SessionPhase,
+  storage_blocked~ : Bool = false,
+) -> String {
+  if storage_blocked {
+    "读取失败"
+  } else if session_compact_empty(trial, phase, storage_blocked~) {
+    "尚未开始 · 请先全屏校准"
+  } else {
+    phase.label()
+  }
+}
+
+///|
+fn session_status_short(
+  trial : Trial,
+  phase : SessionPhase,
+  storage_blocked~ : Bool = false,
+) -> String {
+  if storage_blocked {
+    "读取失败"
+  } else if session_compact_empty(trial, phase, storage_blocked~) {
+    "尚未开始"
+  } else {
+    phase.label()
+  }
+}
+
+///|
 fn session_phase(
   trial : Trial,
   calibrated : Bool,
@@ -885,11 +940,102 @@ extern "js" fn download_history(
   #| }
 
 ///|
+fn session_export_panel(
+  can_export : Bool,
+  emit : @cmd.Emit[SessionMsg],
+) -> @rabbita.Html {
+  @html.section(
+    id="session-export",
+    class="session-export-panel",
+    attrs=@html.Attrs::build().tabindex(-1),
+    [
+      @html.h2("结果与导出"),
+      @html.div(class="tools history-downloads", [
+        @html.button(
+          id="export-json",
+          class="secondary",
+          disabled=!can_export,
+          on_click=emit(ExportJson),
+          "导出 JSON",
+        ),
+        @html.button(
+          id="export-csv",
+          class="secondary",
+          disabled=!can_export,
+          on_click=emit(ExportCsv),
+          "导出 CSV",
+        ),
+      ]),
+      ..if !can_export {
+        [
+          @html.p(
+            id="export-unavailable",
+            "尚无已保存的尝试；完成一次尝试后可导出。",
+          ),
+        ]
+      } else {
+        []
+      },
+    ],
+  )
+}
+
+///|
 fn session_history(
   trial : Trial,
   emit : @cmd.Emit[SessionMsg],
   phase~ : SessionPhase = SessionNotStarted,
+  storage_blocked~ : Bool = false,
+  storage_notice~ : String = "",
+  blocked_raw~ : String = "",
 ) -> @rabbita.Html {
+  if session_compact_empty(trial, phase, storage_blocked~) {
+    return @html.div(id="session-history", class="session-empty", [
+      @html.p(
+        id="session-phase-status",
+        class="session-phase",
+        attrs=@html.Attrs::build().role("status"),
+        session_status_label(trial, phase, storage_blocked~),
+      ),
+    ])
+  }
+  if storage_blocked {
+    return @html.div(
+      id="session-history",
+      class="session-blocked",
+      [
+        @html.p(
+          id="session-phase-status",
+          class="session-phase warning",
+          attrs=@html.Attrs::build().role("status"),
+          session_status_label(trial, phase, storage_blocked~),
+        ),
+        @html.p(
+          class="warning session-blocked-reason",
+          if storage_notice.is_empty() {
+            "本地会话记录无法读取或与当前版本不兼容。"
+          } else {
+            storage_notice
+          },
+        ),
+        ..if !blocked_raw.is_empty() {
+          [
+            @html.p(
+              "原始本地记录仍在浏览器中保留，可原样下载后排查或备份。",
+            ),
+            @html.button(
+              id="export-original",
+              class="secondary",
+              on_click=emit(ExportOriginal),
+              "下载原始检查点",
+            ),
+          ]
+        } else {
+          [@html.p("没有可导出的原始检查点。")]
+        },
+      ],
+    )
+  }
   let valid = trial.accepted_responses
   let invalid = trial.attempts.length() - valid
   let can_export = trial.active is None && trial.attempts.length() > 0
@@ -999,13 +1145,14 @@ fn session_history(
         id="session-phase-status",
         class="session-phase",
         attrs=@html.Attrs::build().role("status"),
-        phase.label(),
+        session_status_label(trial, phase, storage_blocked~),
       ),
       ..if trial.formal_session() {
         [result_view(trial, phase~, focusable=true)]
       } else {
         []
       },
+      session_export_panel(can_export, emit),
       ..match trial.config_snapshot {
         Some(cfg) =>
           [
@@ -1070,30 +1217,6 @@ fn session_history(
             []
           },
           @html.ol(outcomes),
-          @html.div(class="tools history-downloads", [
-            @html.button(
-              class="secondary",
-              disabled=!can_export,
-              on_click=emit(ExportJson),
-              "导出 JSON",
-            ),
-            @html.button(
-              class="secondary",
-              disabled=!can_export,
-              on_click=emit(ExportCsv),
-              "导出 CSV",
-            ),
-          ]),
-          ..if !can_export {
-            [
-              @html.p(
-                id="export-unavailable",
-                "尚无已保存的尝试；完成一次尝试后可导出。",
-              ),
-            ]
-          } else {
-            []
-          },
         ],
       ),
     ],

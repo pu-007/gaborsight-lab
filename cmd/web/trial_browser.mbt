@@ -241,6 +241,7 @@ priv enum SessionMsg {
   ExportJson
   ExportCsv
   ExportOriginal
+  ExitToHistory
   ReloadPage
   SaveFinished(Trial, SaveOutcome, String)
   ExternalStorageChange(String, String)
@@ -573,6 +574,27 @@ fn session_update(
         state.epoch
       }
       let next = { ..state, calibration: next_calibration, epoch, }
+      let effect = if msg is Confirm(_, _) &&
+        renderer is Some(_) &&
+        next_calibration.confirmed is Some(_) {
+        let gate = match next_calibration.display {
+          Some(d) if d.usable() && (d.pixels_x < 512 || d.pixels_y < 512) =>
+            true
+          _ => false
+        }
+        @cmd.batch([
+          effect,
+          @cmd.custom_cmd(kind=AfterRender, _ => {
+            if gate {
+              focus_display_gate()
+            } else {
+              reveal_calibration_next()
+            }
+          }),
+        ])
+      } else {
+        effect
+      }
       if renderer is Some(renderer) &&
         next.practice is Some({ active: Some(_), .. } as practice) &&
         calibration_interruption(next_calibration, msg) is Some(reason) {
@@ -605,7 +627,39 @@ fn session_update(
         (next, effect)
       }
     }
-    ExportOriginal => (state, @cmd.none)
+    ExitToHistory => {
+      let (next_calibration, effect) = calibration_update(
+        state.calibration,
+        Request(false),
+        cal_emit,
+      )
+      (
+        { ..state, calibration: next_calibration, },
+        @cmd.batch([
+          effect,
+          @cmd.custom_cmd(kind=AfterRender, _ => focus_history_after_exit()),
+        ]),
+      )
+    }
+    ExportOriginal => {
+      let cmd = if state.base_raw.is_empty() {
+        @cmd.none
+      } else {
+        let filename = match state.storage {
+          Some(storage) =>
+            "gabor-sight-original-" + storage.slot.name() + ".json"
+          None => "gabor-sight-original.json"
+        }
+        @cmd.custom_cmd(_ => {
+          download_history(
+            filename,
+            "application/json;charset=utf-8",
+            state.base_raw,
+          )
+        })
+      }
+      (state, cmd)
+    }
     RetrySave => {
       guard state.pending_save is Some(trial) && renderer is Some(renderer) else {
         return (state, @cmd.none)
@@ -1144,7 +1198,7 @@ fn trial_controls(
           @html.button(
             id="trial-history",
             class="primary",
-            on_click=emit(Calibrate(Request(false))),
+            on_click=emit(ExitToHistory),
             "退出全屏查看历史与导出",
           ),
         ]

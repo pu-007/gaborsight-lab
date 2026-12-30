@@ -1,4 +1,93 @@
 ///|
+/// Focus the card-width slider while keeping the calibration card and its
+/// left/right edges on screen. In short viewports the browser's default
+/// centering scroll can push the card above the fold, so scroll minimally to
+/// the union of the card and slider instead.
+extern "js" fn focus_calibration_slider() =
+  #| () => {
+  #|   const slider = document.getElementById('card-width');
+  #|   if (!slider) return;
+  #|   slider.focus({preventScroll: true});
+  #|   const card = document.getElementById('card');
+  #|   const margin = 8;
+  #|   const vh = window.innerHeight;
+  #|   if (!card) {
+  #|     slider.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  #|     return;
+  #|   }
+  #|   const c = card.getBoundingClientRect();
+  #|   const s = slider.getBoundingClientRect();
+  #|   const top = Math.min(c.top, s.top);
+  #|   const bottom = Math.max(c.bottom, s.bottom);
+  #|   let delta = 0;
+  #|   if (bottom - top <= vh - 2 * margin) {
+  #|     if (top < margin) delta = top - margin;
+  #|     else if (bottom > vh - margin) delta = bottom - (vh - margin);
+  #|   } else if (s.bottom > vh - margin) {
+  #|     delta = s.bottom - (vh - margin);
+  #|   } else if (s.top < margin) {
+  #|     delta = s.top - margin;
+  #|   }
+  #|   if (delta !== 0) window.scrollBy(0, delta);
+  #| }
+
+///|
+extern "js" fn focus_display_gate() =
+  #| () => {
+  #|   const gate = document.getElementById('display-gate');
+  #|   if (!gate) return;
+  #|   gate.focus({preventScroll: true});
+  #|   gate.scrollIntoView({block: 'center', inline: 'nearest'});
+  #| }
+
+///|
+extern "js" fn reveal_calibration_next() =
+  #| () => {
+  #|   const result = document.getElementById('result');
+  #|   const next = ['trial-practice', 'trial-start']
+  #|     .map(id => document.getElementById(id))
+  #|     .find(el => el && getComputedStyle(el).visibility !== 'hidden' &&
+  #|       el.getClientRects().length > 0) || null;
+  #|   const elements = [result, next].filter(Boolean);
+  #|   if (!elements.length) return;
+  #|   const rects = elements.map(el => el.getBoundingClientRect());
+  #|   const top = Math.min(...rects.map(r => r.top));
+  #|   const bottom = Math.max(...rects.map(r => r.bottom));
+  #|   const margin = 12;
+  #|   if (top >= margin && bottom <= innerHeight - margin) return;
+  #|   if (bottom - top <= innerHeight - 2 * margin) {
+  #|     const delta = bottom > innerHeight - margin
+  #|       ? bottom - (innerHeight - margin) : top - margin;
+  #|     window.scrollBy(0, delta);
+  #|   } else if (result) {
+  #|     result.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  #|   }
+  #| }
+
+///|
+/// Explicitly leaving fullscreen to inspect results waits for the fullscreen
+/// exit and the rendered result/export region before moving focus there.
+extern "js" fn focus_history_after_exit() =
+  #| () => {
+  #|   let tries = 0;
+  #|   const attempt = () => {
+  #|     tries += 1;
+  #|     if (!document.fullscreenElement) {
+  #|       const target = document.getElementById('session-result') ||
+  #|         document.getElementById('session-export') ||
+  #|         document.getElementById('session-history');
+  #|       if (target) {
+  #|         target.focus({preventScroll: true});
+  #|         target.scrollIntoView({block: 'start', inline: 'nearest'});
+  #|         return;
+  #|       }
+  #|     }
+  #|     if (tries < 120) setTimeout(attempt, 16);
+  #|   };
+  #|   requestAnimationFrame(attempt);
+  #| }
+
+///|
 fn calibration_view(
   c : Calibration,
   emit : @cmd.Emit[CalibrationMsg],
@@ -10,13 +99,28 @@ fn calibration_view(
   let limit = if c.display is Some(d) { d.available.max(1) } else { c.width }
   let invalid = c.distance != "" && distance_mm(c.distance) is None
   let usable = c.display is Some(d) && d.usable()
+  let buffer_gate : (Int32, Int32)? = if training_page {
+    match c.display {
+      Some(d) if d.usable() && (d.pixels_x < 512 || d.pixels_y < 512) =>
+        Some((d.pixels_x, d.pixels_y))
+      _ => None
+    }
+  } else {
+    None
+  }
+  let display_insufficient = buffer_gate is Some(_)
   let status = if c.display is None {
     "正在检查绘图区域。"
   } else if !usable {
     "绘图区域不可用，请调整窗口大小或退出后重试。"
   } else if c.confirmed is Some(inputs) {
     let pixels = @double.round(inputs.card_pixels * 1000) / 1000
-    "输入已确认 · \{inputs.card_mm} mm 对应 \{pixels} 缓冲像素，视距 \{inputs.distance_mm} mm。"
+    let confirmed = "输入已确认 · \{inputs.card_mm} mm 对应 \{pixels} 缓冲像素，视距 \{inputs.distance_mm} mm。"
+    if display_insufficient {
+      confirmed + " 显示条件不足，无法开始训练。"
+    } else {
+      confirmed
+    }
   } else if c.notice == "" {
     "仅本次全屏有效。确认前请检查卡片两端已对齐，视距单位为毫米。"
   } else {
@@ -156,10 +260,29 @@ fn calibration_view(
               "重新校准",
             ),
           ]),
+          ..match buffer_gate {
+            Some((pixel_width, pixel_height)) =>
+              [
+                @html.div(
+                  id="display-gate",
+                  class="display-gate",
+                  attrs=@html.Attrs::build().role("alert").tabindex(-1),
+                  [
+                    @html.strong("显示条件不足"),
+                    @html.p(
+                      "当前绘图缓冲 \{pixel_width}×\{pixel_height}，宽高均需至少 512 像素。请放大视口或降低缩放后重新校准。",
+                    ),
+                  ],
+                ),
+              ]
+            None => []
+          },
           @html.div(
             id="result",
-            class=if c.confirmed is Some(_) {
+            class=if c.confirmed is Some(_) && !display_insufficient {
               "success"
+            } else if display_insufficient && c.confirmed is Some(_) {
+              "notice"
             } else if usable && c.notice == "" {
               "guidance"
             } else {
