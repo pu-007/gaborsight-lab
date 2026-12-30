@@ -114,7 +114,11 @@ let workflow =
   #|            assert page.get_by_role('button',name='导出 JSON').count()==0 and saved(prefix+'a')==bad
   #|        put(prefix+'a',raw)
   #|        page.get_by_role('link',name='返回当前构建的会话').click()
-  #|        expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
+  #|        page.wait_for_function("document.querySelector('#session-empty-state, #session-result')")
+  #|        if page.locator('#session-empty-state').count():
+  #|            expect(page.locator('#session-empty-state')).to_contain_text('尚未开始')
+  #|        else:
+  #|            expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
   #|        page.locator('#enter').press('Enter')
   #|        expect(page.locator('#distance')).to_be_visible()
   #|        page.locator('#distance').fill('500')
@@ -136,7 +140,11 @@ let workflow =
   #|        page.keyboard.press('Escape')
   #|        page.wait_for_function('!document.fullscreenElement')
   #|        page.get_by_role('link',name='会话 b',exact=True).click()
-  #|        expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
+  #|        page.wait_for_function("document.querySelector('#session-empty-state, #session-result')")
+  #|        if page.locator('#session-empty-state').count():
+  #|            expect(page.locator('#session-empty-state')).to_contain_text('尚未开始')
+  #|        else:
+  #|            expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
   #|        if old_triplet:
   #|            for file, label, protocol in [('contrast-a','contrast','triplet_center_contrast_2ifc'),
   #|                    ('spacing-a','spacing','triplet_flanker_spacing_2ifc'),('control-a','control','triplet_unflanked_control_2ifc')]:

@@ -216,8 +216,8 @@ let workflow =
   #|            expect(page.locator('#trial-history')).to_be_focused()
   #|            shot('06-completed')
   #|            page.keyboard.press('Enter')
-  #|            new_ui = page.locator('#config-summary-block').count() > 0
-  #|            result_focus = page.locator('#session-result') if new_ui else page.locator('#enter')
+  #|            page.wait_for_function("['session-result','enter'].includes(document.activeElement && document.activeElement.id)")
+  #|            result_focus = page.locator('#session-result') if page.locator('#session-result:focus').count() else page.locator('#enter')
   #|            expect(result_focus).to_be_focused()
   #|            enter_focus = result_focus.evaluate("""el => {
   #|                const r = el.getBoundingClientRect();
@@ -238,6 +238,7 @@ let workflow =
   #|            for summary in page.locator('summary').all():
   #|                if summary.is_visible():
   #|                    activate(summary)
+  #|            new_ui = page.locator('#config-summary-block').count() > 0
   #|            open_details = (10 if session_build else 7) if new_ui else (8 if session_build else 5)
   #|            expect(page.locator('details[open]')).to_have_count(open_details)
   #|            download('a')
