@@ -1,4 +1,69 @@
 ///|
+/// Installed once per page by the shared header view. Handles menu closing
+/// (Escape restores focus, outside click, link activation) and places focus on
+/// the target heading for in-page jumps. Kept in the home view so main.mbt's
+/// `home_site_header` mounting call stays unchanged.
+extern "js" fn install_home_nav_behavior() =
+  #| () => {
+  #|   if (typeof window === 'undefined' || window.__gsHeaderNavFix) return;
+  #|   window.__gsHeaderNavFix = true;
+  #|   const menu = () => document.querySelector('.gs-nav-menu');
+  #|   const summaryOf = m => m ? m.querySelector('summary') : null;
+  #|   const closeMenu = restore => {
+  #|     const m = menu();
+  #|     if (!m || !m.hasAttribute('open')) return false;
+  #|     m.removeAttribute('open');
+  #|     if (restore) {
+  #|       const s = summaryOf(m);
+  #|       if (s) s.focus();
+  #|     }
+  #|     return true;
+  #|   };
+  #|   const focusHeading = id => {
+  #|     if (!id) return;
+  #|     const target = document.getElementById(id);
+  #|     if (!target) return;
+  #|     const heading = target.matches('h1,h2,h3') ? target : target.querySelector('h1,h2,h3');
+  #|     const node = heading || target;
+  #|     if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
+  #|     try { node.focus({ preventScroll: true }); } catch (_) { node.focus(); }
+  #|   };
+  #|   const focusHash = () => {
+  #|     if (!location.hash || location.hash.length < 2) return;
+  #|     let id = location.hash.slice(1);
+  #|     try { id = decodeURIComponent(id); } catch (_) {}
+  #|     const target = document.getElementById(id);
+  #|     if (!target) return;
+  #|     if (target.scrollIntoView) target.scrollIntoView({ block: 'start' });
+  #|     focusHeading(id);
+  #|   };
+  #|   document.addEventListener('keydown', event => {
+  #|     if (event.key !== 'Escape') return;
+  #|     if (closeMenu(true)) event.preventDefault();
+  #|   });
+  #|   document.addEventListener('pointerdown', event => {
+  #|     const m = menu();
+  #|     if (m && m.hasAttribute('open') && !m.contains(event.target)) closeMenu(false);
+  #|   }, true);
+  #|   document.addEventListener('click', event => {
+  #|     const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+  #|     if (!anchor) return;
+  #|     const m = menu();
+  #|     if (m && m.contains(anchor)) closeMenu(false);
+  #|     const href = anchor.getAttribute('href') || '';
+  #|     if (href.charAt(0) === '#' && href.length > 1) {
+  #|       const id = href.slice(1);
+  #|       setTimeout(() => focusHeading(id), 0);
+  #|     }
+  #|   }, true);
+  #|   const onReady = () => {
+  #|     if (location.hash && location.hash.length > 1) setTimeout(focusHash, 0);
+  #|   };
+  #|   if (document.readyState === 'complete') onReady();
+  #|   else window.addEventListener('load', onReady);
+  #| }
+
+///|
 fn home_nav_links(on_home : Bool) -> Array[@rabbita.Html] {
   let modes_href = if on_home { "#modes" } else { "./#modes" }
   let links : Array[@rabbita.Html] = [
@@ -22,16 +87,16 @@ fn home_nav_links(on_home : Bool) -> Array[@rabbita.Html] {
         href=home_gallery_href,
         class="gs-nav-link",
         escape=true,
-        "视觉画廊",
+        "视觉科学画廊",
       ),
     )
   } else {
     links.push(
       @html.span(
         class="gs-nav-link gs-nav-pending",
-        title="视觉画廊整合后开放",
+        title="视觉科学画廊整合后开放",
         attrs=@html.Attrs::build().aria_disabled("true"),
-        "视觉画廊",
+        "视觉科学画廊",
       ),
     )
   }
@@ -50,6 +115,7 @@ fn home_site_header(
   show_calibrate : Bool,
   calibrate : @cmd.Emit[CalibrationMsg],
 ) -> @rabbita.Html {
+  install_home_nav_behavior()
   @html.header(class="gs-site-header", [
     @html.a(href="./", class="gs-brand", escape=true, [
       @html.span(
@@ -152,7 +218,7 @@ fn home_preview(
         id="enter",
         class="gs-btn gs-btn-outline gs-btn-small",
         on_click=calibrate(Request(true)),
-        "全屏校准",
+        "试用校准",
       ),
       @html.p(
         "预览帮助理解两时段任务，正式实验前必须完成全屏校准。",
@@ -169,34 +235,29 @@ fn home_hero(
 ) -> @rabbita.Html {
   @html.section(class="gs-hero", [
     @html.div(class="gs-hero-copy", [
-      @html.small(class="gs-eyebrow", "VISUAL PSYCHOPHYSICS · MOONBIT"),
       @html.h1("探索视觉感知"),
       @html.p(
-        class="gs-subtitle",
-        "基于 MoonBit 的视觉心理物理实验平台",
-      ),
-      @html.p(
         class="gs-lede",
-        "通过 Gabor 与 Tumbling E 视觉辨别任务，体验对比敏感度、侧向掩蔽与拥挤效应。校准屏幕后开始，记录仅保存在本机。",
+        "观察两个时段，找出有条纹的那一段。",
       ),
       @html.div(class="gs-hero-actions", [
         @html.a(
           href="?mode=single&session=a",
           class="gs-btn gs-btn-primary",
           escape=true,
-          "开始快速体验",
+          "进入单图练习",
         ),
         @html.a(
           href="#modes",
           class="gs-btn gs-btn-secondary",
           escape=true,
-          "浏览实验模式",
+          "选其他模式",
         ),
       ]),
       @html.p(class="gs-hero-note", [
-        @html.span("5 种实验模式"),
-        @html.span("全屏校准"),
-        @html.span("数据仅存本地"),
+        @html.span("需全屏校准"),
+        @html.span("记录仅存本地"),
+        @html.span("如感不适请立即停止"),
       ]),
     ]),
     home_preview(state, emit, calibrate),
@@ -218,27 +279,23 @@ fn home_guide() -> @rabbita.Html {
       @html.small(class="gs-kicker", "开始之前"),
       @html.h2("第一次使用？"),
       @html.p(
-        "三步完成一次实验。先了解任务，再校准屏幕，最后作答并查看结果。",
+        "三步完成一次实验：选模式、校准屏幕、作答并查看结果。",
       ),
     ]),
     @html.ol(class="gs-steps", [
+      home_step("01", "选择实验", "从实验大厅选一种模式。"),
+      home_step("02", "校准屏幕", "全屏对齐参考卡并填写视距。"),
       home_step(
-        "01", "选择实验", "从实验大厅选择一种模式。首次使用建议从单图检测开始，熟悉两时段作答。",
-      ),
-      home_step(
-        "02", "校准屏幕", "全屏对齐 85.60 mm 参考卡并填写观看距离。换屏、调整缩放或移动座位后重新校准。",
-      ),
-      home_step(
-        "03", "完成作答并查看结果", "提示出现后按 1 / 2 或方向键作答。结束后可在历史记录查看趋势并导出记录。",
+        "03", "完成作答并查看结果", "按 1 / 2 或方向键作答，查看结果。",
       ),
     ]),
     @html.p(
       class="gs-safety",
-      "本应用用于视觉心理物理实验与探索，不是医学诊断、视力检查或治疗建议，也不声明训练疗效。如感不适请立即停止。",
+      "本应用不是医学诊断、视力检查或治疗建议，也不声明训练疗效。如感不适请立即停止。",
     ),
     @html.p(
       class="gs-privacy",
-      "训练与校准记录只保存在当前浏览器本地，应用不会主动上传。请用备份与恢复迁移记录；静态托管方访问日志与同源存储边界见页脚。",
+      "训练与校准记录只保存在当前浏览器本地，应用不会主动上传；静态托管方日志边界见页脚。",
     ),
     @html.details(class="gs-detail", [
       @html.summary("五种模式与快速演示 / 完整实验的区别"),
@@ -341,9 +398,17 @@ fn home_visual_moving() -> @rabbita.Html {
       home_gabor("gs-gabor-small gs-gabor-shift"),
       home_gabor("gs-gabor-small"),
     ]),
-    @html.div(class="gs-direction-schematic", [
-      @html.span(class="gs-axis-arrow", "←"),
-      @html.span(class="gs-axis-arrow", "→"),
+    @html.div(class="gs-direction-schematic gs-key-hints", [
+      @html.div(class="gs-key-group", [
+        @html.span(class="gs-key-label", "左/下"),
+        @html.span(class="gs-keycap", "←"),
+        @html.span(class="gs-keycap", "1"),
+      ]),
+      @html.div(class="gs-key-group", [
+        @html.span(class="gs-key-label", "右/上"),
+        @html.span(class="gs-keycap", "→"),
+        @html.span(class="gs-keycap", "2"),
+      ]),
     ]),
   ])
 }
@@ -443,21 +508,68 @@ fn home_mode_card(
 }
 
 ///|
-fn home_protocol_link_row(entries : Array[HomeEntry]) -> @rabbita.Html {
-  @html.li(class="gs-protocol-row", [
-    @html.div(
-      class="gs-protocol-links",
-      [
-        ..entries.map(entry => {
-          let cls = if entry.label.has_prefix("实验配置") {
-            "gs-link gs-config-link"
-          } else {
-            "gs-link gs-protocol-link"
-          }
-          @html.a(href=entry.href, class=cls, escape=true, entry.label)
-        }),
-      ],
-    ),
+fn home_config_link(
+  href : String,
+  label : String,
+  aria : String,
+) -> @rabbita.Html {
+  @html.a(
+    href~,
+    class="gs-link gs-config-link",
+    attrs=@html.Attrs::build().aria_label(aria),
+    escape=true,
+    label,
+  )
+}
+
+///|
+fn home_card_config(children : Array[@rabbita.Html]) -> @rabbita.Html {
+  @html.div(class="gs-card-config", children)
+}
+
+///|
+fn home_protocol_action(
+  entry : HomeEntry,
+  group : String,
+  kind : String,
+) -> @rabbita.Html {
+  @html.a(
+    href=entry.href,
+    class="gs-link gs-protocol-action " + kind,
+    attrs=@html.Attrs::build().aria_label(group + "：" + entry.label),
+    escape=true,
+    entry.label,
+  )
+}
+
+///|
+fn home_triplet_group(group : HomeTripletGroup) -> @rabbita.Html {
+  @html.section(class="gs-protocol-group", [
+    @html.h4(group.title),
+    @html.p(class="gs-protocol-group-note", group.note),
+    @html.div(class="gs-protocol-actions", [
+      home_protocol_action(group.demo, group.title, "gs-protocol-link"),
+      home_protocol_action(group.full, group.title, "gs-protocol-link"),
+      home_protocol_action(group.config, group.title, "gs-config-link"),
+    ]),
+  ])
+}
+
+///|
+fn home_triplet_details() -> @rabbita.Html {
+  let groups : Array[@rabbita.Html] = []
+  for group in home_triplet_protocol_groups() {
+    groups.push(home_triplet_group(group))
+  }
+  @html.details(class="gs-protocols gs-triplet-details", [
+    @html.summary("演示与完整协议（3 组）"),
+    @html.div(class="gs-triplet-panel", [
+      @html.p(
+        class="gs-protocol-note",
+        "演示 4 题为固定四题流程；完整实验使用独立协议与自适应阶梯。「侧翼间距」为探索性估计，不提供临床结论。",
+      ),
+      @html.div(class="gs-protocol-groups", groups),
+    ]),
   ])
 }
 
@@ -468,7 +580,7 @@ fn home_mode_single() -> @rabbita.Html {
     "single",
     "2AFC · 两时段",
     "单图检测",
-    "两个时段交替呈现，判断哪一段出现了中心 Gabor 目标。",
+    "两时段交替呈现，判断哪段出现中心 Gabor。",
     home_visual_single(),
     [
       home_card_actions([
@@ -477,10 +589,11 @@ fn home_mode_single() -> @rabbita.Html {
           "进入单图训练",
           compact=true,
         ),
-        @html.a(
-          href=ExperimentKind::Single.config_href(SessionA),
-          class="gs-link gs-config-link",
-          escape=true,
+      ]),
+      home_card_config([
+        home_config_link(
+          ExperimentKind::Single.config_href(SessionA),
+          "配置 · 单图检测",
           "实验配置 · 单图检测",
         ),
       ]),
@@ -490,38 +603,27 @@ fn home_mode_single() -> @rabbita.Html {
 
 ///|
 fn home_mode_triplet() -> @rabbita.Html {
-  let rows : Array[@rabbita.Html] = []
-  for entries in home_triplet_protocol_rows() {
-    rows.push(home_protocol_link_row(entries))
-  }
   home_mode_card(
     "02",
     "triplet",
     "2AFC · 侧向掩蔽",
     "三图实验",
-    "两时段都有一对侧翼，判断哪一段在两翼正中多出中心目标。",
+    "两段都有侧翼，判断哪段中央多了目标。",
     home_visual_triplet(),
     [
       home_card_actions([
         home_primary_link(
           CenterContrastFull.href(SessionA),
-          "开始三图实验",
+          "进入三图实验 · 中心对比度",
           compact=true,
         ),
-        @html.a(
-          href=CenterContrast.href(SessionA),
-          class="gs-link gs-config-link",
-          escape=true,
-          CenterContrast.label(),
-        ),
       ]),
-      @html.details(class="gs-protocols", [
-        @html.summary("演示与完整协议（3 组）"),
-        @html.p(
-          class="gs-protocol-note",
-          "演示为固定四题流程；完整实验使用独立协议 ID 与自适应阶梯。「固定对比度调间距」为探索性估计。",
+      home_card_config([
+        home_config_link(
+          ExperimentKind::TripletCenterContrast.config_href(SessionA),
+          "配置 · 中心对比度",
+          "实验配置 · 中心对比度（默认协议）",
         ),
-        @html.ul(class="gs-protocol-list", rows),
       ]),
     ],
   )
@@ -534,7 +636,7 @@ fn home_mode_clear() -> @rabbita.Html {
     "clear",
     "2AFC · 相对对比度",
     "清晰图像",
-    "两个时段呈现同几何 Gabor，判断哪一段的对比度更高。",
+    "两段同几何 Gabor，比哪段更清晰。",
     home_visual_clear(),
     [
       home_card_actions([
@@ -549,16 +651,12 @@ fn home_mode_clear() -> @rabbita.Html {
           compact=true,
         ),
       ]),
-      @html.details(class="gs-protocols", [
-        @html.summary("实验配置"),
-        @html.div(class="gs-protocol-links", [
-          @html.a(
-            href=ExperimentKind::ClearFull.config_href(SessionA),
-            class="gs-link gs-config-link",
-            escape=true,
-            "实验配置 · 清晰图像实验",
-          ),
-        ]),
+      home_card_config([
+        home_config_link(
+          ExperimentKind::ClearFull.config_href(SessionA),
+          "配置 · 清晰图像实验",
+          "实验配置 · 清晰图像实验",
+        ),
       ]),
     ],
   )
@@ -569,9 +667,9 @@ fn home_mode_moving() -> @rabbita.Html {
   home_mode_card(
     "04",
     "moving",
-    "1AFC · 四方向",
+    "单时段 · 两键判断 · 1AFC",
     "移图实验",
-    "单时段呈现三个 Gabor，判断中心相对两侧参考向左、右、上或下偏移。",
+    "单时段三个 Gabor，判断中心向哪侧偏移。",
     home_visual_moving(),
     [
       home_card_actions([
@@ -581,16 +679,12 @@ fn home_mode_moving() -> @rabbita.Html {
           compact=true,
         ),
       ]),
-      @html.details(class="gs-protocols", [
-        @html.summary("实验配置"),
-        @html.div(class="gs-protocol-links", [
-          @html.a(
-            href=ExperimentKind::Moving.config_href(SessionA),
-            class="gs-link gs-config-link",
-            escape=true,
-            "实验配置 · 移图训练",
-          ),
-        ]),
+      home_card_config([
+        home_config_link(
+          ExperimentKind::Moving.config_href(SessionA),
+          "配置 · 移图训练",
+          "实验配置 · 移图训练",
+        ),
       ]),
     ],
   )
@@ -603,7 +697,7 @@ fn home_mode_crowding() -> @rabbita.Html {
     "crowding",
     "2AFC / 4AFC · 拥挤",
     "拥挤实验",
-    "观察 5×5 Tumbling E 阵列，判断中心格是否存在 E，或识别中心 E 的开口方向。",
+    "5×5 Tumbling E 阵列：找中心 E 或辨认开口方向。",
     home_visual_crowding(),
     [
       home_card_actions([
@@ -618,26 +712,17 @@ fn home_mode_crowding() -> @rabbita.Html {
           compact=true,
         ),
       ]),
-      @html.p(
-        class="gs-card-note",
-        "中心存在性为两时段判断；开口方向识别使用独立 4AFC 协议与存储。",
-      ),
-      @html.details(class="gs-protocols", [
-        @html.summary("实验配置"),
-        @html.div(class="gs-protocol-links", [
-          @html.a(
-            href=ExperimentKind::Crowding.config_href(SessionA),
-            class="gs-link gs-config-link",
-            escape=true,
-            "实验配置 · " + ExperimentKind::Crowding.label(),
-          ),
-          @html.a(
-            href=ExperimentKind::CrowdingDirection.config_href(SessionA),
-            class="gs-link gs-config-link",
-            escape=true,
-            "实验配置 · 拥挤方向识别",
-          ),
-        ]),
+      home_card_config([
+        home_config_link(
+          ExperimentKind::Crowding.config_href(SessionA),
+          "配置 · 中心存在性",
+          "实验配置 · " + ExperimentKind::Crowding.label(),
+        ),
+        home_config_link(
+          ExperimentKind::CrowdingDirection.config_href(SessionA),
+          "配置 · 方向识别",
+          "实验配置 · 拥挤方向识别",
+        ),
       ]),
     ],
   )
@@ -648,7 +733,11 @@ fn home_modes() -> @rabbita.Html {
   @html.section(id="modes", class="gs-modes", [
     @html.div(class="gs-section-head", [
       @html.small(class="gs-kicker", "实验大厅"),
-      @html.h2("五种实验模式"),
+      @html.h2(
+        id="modes-title",
+        attrs=@html.Attrs::build().attribute("tabindex", "-1"),
+        "五种实验模式",
+      ),
       @html.p(
         "从简短演示了解任务，或进入完整自适应实验。每种模式都从全屏校准开始，可随时停止。",
       ),
@@ -657,6 +746,7 @@ fn home_modes() -> @rabbita.Html {
       home_mode_single(),
       home_mode_triplet(),
       home_mode_clear(),
+      home_triplet_details(),
       home_mode_moving(),
       home_mode_crowding(),
     ]),
@@ -686,13 +776,13 @@ fn home_explore_item(
 fn home_explore() -> @rabbita.Html {
   let gallery_item = if home_gallery_ready {
     home_explore_item(
-      home_gallery_href, "视觉设计与品牌画廊", "Gabor 刺激图版、界面视觉语言与项目图形素材。",
+      home_gallery_href, "视觉科学画廊", "Gabor 刺激图版、界面视觉语言与项目图形素材。",
       "GALLERY",
     )
   } else {
     @html.div(class="gs-explore-item gs-explore-pending", [
       @html.span(class="gs-explore-tag", "GALLERY"),
-      @html.span(class="gs-explore-title", "视觉设计与品牌画廊"),
+      @html.span(class="gs-explore-title", "视觉科学画廊"),
       @html.span(
         class="gs-explore-desc",
         "Gabor 刺激图版、界面视觉语言与项目图形素材。",
