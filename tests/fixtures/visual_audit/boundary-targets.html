@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>visual audit boundary fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 12px; width: 760px; background: #fff; color: #111;
+         font: 14px/1.2 sans-serif; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0;
+         align-items: flex-start; }
+  button, summary {
+    padding: 0; margin: 0; border: 1px solid #333; background: #eee;
+    color: #111; font: 14px/1.2 sans-serif; display: inline-flex;
+    align-items: center; justify-content: center; overflow: hidden;
+  }
+  a { display: inline; padding: 0; margin: 0; font: 14px/16px sans-serif; }
+  .summary-box { display: inline-flex; align-items: center;
+                 justify-content: center; width: 120px; }
+  .spacer { width: 20px; height: 44px; }
+  p { margin: 10px 0; line-height: 18px; }
+  a { color: #06c; text-decoration: underline; }
+</style>
+</head>
+<body>
+  <div class="row" aria-label="height boundaries">
+    <button id="h-19" style="width:80px;height:19px">h-19</button>
+    <button id="h-20" style="width:80px;height:20px">h-20</button>
+    <button id="h-23" style="width:80px;height:23px">h-23</button>
+    <button id="h-24" style="width:80px;height:24px">h-24</button>
+    <button id="h-32" style="width:80px;height:32px">h-32</button>
+    <button id="h-44" style="width:80px;height:44px">h-44</button>
+  </div>
+  <div class="row" aria-label="width boundaries">
+    <button id="w-19" style="width:19px;height:44px">w-19</button>
+    <button id="w-20" style="width:20px;height:44px">w-20</button>
+    <button id="w-23" style="width:23px;height:44px">w-23</button>
+    <button id="w-24" style="width:24px;height:44px">w-24</button>
+    <button id="w-32" style="width:32px;height:44px">w-32</button>
+    <button id="w-44" style="width:44px;height:44px">w-44</button>
+  </div>
+  <div class="row">
+    <details><summary id="summary-23" class="summary-box" style="height:23px">summary-23</summary></details>
+    <details><summary id="summary-24" class="summary-box" style="height:24px">summary-24</summary></details>
+    <details><summary id="summary-32" class="summary-box" style="height:32px">summary-32</summary></details>
+  </div>
+  <p>Inline prose <a id="inline-16" href="#inline">inline-16</a> end.</p>
+  <div class="row">
+    <button id="disabled-19" disabled aria-disabled="true"
+            style="width:19px;height:19px">disabled-19</button>
+  </div>
+  <div class="row">
+    <details>
+      <summary id="toggle-collapsed" class="summary-box" style="height:32px">toggle-collapsed</summary>
+      <button id="collapsed-19" style="width:19px;height:19px">collapsed-19</button>
+    </details>
+    <details open>
+      <summary id="toggle-open" class="summary-box" style="height:32px">toggle-open</summary>
+      <button id="open-19" style="width:19px;height:19px">open-19</button>
+    </details>
+  </div>
+  <div class="gs-protocols" style="display:flex;gap:4px;width:max-content;margin:8px 0">
+    <button id="gap4a" style="width:40px;height:44px">gap4a</button>
+    <button id="gap4b" style="width:40px;height:44px">gap4b</button>
+  </div>
+  <div class="gs-protocols" style="display:flex;gap:8px;width:max-content;margin:8px 0">
+    <button id="gap8a" style="width:40px;height:44px">gap8a</button>
+    <button id="gap8b" style="width:40px;height:44px">gap8b</button>
+  </div>
+</body>
+</html>
