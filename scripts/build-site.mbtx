@@ -301,6 +301,7 @@ async fn main {
   @fs.write_text("\{output}/THIRD-PARTY.md", third_party)
   copy_file("lab.css", "\{output}/lab.css")
   copy_file("history.css", "\{output}/history.css")
+  copy_file("home.css", "\{output}/home.css")
   copy_file("LICENSE", "\{output}/LICENSE")
   copy_file(
     ".mooncakes/pu-007/gaborsight-science/LICENSE",
@@ -312,9 +313,9 @@ async fn main {
   )
   let actual = list_files(output, "")
   let expected = [
-    "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "index.html", "lab.css",
-    "third-party/rabbita-LICENSE.txt", "third-party/science-LICENSE.txt", "version.json",
-    "web.js",
+    "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "home.css",
+    "index.html", "lab.css", "third-party/rabbita-LICENSE.txt",
+    "third-party/science-LICENSE.txt", "version.json", "web.js",
   ]
   let actual_sorted = actual.copy()..sort()
   let expected_sorted = expected.copy()..sort()
@@ -326,7 +327,7 @@ async fn main {
   for
     file in [
       "index.html", "build-info.js", "version.json", "THIRD-PARTY.md", "web.js",
-      "lab.css", "history.css",
+      "lab.css", "history.css", "home.css",
     ] {
     check_public_text(file, @fs.read_text("\{output}/\{file}"))
   }
