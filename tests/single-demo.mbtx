@@ -234,7 +234,8 @@ let workflow =
   #|            if session_build:
   #|                expect(page.locator('#session-result')).to_contain_text('阈值估计：0.282843')
   #|            for summary in page.locator('summary').all():
-  #|                activate(summary)
+  #|                if summary.is_visible():
+  #|                    activate(summary)
   #|            new_ui = page.locator('#config-summary-block').count() > 0
   #|            open_details = (9 if session_build else 6) if new_ui else (8 if session_build else 5)
   #|            expect(page.locator('details[open]')).to_have_count(open_details)
