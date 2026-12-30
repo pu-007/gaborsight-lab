@@ -198,7 +198,8 @@ fn lab(
         ],
       )
     }
-    let header_calibrate = !((
+    let header_calibrate = !training_page &&
+      !((
         triplet is Some(_) ||
         source_pending ||
         clear_requested ||
@@ -228,7 +229,44 @@ fn lab(
             .unwrap_or("哪一段出现了中心目标？")
           },
         ),
-        ..if clear_full_requested {
+        ..if training_page {
+          let slot = match storage {
+            Some(store) => store.slot
+            None => SessionA
+          }
+          let answer = match training_config {
+            Some(cfg) => protocol_answer_for_config(cfg)
+            None =>
+              match storage {
+                Some(store) =>
+                  match store.mode {
+                    ClearImage => clear_demo_protocol_copy().answer
+                    MovingGabor => moving_protocol_copy().answer
+                    Crowding => crowding_protocol_copy().answer
+                    CrowdingDirection =>
+                      crowding_direction_protocol_copy().answer
+                    Triplet(protocol) => protocol_answer_for_triplet(protocol)
+                    _ => single_protocol_copy().answer
+                  }
+                None => single_protocol_copy().answer
+              }
+          }
+          let task_name = match storage {
+            Some(store) => store.mode.label()
+            None => "单图检测"
+          }
+          [
+            training_task_card(
+              task_name,
+              slot,
+              session.trial,
+              session.phase(),
+              answer,
+              adjust,
+              storage_blocked=session.storage_blocked,
+            ),
+          ]
+        } else if clear_full_requested {
           [
             @html.p(
               if training_page {
@@ -296,18 +334,41 @@ fn lab(
             @html.a(href="./", escape=true, "返回协议预览"),
           ]
         } else if training_page {
+          let slot = match storage {
+            Some(store) => store.slot
+            None => SessionA
+          }
+          let answer = match training_config {
+            Some(cfg) => protocol_answer_for_config(cfg)
+            None =>
+              match storage {
+                Some(store) =>
+                  match store.mode {
+                    ClearImage => clear_demo_protocol_copy().answer
+                    MovingGabor => moving_protocol_copy().answer
+                    Crowding => crowding_protocol_copy().answer
+                    CrowdingDirection =>
+                      crowding_direction_protocol_copy().answer
+                    Triplet(protocol) => protocol_answer_for_triplet(protocol)
+                    _ => single_protocol_copy().answer
+                  }
+                None => single_protocol_copy().answer
+              }
+          }
+          let task_name = match storage {
+            Some(store) => store.mode.label()
+            None => "单图检测"
+          }
           [
-            @html.p(
-              match (triplet, training_config) {
-                (Some(protocol), Some(cfg)) if protocol.is_full() =>
-                  protocol_copy_for_config(cfg).instructions
-                (Some(protocol), _) =>
-                  triplet_protocol_copy(protocol).instructions
-                (None, Some(cfg)) => protocol_copy_for_config(cfg).instructions
-                (None, None) => single_protocol_copy().instructions
-              },
+            training_task_card(
+              task_name,
+              slot,
+              session.trial,
+              session.phase(),
+              answer,
+              adjust,
+              storage_blocked=session.storage_blocked,
             ),
-            @html.a(href="./", escape=true, "返回协议预览"),
           ]
         } else if source_pending {
           [
@@ -345,61 +406,28 @@ fn lab(
             first_visit_guide(),
           ]
         },
-        training_links(),
+        training_links(
+          slot=match storage {
+            Some(store) => store.slot
+            None => SessionA
+          },
+          current=match storage {
+            Some(store) => store.mode
+            None => SingleTarget
+          },
+        ),
         ..match training_config {
-          Some(cfg) => {
-            let slot = match storage {
-              Some(store) => store.slot
-              None => SessionA
-            }
+          Some(cfg) =>
             [
-              @html.div(
-                id="config-summary-block",
-                class="config-summary-block",
-                [
-                  @html.small(
-                    "实验配置 · " +
-                    cfg.preset.label() +
-                    " · " +
-                    cfg.config_version +
-                    " · 协议 " +
-                    cfg.protocol_id +
-                    " v" +
-                    cfg.protocol_version.to_string(),
-                  ),
-                  @html.p(
-                    "本次会话使用独立配置快照；实验开始后的配置不会改变已有历史。",
-                  ),
-                  @html.details(
-                    [
-                      @html.summary("查看本次配置摘要"),
-                      ..config_summary_lines(cfg).map(line => @html.p(line)),
-                      @html.p(
-                        config_first_target_preview(cfg, slot),
-                        class="config-preview",
-                      ),
-                    ],
-                  ),
-                  ..if !config_notice.is_empty() {
-                    [
-                      @html.p(
-                        id="config-draft-notice",
-                        class="warning",
-                        config_notice,
-                      ),
-                    ]
-                  } else {
-                    []
-                  },
-                  @html.a(
-                    href=cfg.kind.config_href(slot),
-                    escape=true,
-                    "查看或编辑实验配置",
-                  ),
-                ],
+              training_config_panel(
+                cfg,
+                match storage {
+                  Some(store) => store.slot
+                  None => SessionA
+                },
+                notice=config_notice,
               ),
             ]
-          }
           None => []
         },
         ..storage_feedback(session, dispatch),
@@ -548,23 +576,21 @@ fn lab(
               } else {
                 []
               },
-              ..if session.storage_blocked ||
-                (clear_demo && session.trial.attempts.is_empty()) {
-                []
+              ..if session.pending_save is None &&
+                session.trial.can_stop() &&
+                !session.storage_blocked {
+                [stop_control(dispatch)]
               } else {
-                [
-                  ..if session.pending_save is None && session.trial.can_stop() {
-                    [stop_control(dispatch)]
-                  } else {
-                    []
-                  },
-                  session_history(
-                    session.trial,
-                    dispatch,
-                    phase=session.phase(),
-                  ),
-                ]
+                []
               },
+              session_history(
+                session.trial,
+                dispatch,
+                phase=session.phase(),
+                storage_blocked=session.storage_blocked,
+                storage_notice=session.storage_notice,
+                blocked_raw=session.base_raw,
+              ),
             ]
           None => []
         },

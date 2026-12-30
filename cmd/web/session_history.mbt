@@ -990,7 +990,7 @@ fn session_history(
   blocked_raw~ : String = "",
 ) -> @rabbita.Html {
   if session_compact_empty(trial, phase, storage_blocked~) {
-    return @html.div(id="session-history", class="session-empty", [
+    return @html.div(id="session-empty-state", class="session-empty", [
       @html.p(
         id="session-phase-status",
         class="session-phase",

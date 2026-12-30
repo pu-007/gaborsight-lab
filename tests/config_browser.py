@@ -249,10 +249,12 @@ def check_config_page_initial(page, dest):
 
     page.locator("#config-apply").click()
     page.wait_for_url("**/?mode=single&session=a")
-    expect(page.locator("#config-summary-block")).to_be_visible()
-    expect(page.locator("#config-summary-block")).to_contain_text("自定义实验")
-    expect(page.locator("#config-summary-block")).to_contain_text("lab-config-v1")
-    page_text = page.locator("main").inner_text()
+    block = page.locator("#config-summary-block")
+    expect(block).to_be_visible()
+    expect(block).to_contain_text("自定义实验")
+    expect(block).to_contain_text("lab-config-v1")
+    block.locator("summary").click()
+    page_text = block.inner_text()
     assert "空间频率 3.5 cpd" in page_text
     assert "最多 4 次有效作答" in page_text
     assert "2 题练习" in page_text
@@ -340,9 +342,13 @@ def run_viewport(browser, origin, dest, width, height, dpr):
         shot(page, dest, "07-config-new-editable.png")
         page.locator("#config-apply").click()
         page.wait_for_url("**/?mode=single&session=a")
-        expect(page.locator("#config-summary-block")).to_contain_text("4.5 cpd")
-        expect(page.locator("main")).to_contain_text("空间频率 4.5 cpd")
-        expect(page.locator("#session-phase-status")).to_have_text("等待校准")
+        block = page.locator("#config-summary-block")
+        expect(block).to_be_visible()
+        block.locator("summary").click()
+        expect(block).to_contain_text("4.5 cpd")
+        expect(block).to_contain_text("空间频率 4.5 cpd")
+        expect(page.locator("#session-phase-status")).to_have_text(
+            "尚未开始 · 请先全屏校准")
         # Old custom record is byte-identical; no new key written before start.
         after = stored(page, "gabor-sight:single:training:v1:a")
         assert after == (formal_key, formal_raw), after

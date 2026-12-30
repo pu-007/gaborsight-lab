@@ -114,7 +114,8 @@ def assert_record_shape(spec, key, record, stamp):
 def check_entry_page(page, origin, spec):
     page.goto(origin + spec['url'])
     if page.locator('#session-phase-status').count():
-        expect(page.locator('#session-phase-status')).to_have_text('等待校准')
+        expect(page.locator('#session-phase-status')).to_have_text(
+            '尚未开始 · 请先全屏校准')
     expect(page.locator('#trial-session')).to_be_visible()
     assert not page.evaluate('!!document.fullscreenElement')
     assert page.evaluate(

@@ -8,14 +8,14 @@
 
 1. **统一品牌导航**（`cmd/web/home_view.mbt`）
    - 品牌：Gabor 纹理标记 + `GaborSight Lab` + “视觉心理物理实验平台”。
-   - 主导航：实验大厅、历史记录、备份与恢复、视觉画廊（预留）、使用说明、GitHub。
-   - 桌面端横向展示；宽度 ≤ 860px 时折叠为原生 `<details>`「导航菜单」，不依赖脚本、不产生横向滚动。
+   - 主导航：实验大厅、历史记录、备份与恢复、视觉科学画廊、使用说明、GitHub。
+   - 桌面端横向展示；宽度 ≤ 860px 时折叠为原生 `<details>`「导航菜单」。P6.1 通过 `home_view.mbt` 内的幂等 FFI 监听实现菜单 Esc 收起并还焦、点外部/跳转收起与页内跳转聚焦 `#modes-title`，不新增脚本文件、不产生横向滚动。
    - 正式实验全屏（`calibration_view`）不渲染首页导航，只保留实验标题与退出全屏。
 2. **首屏**
-   - 标题“探索视觉感知”，副标题“基于 MoonBit 的视觉心理物理实验平台”。
-   - 主按钮“开始快速体验”进入现有单图训练 `?mode=single&session=a`，保留真实校准、练习、正式作答与保存路径，不跳过校准、不伪造结果。
-   - 次按钮“浏览实验模式”定位到实验大厅。
-   - 右侧保留“实验原理预览”：单目标检测 / 侧向掩蔽切换、双时段对照、交换时段顺序、全屏校准入口；标注“示意 · 不计时 · 不保存”。
+   - P6.1 标题“探索视觉感知”（桌面 57.6px、字距 −0.02em），删去重复的平台/技术栈眉题与副标题，只保留一句任务“观察两个时段，找出有条纹的那一段。”及“需全屏校准 · 记录仅存本地 · 如感不适请立即停止”提示。
+   - 主按钮“进入单图练习”进入现有单图训练 `?mode=single&session=a`，保留真实校准、练习、正式作答与保存路径，不跳过校准、不伪造结果。
+   - 次按钮“选其他模式”定位到实验大厅。
+   - 右侧保留“实验原理预览”：单目标检测 / 侧向掩蔽切换、双时段对照、交换时段顺序、全屏校准入口（名为“试用校准”）；标注“示意 · 不计时 · 不保存”。
    - 当前选中协议同时使用 `disabled`、`aria-pressed="true"` 和“当前”文字标记，不只依赖颜色。
 3. **首次使用指南**（`.first-visit.gs-guide`）
    - 三步：01 选择实验、02 校准屏幕、03 完成作答并查看结果。
@@ -27,7 +27,7 @@
    - 每张卡片包含编号、范式标签、刺激示意图、名称、一句话任务说明、主要实验入口与配置/协议入口。
    - 桌面端 3 + 2 均衡布局（CSS 6 列网格，前三张各跨 2 列，后两张各跨 3 列），避免末行孤立空白；≤1099px 改为 2 列、最后一张通栏；≤760px 单列。
    - 卡片视觉为示意图形，不是可计时/可保存的实验刺激；真正的刺激仍由 Science 0.6.0 渲染。
-   - 三图实验：主入口为完整“固定间距测中心对比度”，用局部 `<details>` 渐进展开 3 组协议（固定间距调中心对比度、固定对比度调侧翼间距、无侧翼匹配对照）的演示、完整实验与配置入口，并保留“侧翼间距为探索性估计”说明。
+   - 三图实验：主按钮“进入三图实验 · 中心对比度”指向完整中心对比度协议；用局部 `<details class="gs-protocols gs-triplet-details">` 按「中心对比度 / 侧翼间距（探索性）/ 无侧翼对照」三组展开，每组「演示 4 题 / 完整实验 / 配置」三个动作，可访问名称含组名；桌面详情跨栏置于首排三卡之下，窄屏在卡下展开，并保留“侧翼间距为探索性估计”说明。协议链接桌面 36px、窄屏/粗指针 44px 高、间距 20px；共享页头深/浅色默认、hover、focus-visible、active 对比度均 ≥4.5:1。
    - 清晰图像区分“进入清晰图像实验”（完整自适应）与“进入清晰图像演示”（四题）。
    - 拥挤实验区分中心存在性（两时段）与开口方向识别（独立 4AFC 协议）。
 5. **项目探索**
@@ -38,16 +38,16 @@
 
 ## 入口映射
 
-旧首页训练链接墙的 21 个公开入口全部保留，URL 与查询参数不变；训练页面底部的旧 `nav.training-entry` 仍保留，保证既有回归与旧入口可达。旧首页“快速操作”与页眉链接映射如下：
+旧首页训练链接墙的 21 个公开入口全部保留，URL 与查询参数不变；P6.1 把训练/结果页的 `nav.training-entry` 改为折叠的 `<details>`「切换实验与设置」（默认 0 个可见链接，展开后 23 条：入口、12 训练模式、8 配置，含返回/历史/备份与当前模式标记），新会话统一显示紧凑空态。旧首页“快速操作”与页眉链接映射如下：
 
 | 旧入口 / 文案 | 新位置 | 目标 URL |
 |---|---|---|
-| `开始单图体验` | 首屏主按钮“开始快速体验” | `?mode=single&session=a` |
+| `开始单图体验` | 首屏主按钮“进入单图练习” | `?mode=single&session=a` |
 | `选择快速演示或完整流程` | 单图检测卡片“实验配置 · 单图检测” | `?mode=single&session=a&configure=1` |
 | `进入单图训练` | 单图检测卡片主按钮（原文案保留） | `?mode=single&session=a` |
-| `三图 · 固定间距测中心对比度` / `三图实验 · 固定间距测中心对比度` | 三图实验主入口 + 协议面板 | `?mode=triplet&protocol=contrast&session=a` / `contrast-full` |
-| `三图 · 固定对比度调间距` / `三图实验 · 固定对比度调间距` | 三图协议面板 | `?mode=triplet&protocol=spacing&session=a` / `spacing-full` |
-| `单图 · 三图匹配对照` / `单图实验 · 三图匹配对照` | 三图协议面板 | `?mode=triplet&protocol=control&session=a` / `control-full` |
+| `三图 · 固定间距测中心对比度` / `三图实验 · 固定间距测中心对比度` | 三图主按钮“进入三图实验 · 中心对比度”+ 协议面板「中心对比度」 | `?mode=triplet&protocol=contrast&session=a` / `contrast-full` |
+| `三图 · 固定对比度调间距` / `三图实验 · 固定对比度调间距` | 三图协议面板「侧翼间距（探索性）」 | `?mode=triplet&protocol=spacing&session=a` / `spacing-full` |
+| `单图 · 三图匹配对照` / `单图实验 · 三图匹配对照` | 三图协议面板「无侧翼对照」 | `?mode=triplet&protocol=control&session=a` / `control-full` |
 | `进入清晰图像演示` | 清晰图像卡片次按钮（原文案保留） | `?mode=clear&session=a` |
 | `进入清晰图像实验` | 清晰图像卡片主按钮（原文案保留） | `?mode=clear-full&session=a` |
 | `进入移图训练` | 移图实验卡片主按钮（原文案保留） | `?mode=moving&session=a` |
@@ -56,9 +56,9 @@
 | `实验配置 · 单图检测` | 单图检测卡片可见配置链接 | `?mode=single&session=a&configure=1` |
 | `实验配置 · 清晰图像实验` | 清晰图像卡片“实验配置”折叠面板 | `?mode=clear-full&session=a&configure=1` |
 | `实验配置 · 移图训练` | 移图实验卡片“实验配置”折叠面板 | `?mode=moving&session=a&configure=1` |
-| `实验配置 · 拥挤训练（中心存在性）` / `实验配置 · 拥挤方向识别` | 拥挤实验卡片“实验配置”折叠面板 | `?mode=crowding…` / `?mode=crowding-direction…` |
-| 三图三个配置链接 | 三图协议面板 | `?mode=triplet&protocol=…-full&session=a&configure=1` |
-| `备份与恢复` | 顶部导航、指南文字链接；训练页旧导航保留 | `?mode=backup` |
+| `实验配置 · 拥挤训练（中心存在性）` / `实验配置 · 拥挤方向识别` | 拥挤实验卡片配置行（可展开为折叠面板） | `?mode=crowding…` / `?mode=crowding-direction…` |
+| 三图三个配置链接 | 三图协议面板各组「配置」按钮（可访问名称含组名） | `?mode=triplet&protocol=…-full&session=a&configure=1` |
+| `备份与恢复` | 顶部导航、指南文字链接、训练页折叠「切换实验与设置」 | `?mode=backup` |
 | `历史中心`（页眉） | 顶部导航“历史记录”；页面标题仍为“历史中心” | `?view=history` |
 | `查看历史与趋势` | 首次使用指南文字链接 | `?view=history` |
 | `导入或导出备份` | 首次使用指南“备份与恢复” / 顶部导航 | `?mode=backup` |
@@ -113,14 +113,16 @@ P6 集成已将画廊 worktree 合入 `main`、完成 `scripts/build-site.mbtx` 
 新增/更新的自动化：
 
 - `cmd/web/home_wbtest.mbt`：保留全部 21 个公开训练/配置/备份 URL 且标签与 URL 无重复。
+- `cmd/web/home_fix_wbtest.mbt`：P6.1 三组协议标题/动作/9 URL 唯一性、渲染后的新文案/键位与 `#modes-title` 可聚焦标题。
+- `tests/home_fix_browser.py`：P6.1 专测（6/6）覆盖布局/折叠/三图目标尺寸与 18 次模拟触摸/菜单 Esc/外部/跳转与跨页聚焦/深浅色六项四态对比度/桌面 32px 与 390 粗指针 44px 尺寸。
 - `tests/home_browser.py`：独立本地 HTTP + 无头 Chromium，覆盖 1440×900 DPR1、1920×1080 DPR2、1280×720、1024×768、390×844、200% 缩放等效视口（720×450 DPR2）与 `prefers-color-scheme: dark`；验证预览切换/交换、键盘焦点、三图协议展开、刷新与前进后退、全屏隐藏导航、窄屏菜单、卡片对齐与无横向滚动，并输出截图与 `report.json`。
 - `tests/preview.py`、`tests/calibration.py`：验证原有预览/校准确认流程；`calibration.py` 的首页 `#enter` 键盘到达改为按 Tab 循环（顶部导航增加后不再固定两次 Tab），`End` 滚动等待改为真正到达文档底部，避免平滑滚动未结算的 1px 抖动；校准界面、选择器与刺激不变。
-- `tests/quality_a11y.py`：首页 AX 断言更新为“主导航 / 探索视觉感知 / 开始快速体验”，训练页面旧 `nav.training-entry` 21 链接断言保留。
-- `tests/public_demo.py`：首页断言更新为新版结构、五卡片、21 个入口 href 与指南链接；静态站点资源白名单包含 `home.css`、`ui-tokens.css` 与 `gallery/**`。
+- `tests/quality_a11y.py`：首页 AX 断言更新为“主导航 / 探索视觉感知 / 进入单图练习 / 试用校准”，训练页面验证折叠 `nav.training-entry` 23 条链接默认 0 可见与紧凑空态。
+- `tests/public_demo.py`：首页断言更新为新版结构（新主/次按钮、任务句、试用校准、五卡片与入口 href）；静态站点资源白名单包含 `home.css`、`ui-tokens.css` 与 `gallery/**`。
 - `scripts/build-site.mbtx`：静态站点 allowlist 最终为 12 个基础文件加 21 个画廊文件（共 33 个），同时复制 `ui-tokens.css` 与 `gallery/`。
 - `tests/visual_audit_gate.py`：P6-D 独立布局/焦点/对比度门禁已适配新版首页选择器并对最终候选运行；`tests/gallery_site.py` 验证画廊子路径。
 
-受影响但仅作结构适配的既有测试：`tests/quality_a11y.py`（首页 AX 名称）、`tests/public_demo.py`（首页文案/入口选择器与 `home.css` 资源）。`tests/preview.py`、`tests/calibration.py`、`tests/single-demo.mbtx`、`tests/triplet-browser.mbtx`、`tests/clear_demo.py`、`tests/integration_acceptance.py` 使用的旧入口名称（`进入单图训练`、`进入清晰图像演示`、`实验配置 · 单图检测`、`交换时段顺序`、`侧向掩蔽` 等）保持兼容。`docs/preview.mbtx` 是固定旧提交的文档配图复现脚本，不用于当前首页；其几何坐标不与新版布局对应。
+受影响但仅作结构适配的既有测试：`tests/quality_a11y.py`（首页 AX 名称）、`tests/public_demo.py`（首页文案/入口选择器、`home.css` 资源、退出全屏后焦点改到 `#session-result`）。`tests/single-demo.mbtx` 的展开详情计数计入折叠的 `nav.training-entry`（新 UI 会话档 10/7），`tests/triplet-browser.mbtx` 与 `tests/clear_demo.py` 通过训练页折叠导航或首页协议组进入模式（按当前槽链接打开后再显式切槽），并在「退出全屏查看历史与导出」后等待结果区取得焦点再下载。`tests/preview.py`、`tests/calibration.py`、`tests/integration_acceptance.py` 使用的旧入口名称（`进入单图训练`、`进入清晰图像演示`、`实验配置 · 单图检测`、`交换时段顺序`、`侧向掩蔽` 等）保持兼容。`docs/preview.mbtx` 是固定旧提交的文档配图复现脚本，不用于当前首页；其几何坐标不与新版布局对应。
 
 本地运行：
 

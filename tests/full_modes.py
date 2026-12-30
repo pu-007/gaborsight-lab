@@ -595,11 +595,16 @@ def run_mode(browser, origin, dest, mode, stamp, width, height, dpr):
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
     try:
         page.goto(origin + '/' + spec['url'])
-        expect(page.locator('p').first).to_contain_text('12 次有效作答或达到 2 次反转')
-        expect(page.locator('#session-phase-status')).to_have_text('等待校准')
-        expect(page.locator('#session-result')).not_to_contain_text('会话进行中')
-        expect(page.locator('#export-unavailable')).to_be_visible()
-        expect(page.get_by_role('button', name='导出 JSON')).to_be_disabled()
+        card = page.locator('.training-task-card')
+        expect(card).to_be_visible()
+        expect(card).to_contain_text('当前任务')
+        expect(card).to_contain_text('如何回答')
+        assert card.locator('.training-howto p').inner_text().strip()
+        expect(page.locator('#session-phase-status')).to_have_text(
+            '尚未开始 · 请先全屏校准')
+        expect(page.locator('#session-result')).to_have_count(0)
+        assert page.get_by_role('button', name='导出 JSON').count() == 0
+        assert page.locator('#export-unavailable').count() == 0
         assert stored(page, spec['prefix']) is None
         shot(page, dest, '00-entry.png')
         calibrate(page, buffer_px)

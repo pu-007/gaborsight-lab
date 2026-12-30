@@ -80,10 +80,11 @@ def open_mode_link(page, href):
         target = page.locator(f'a[href="{href}"]')
     target = target.first
     if not target.is_visible():
-        details = page.locator('details.gs-protocols').filter(
+        details = page.locator('details').filter(
             has=page.locator(f'a[href="{href}"]'))
         expect(details).to_have_count(1)
-        details.locator('summary').click()
+        if not details.evaluate('el => el.open'):
+            details.locator('> summary').click()
         expect(target).to_be_visible()
     activate_target(page, target)
 
@@ -408,15 +409,21 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         return pending.value.suggested_filename
 
     def navigate(mode, slot='a'):
-        if mode in ('single', 'clear'):
-            href = f'?mode={mode}&session=a'
-        else:
-            href = f'?mode=triplet&protocol={mode}&session=a'
+        def href_for(target_slot):
+            if mode in ('single', 'clear'):
+                return f'?mode={mode}&session={target_slot}'
+            return f'?mode=triplet&protocol={mode}&session={target_slot}'
+
+        href = href_for('a')
+        if page.locator(f'a[href="{href}"]').count() == 0:
+            href = href_for('b')
         open_mode_link(page, href)
-        expect(page.locator('#trial-session')).to_contain_text('会话 a')
-        if slot == 'b':
-            activate_target(page, page.get_by_role('link', name='会话 b', exact=True))
-            expect(page.locator('#trial-session')).to_contain_text('会话 b')
+        page.wait_for_function('href => location.search === href', arg=href)
+        expect(page.locator('#trial-session')).to_contain_text('会话')
+        landed = 'a' if '会话 a' in page.locator('#trial-session').inner_text() else 'b'
+        if landed != slot:
+            activate_target(page, page.get_by_role('link', name=f'会话 {slot}', exact=True))
+        expect(page.locator('#trial-session')).to_contain_text(f'会话 {slot}')
         assert not page.evaluate('!!document.fullscreenElement')
 
     def select(mode, how):
@@ -562,7 +569,7 @@ def combined_flow(session, dest, dpr, historical_single, historical_triplet):
         shot(page, dest, f'{mode}-{slot}-stopped')
         activate(page, '#trial-history')
         page.wait_for_function('!document.fullscreenElement')
-        visible_focus_outline(page, '#enter')
+        visible_focus_outline(page, '#session-result')
         expect(page.locator('#session-result')).to_contain_text(result_text)
         expect(page.locator('#session-result')).to_contain_text('用户结束。')
         expect(page.locator('#session-result')).to_contain_text(threshold_text)

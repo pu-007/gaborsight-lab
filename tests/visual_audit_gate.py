@@ -913,7 +913,9 @@ def navigation_focus(audit, browser, base):
     context, page, errors = new_page(browser, 1440, 900, 1)
     try:
         goto(page, base)
-        start = page.get_by_role('link', name='开始快速体验')
+        start = page.get_by_role('link', name='进入单图练习')
+        if start.count() == 0:
+            start = page.get_by_role('link', name='开始快速体验')
         if start.count() == 0:
             start = page.locator('.quick-actions a', has_text='开始单图体验')
         expect(start.first).to_be_visible()
@@ -1953,7 +1955,7 @@ def run(args):
                                 },
                                 'single-entry': {
                                     'primary-calibration': '#enter',
-                                    'session-a-link': 'main a[href*="session=a"]',
+                                    'session-a-link': 'main .tools:not(.training-entry) a[href*="session=a"]',
                                 },
                                 'config': {
                                     'preset-quick': '#cfg-preset-quick',

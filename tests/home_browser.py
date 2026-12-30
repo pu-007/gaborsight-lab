@@ -90,13 +90,15 @@ def check_home_content(page, label):
         "GaborSight Lab"
     )
     expect(page.locator("h1")).to_have_text("探索视觉感知")
-    expect(page.locator(".gs-subtitle")).to_have_text(
-        "基于 MoonBit 的视觉心理物理实验平台"
+    expect(page.locator(".gs-hero-copy .gs-lede")).to_contain_text(
+        "观察两个时段"
     )
-    primary = page.get_by_role("link", name="开始快速体验")
+    expect(page.locator(".gs-hero-copy .gs-subtitle")).to_have_count(0)
+    expect(page.locator(".gs-hero-note")).to_contain_text("需全屏校准")
+    primary = page.get_by_role("link", name="进入单图练习", exact=True)
     expect(primary).to_be_visible()
     assert primary.get_attribute("href") == "?mode=single&session=a"
-    browse = page.get_by_role("link", name="浏览实验模式")
+    browse = page.get_by_role("link", name="选其他模式", exact=True)
     expect(browse).to_be_visible()
     assert browse.get_attribute("href") == "#modes"
     assert page.locator(".gs-hero-actions .gs-btn-primary").count() == 1
@@ -114,7 +116,7 @@ def check_home_content(page, label):
     expect(page.get_by_role("button", name="单目标检测")).to_contain_text("当前")
     expect(page.get_by_role("button", name="侧向掩蔽")).to_be_enabled()
     expect(page.get_by_role("button", name="交换时段顺序")).to_be_visible()
-    expect(page.locator("#enter")).to_have_text("全屏校准")
+    expect(page.locator("#enter")).to_have_text("试用校准")
     expect(page.locator(".gs-preview")).to_contain_text("不计时")
     expect(page.locator(".gs-preview")).to_contain_text("不保存")
 
@@ -312,7 +314,7 @@ def test_interactions(browser, origin, dest, report):
                 }"""
             )
             focus_seen.setdefault(data["text"].strip()[:20], data)
-            if data["text"].strip().startswith("开始快速体验"):
+            if data["text"].strip().startswith("进入单图练习"):
                 assert data["outline"] >= 2 and data["visible"], data
                 page.screenshot(path=dest / "keyboard-focus-1440x900.png")
                 break
@@ -327,18 +329,14 @@ def test_interactions(browser, origin, dest, report):
         details.locator("summary").focus()
         page.keyboard.press("Enter")
         expect(details).to_have_attribute("open", "")
-        for name in [
-            "三图 · 固定间距测中心对比度",
-            "三图实验 · 固定间距测中心对比度",
-            "三图 · 固定对比度调间距",
-            "三图实验 · 固定对比度调间距",
-            "单图 · 三图匹配对照",
-            "单图实验 · 三图匹配对照",
-            "实验配置 · 三图实验 · 固定间距测中心对比度",
-            "实验配置 · 三图实验 · 固定对比度调间距",
-            "实验配置 · 单图实验 · 三图匹配对照",
-        ]:
-            expect(details.get_by_role("link", name=name, exact=True)).to_be_visible()
+        for group in ("中心对比度", "侧翼间距（探索性）", "无侧翼对照"):
+            for action in ("演示 4 题", "完整实验", "配置"):
+                expect(
+                    details.get_by_role(
+                        "link", name=f"{group}：{action}", exact=True
+                    )
+                ).to_be_visible()
+        assert details.locator(".gs-protocol-action").count() == 9
         page.locator("#modes").screenshot(
             path=dest / "modes-triplet-expanded-1440x900.png"
         )
@@ -347,7 +345,7 @@ def test_interactions(browser, origin, dest, report):
         expect(details).not_to_have_attribute("open", "")
 
         # Real navigation, refresh and back/forward.
-        page.get_by_role("link", name="开始快速体验").click()
+        page.get_by_role("link", name="进入单图练习", exact=True).click()
         expect(page).to_have_url(re.compile(r"\?mode=single&session=a"))
         expect(page.locator("#trial-session")).to_contain_text("单图训练")
         expect(page.locator(".gs-site-header")).to_be_visible()

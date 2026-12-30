@@ -53,7 +53,32 @@ let workflow =
   #|
   #|def navigate(protocol, slot='a'):
   #|    if slot == 'a':
-  #|        page.get_by_role('link', name=links[protocol], exact=True).press('Enter')
+  #|        page.wait_for_function(
+  #|            "() => document.querySelector('nav.training-entry details.training-switch-details') || document.querySelector('details.gs-protocols')",
+  #|            timeout=5000)
+  #|        nav_details = page.locator(
+  #|            'nav.training-entry details.training-switch-details')
+  #|        home_details = page.locator('details.gs-protocols')
+  #|        if nav_details.count():
+  #|            if not nav_details.evaluate('el => el.open'):
+  #|                nav_details.locator('> summary').click()
+  #|            page.locator('nav.training-entry').get_by_role(
+  #|                'link', name=links[protocol], exact=True).press('Enter')
+  #|        elif home_details.count():
+  #|            if not home_details.evaluate('el => el.open'):
+  #|                home_details.locator('summary').click()
+  #|            groups = {'contrast': '中心对比度',
+  #|                      'spacing': '侧翼间距（探索性）',
+  #|                      'control': '无侧翼对照'}
+  #|            page.get_by_role(
+  #|                'link', name=groups[protocol] + '：演示 4 题',
+  #|                exact=True).press('Enter')
+  #|        else:
+  #|            page.get_by_role(
+  #|                'link', name=links[protocol], exact=True).press('Enter')
+  #|        expect(page.locator('h1')).to_have_text(links[protocol])
+  #|        if '会话 a' not in page.locator('#trial-session').inner_text():
+  #|            page.get_by_role('link', name='会话 a', exact=True).press('Enter')
   #|    else:
   #|        page.get_by_role('link', name=f'会话 {slot}', exact=True).press('Enter')
   #|    expect(page.locator('#trial-session')).to_contain_text(f'会话 {slot}')
@@ -222,13 +247,16 @@ let workflow =
   #|    expect(page.locator('#trial-result')).to_contain_text('有效 4 次，无效 1 次')
   #|    screenshot('04-contrast-result')
   #|    page.keyboard.press('Enter')
+  #|    expect(page.locator('#session-result')).to_be_focused()
   #|    download('contrast')
   #|    contrast = raw(key('contrast'))
   #|    if contrast is not None:
   #|        (case / 'contrast-a-checkpoint.json').write_text(contrast)
   #|    navigate('spacing')
   #|    assert raw(key('contrast')) == contrast and trial('spacing') is None
-  #|    expect(page.locator('#session-result')).to_contain_text('有效 0 次，无效 0 次')
+  #|    expect(page.locator('#session-phase-status')).to_have_text(
+  #|        '尚未开始 · 请先全屏校准')
+  #|    expect(page.locator('#session-result')).to_have_count(0)
   #|    screenshot('05-spacing-empty')
   #|    calibrate()
   #|    practice('spacing')
@@ -236,6 +264,7 @@ let workflow =
   #|        target = 'Second' if attempt == 1 else trial('spacing')['next_plan']['target']
   #|        finish('spacing', '2' if target == 'Second' else '1', attempt, '06-spacing' if attempt == 1 else None)
   #|    page.locator('#trial-history').press('Enter')
+  #|    expect(page.locator('#session-result')).to_be_focused()
   #|    download('spacing')
   #|    screenshot('07-spacing-result')
   #|    spacing = raw(key('spacing'))
@@ -283,6 +312,7 @@ let workflow =
   #|        return raw && JSON.parse(raw).trial.stopped === true;
   #|    }""", arg=key('control'))
   #|    page.locator('#trial-history').press('Enter')
+  #|    expect(page.locator('#session-result')).to_be_focused()
   #|    download('control')
   #|    control = raw(key('control'))
   #|    if control is not None:

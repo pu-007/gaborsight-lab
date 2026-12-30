@@ -797,6 +797,8 @@ article strong {
   color: var(--gs-primary);
   font-weight: 600;
   overflow-wrap: anywhere;
+  min-height: 24px;
+  padding-block: 2px;
 }
 
 #session-history ol > li p {
@@ -2047,7 +2049,7 @@ body:has(.calibration),
   color: var(--gs-primary-strong);
 }
 
-#session-history.session-empty {
+#session-empty-state.session-empty {
   display: block;
   margin: var(--gs-space-4) 0;
   padding: var(--gs-space-4);
@@ -2056,7 +2058,7 @@ body:has(.calibration),
   background: var(--gs-surface-2);
 }
 
-#session-history.session-empty #session-phase-status {
+#session-empty-state.session-empty #session-phase-status {
   margin: 0;
   border-color: var(--gs-border-strong);
   background: var(--gs-surface);

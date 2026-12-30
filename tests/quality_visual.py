@@ -35,6 +35,8 @@ MODES = [
 
 METRICS_JS = r"""() => {
   const visible = el => {
+    const closed = el.closest('details:not([open])');
+    if (closed && !el.closest('summary')) return false;
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' &&
@@ -157,7 +159,8 @@ def capture_mode(browser, origin, dest, label, spec, dpr, width, height,
     try:
         page.goto(origin + spec['url'])
         page.wait_for_function('document.fonts.ready')
-        expect(page.locator('#session-phase-status')).to_have_text('等待校准')
+        expect(page.locator('#session-phase-status')).to_have_text(
+            '尚未开始 · 请先全屏校准')
         shot(page, dest, f'{label}-entry', metrics_report)
         assert_layout(metrics_report[f'{label}-entry'], f'{label}-entry')
         calibrate(page, dpr=dpr)

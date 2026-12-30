@@ -374,14 +374,17 @@ def assert_home(page, info, label='home'):
     expect(page.locator('.gs-site-header .gs-brand strong')).to_have_text(
         'GaborSight Lab')
     expect(page.locator('h1')).to_have_text('探索视觉感知')
-    expect(page.locator('.gs-subtitle')).to_contain_text(
-        '基于 MoonBit 的视觉心理物理实验平台')
-    primary = page.get_by_role('link', name='开始快速体验')
+    expect(page.locator('.gs-hero-copy .gs-lede')).to_contain_text(
+        '观察两个时段')
+    expect(page.locator('.gs-hero-copy .gs-subtitle')).to_have_count(0)
+    expect(page.locator('.gs-hero-note')).to_contain_text('需全屏校准')
+    primary = page.get_by_role('link', name='进入单图练习', exact=True)
     expect(primary).to_be_visible()
     assert primary.get_attribute('href') == '?mode=single&session=a'
-    expect(page.get_by_role('link', name='浏览实验模式')).to_be_visible()
+    expect(page.get_by_role('link', name='选其他模式', exact=True)).to_be_visible()
     expect(page.locator('.gs-preview .field')).to_have_count(2)
     expect(page.locator('#enter')).to_be_visible()
+    expect(page.locator('#enter')).to_have_text('试用校准')
     guide = page.locator('.first-visit')
     expect(guide).to_be_visible()
     expect(guide.locator('h2')).to_have_text('第一次使用？')
@@ -714,7 +717,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         shot(page, 'quick-start-open-1440x900.png')
 
         # Quick experience through the prominent link, mouse click navigation.
-        page.get_by_role('link', name='开始快速体验').click()
+        page.get_by_role('link', name='进入单图练习', exact=True).click()
         expect(page).to_have_url(re.compile(r'mode=single&session=a'))
         expect(page.locator('#trial-session')).to_contain_text('单图训练')
         calibrate_with_validation(page)
@@ -722,7 +725,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         run_session(page, spec_single, RESPONSES_SEVEN, download=False)
         expect(page.locator('#trial-history')).to_be_focused()
         exit_fullscreen_to_history(page)
-        expect(page.locator('#enter')).to_be_focused()
+        expect(page.locator('#session-result')).to_be_focused()
         expect(page.locator('#session-result')).to_contain_text('有效 7 次')
         expect(page.locator('#contrast-sensitivity')).to_be_visible()
         expect(page.locator('#contrast-sensitivity')).to_contain_text(
@@ -890,8 +893,10 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         spec_b = spec['single-b']
         goto(page_a, route_url(base, spec_b['url']))
         goto(page_b, route_url(base, spec_b['url']))
-        expect(page_a.locator('#session-phase-status')).to_have_text('等待校准')
-        expect(page_b.locator('#session-phase-status')).to_have_text('等待校准')
+        expect(page_a.locator('#session-phase-status')).to_have_text(
+            '尚未开始 · 请先全屏校准')
+        expect(page_b.locator('#session-phase-status')).to_have_text(
+            '尚未开始 · 请先全屏校准')
         page_a.bring_to_front()
         calibrate(page_a, dpr=1)
         practice(page_a, spec_b)

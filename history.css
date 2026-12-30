@@ -946,6 +946,8 @@ body:has(.history-page) {
   font-size: var(--gs-text-sm);
   color: var(--history-accent);
   font-weight: 600;
+  min-height: 24px;
+  padding-block: 2px;
 }
 
 .history-trial-list {

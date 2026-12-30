@@ -107,7 +107,10 @@ class Tab:
                 window.__storageEvents.push([e.key, e.newValue ? e.newValue.length : null]);
             });
         }""")
-        expect(self.page.locator('#session-phase-status')).to_have_text('等待校准')
+        status = self.page.locator('#session-phase-status')
+        expect(status).to_be_visible()
+        assert status.inner_text().strip() in (
+            '尚未开始 · 请先全屏校准', '等待校准')
 
     def fullscreen(self):
         return self.page.evaluate('!!document.fullscreenElement')

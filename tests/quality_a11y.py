@@ -239,15 +239,18 @@ def run(args, browser, origin, destination):
         expect(page.locator('nav.training-entry')).to_have_attribute(
             'aria-label', '训练模式')
         links = page.locator('nav.training-entry a')
-        assert links.count() == 21, links.count()
-        names = links.all_inner_texts()
+        assert links.count() == 23, links.count()
+        assert page.locator('nav.training-entry a:visible').count() == 0
+        names = [text.strip() for text in links.all_text_contents()]
         assert all(name.strip() for name in names)
         assert any('实验配置' in name for name in names)
         assert any('备份与恢复' in name for name in names)
-        expect(page.locator('#session-phase-status')).to_have_text('等待校准')
-        expect(page.get_by_role('button', name='导出 JSON')).to_be_disabled()
-        expect(page.locator('#export-unavailable')).to_contain_text(
-            '尚无已保存的尝试')
+        expect(page.locator('#session-phase-status')).to_have_text(
+            '尚未开始 · 请先全屏校准')
+        expect(page.locator('#session-result')).to_have_count(0)
+        assert page.get_by_role('button', name='导出 JSON').count() == 0
+        assert page.locator('#export-unavailable').count() == 0
+        expect(page.locator('#session-empty-state')).to_contain_text('尚未开始')
         check_contrast(page, 'training_entry', report['contrast'])
         report['ax']['training_entry'] = ax_summary(page)
 
@@ -335,11 +338,11 @@ def run(args, browser, origin, destination):
         report['focus']['trial_history_after_stop'] = history_outline
         activate(page, '#trial-history')
         page.wait_for_function('!document.fullscreenElement')
-        expect(page.locator('#enter')).to_be_focused()
+        expect(page.locator('#session-result')).to_be_focused()
         expect(page.locator('#session-result')).to_be_visible()
         assert page.locator('#session-result').get_attribute('tabindex') == '-1'
         report['focus']['exit_after_stop'] = {
-            'focus': 'enter', 'result_visible': True}
+            'focus': 'session-result', 'result_visible': True}
         summary = page.locator('#session-history summary').first
         tab_to(page, summary)
         expect(summary).to_be_focused()
@@ -360,18 +363,21 @@ def run(args, browser, origin, destination):
 
         # Accessibility tree assertions.
         home_ax = report['ax']['home_preview']
-        assert any(n['role'] == 'button' and n['name'] == '全屏校准'
+        assert any(n['role'] == 'button' and n['name'] == '试用校准'
                    for n in home_ax)
         assert any(n['role'] == 'navigation' and n['name'] == '主导航'
                    for n in home_ax)
         assert any(n['role'] == 'heading' and n['name'] == '探索视觉感知'
                    for n in home_ax)
-        assert any(n['role'] == 'link' and n['name'] == '开始快速体验'
+        assert any(n['role'] == 'link' and n['name'] == '进入单图练习'
                    for n in home_ax)
         train_ax = report['ax']['training_entry']
-        assert any(n['role'] == 'button' and n['name'] == '导出 JSON'
-                   and n['disabled'] is True for n in train_ax), \
-            [n for n in train_ax if n['name'] == '导出 JSON']
+        assert not any(n['role'] == 'button' and n['name'] == '导出 JSON'
+                       for n in train_ax)
+        assert any(n['role'] == 'button' and n['name'] == '全屏校准'
+                   for n in train_ax)
+        assert any(n['role'] == 'link' and n['name'] == '返回实验大厅'
+                   for n in train_ax)
         cal_ax = report['ax']['calibration_fullscreen']
         assert any(n['role'] == 'slider' and '卡片宽度' in (n['name'] or '')
                    for n in cal_ax)

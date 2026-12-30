@@ -183,8 +183,10 @@ def scenario_storage_integrity(browser, origin, dest, raw_a, raw_a_obj,
             assert page.locator('#trial-start').count() == 0, (label, 'start')
             assert page.locator('#trial-practice').count() == 0, (
                 label, 'practice')
-            assert page.locator('#session-history').count() == 0, (
-                label, 'history')
+            expect(page.locator('#session-history')).to_have_class(
+                'session-blocked')
+            expect(page.locator('#session-phase-status')).to_have_text('读取失败')
+            expect(page.locator('#export-original')).to_be_visible()
             assert page.locator('#trial-history').count() == 0, (
                 label, 'history button')
             assert page.evaluate(
@@ -199,7 +201,8 @@ def scenario_storage_integrity(browser, origin, dest, raw_a, raw_a_obj,
             page.goto(origin + cross_spec['url'])
             expect(page.locator('#trial-storage-status')).to_contain_text(
                 '本地会话记录无法读取或与当前版本不兼容')
-            assert page.locator('#session-history').count() == 0
+            expect(page.locator('#session-history')).to_have_class(
+                'session-blocked')
             assert page.evaluate(
                 'key => localStorage.getItem(key)',
                 cross_spec['prefix'] + suffix['kind'] + ':' + suffix['sha256']
