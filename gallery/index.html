@@ -27,12 +27,12 @@
             <rect x="28.7" y="9.5" width="3.1" height="17" rx="1.55" fill="#2FB5B2" opacity="0.40"/>
           </g>
         </svg>
-        <span class="brand-text">GaborSight <span class="brand-sub">Visual Gallery</span></span>
+        <span class="brand-text">GaborSight</span>
       </a>
       <nav class="site-nav" aria-label="页面章节">
-        <a href="#identity">品牌</a>
         <a href="#gabor">Gabor 解剖</a>
         <a href="#experiments">实验</a>
+        <a href="#identity">品牌</a>
         <a href="#figures">图版</a>
         <a href="#explore">更多</a>
       </nav>
@@ -48,16 +48,13 @@
       <div class="wrap hero-grid">
         <div class="hero-copy">
           <p class="kicker">GABORSIGHT · VISUAL SCIENCE GALLERY</p>
-          <h1 id="hero-title">
-            <span class="h1-en">Visual Gallery</span>
-            <span class="h1-zh">视觉科学画廊</span>
-          </h1>
-          <p class="lead">从一枚 Gabor 刺激，到浏览器里的视觉心理物理实验，再到可复现的科学图版。这里用真实输出与留白，说明 GaborSight 正在做什么——无需阅读源码。</p>
+          <h1 id="hero-title" class="h1-zh">视觉科学画廊</h1>
+          <p class="lead">从一枚 Gabor 刺激，到浏览器里的视觉心理物理实验，再到可复现的科学图版。无需阅读源码，先看真实采样如何生成。</p>
           <div class="hero-actions">
-            <a class="button primary" href="#identity">开始浏览 <span aria-hidden="true">↓</span></a>
+            <a class="button primary" href="#gabor">看 Gabor 如何生成 <span aria-hidden="true">↓</span></a>
             <a class="button ghost" href="../">进入 Lab 实验 <span aria-hidden="true">↗</span></a>
           </div>
-          <p class="hero-meta">5 个章节 · 真实输出与合成数据标注 · 无外部追踪 · 图像按需加载</p>
+          <p class="hero-meta">5 个章节 · 真实输出与合成数据标注 · 无外部追踪 · Hero 使用内联 SVG，下方图片按需加载</p>
         </div>
         <div class="hero-art" aria-hidden="true">
           <div class="aperture">
@@ -74,127 +71,16 @@
               <circle cx="18" cy="18" r="17.4" fill="none" stroke="#F5F1E6" stroke-opacity="0.35" stroke-width="0.55"/>
             </svg>
           </div>
-          <p class="hero-caption mono">FIG. 00 — GABOR APERTURE / BRAND MARK</p>
-          <p class="hero-art-note">由 Gabor 条纹派生的圆形孔径标记。<br>中心琥珀、两侧青色，深墨圆底。</p>
+          <p class="hero-caption mono">FIG. 00 — GABOR APERTURE</p>
+          <p class="hero-art-note">由 Gabor 条纹派生的品牌孔径标记。</p>
         </div>
       </div>
     </section>
 
-    <section id="identity" class="section section-paper" aria-labelledby="identity-title">
+        <section id="gabor" class="section section-dark band-dark" aria-labelledby="gabor-title">
       <div class="wrap">
         <header class="section-head">
-          <p class="kicker">01 — VISUAL IDENTITY</p>
-          <h2 id="identity-title">同一套品牌，三种角色</h2>
-          <p class="section-intro">三张 1280×640 封面共享暖纸、深墨观测场、Gabor 孔径标记与角色词体系。左侧承载品牌与项目元数据，右侧用真实刺激、曲线或产品裁切说话；下方完整展示未被裁切的 2:1 原图。</p>
-        </header>
-
-        <div class="identity-list">
-          <article class="identity-card" aria-labelledby="id-science">
-            <div class="identity-media">
-              <button class="figure-button cover-button" type="button"
-                aria-label="放大查看 GaborSight Science 完整品牌封面"
-                data-lightbox data-group="identity"
-                data-src="assets/branding/gaborsight-science.png"
-                data-original="assets/branding/gaborsight-science.png"
-                data-download="assets/branding/gaborsight-science.png"
-                data-filename="gaborsight-science.png"
-                data-title="GaborSight Science"
-                data-desc="1280×640 · 2:1 完整封面。右侧观测场：三组真实 Science Gabor 输出（0°·2 cpd、90°·4 cpd、30°·2.5 cpd）与合成观察者 Weibull 曲线。"
-                data-alt="GaborSight Science 品牌封面：左侧暖纸面写有 GaborSight Science 与 Visual psychophysics in MoonBit；右侧深墨观测场展示三组真实 Gabor 输出与一条合成观察者 Weibull 曲线。">
-                <img src="assets/branding/gaborsight-science.png" width="1280" height="640" loading="lazy" decoding="async"
-                  alt="GaborSight Science 品牌封面：左侧暖纸面写有 GaborSight Science 与 Visual psychophysics in MoonBit；右侧深墨观测场展示三组真实 Gabor 输出与一条合成观察者 Weibull 曲线。">
-                <span class="zoom-hint" aria-hidden="true">查看大图</span>
-              </button>
-            </div>
-            <div class="identity-info">
-              <p class="repo-tag">pu-007 / gaborsight-science</p>
-              <h3 id="id-science">GaborSight Science</h3>
-              <p class="identity-tagline">视觉心理物理计算库：刺激、显示几何、光度与心理测量。</p>
-              <div class="concept">
-                <p class="label">设计概念</p>
-                <p>把三组真实 Science Gabor 输出与一条合成观察者 Weibull 曲线并置在观测场中，直接展示“真实采样 + 可复现模型”，而不是抽象科技装饰。</p>
-              </div>
-              <ul class="link-row">
-                <li><a href="https://github.com/pu-007/gaborsight-science" target="_blank" rel="noopener">GitHub 仓库 <span aria-hidden="true">↗</span></a></li>
-                <li><a href="assets/branding/gaborsight-science.png" target="_blank" rel="noopener">查看原图 PNG <span aria-hidden="true">↗</span></a></li>
-                <li><a href="assets/branding/gaborsight-science.png" download="gaborsight-science.png">下载 PNG</a></li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="identity-card" aria-labelledby="id-lab">
-            <div class="identity-media">
-              <button class="figure-button cover-button" type="button"
-                aria-label="放大查看 GaborSight Lab 完整品牌封面"
-                data-lightbox data-group="identity"
-                data-src="assets/branding/gaborsight-lab.png"
-                data-original="assets/branding/gaborsight-lab.png"
-                data-download="assets/branding/gaborsight-lab.png"
-                data-filename="gaborsight-lab.png"
-                data-title="GaborSight Lab"
-                data-desc="1280×640 · 2:1 完整封面。上方为 Lab 2IFC 三图侧向掩蔽预览卡片裁切，下方为历史详情阶梯曲线裁切；标注 SYNTHETIC DATA 与 LOCAL-FIRST。"
-                data-alt="GaborSight Lab 品牌封面：左侧暖纸面写有 GaborSight Lab 与 Interactive visual experiments in your browser；右侧深墨观测场展示 Lab 三图预览的两张刺激卡片与历史阶梯曲线。">
-                <img src="assets/branding/gaborsight-lab.png" width="1280" height="640" loading="lazy" decoding="async"
-                  alt="GaborSight Lab 品牌封面：左侧暖纸面写有 GaborSight Lab 与 Interactive visual experiments in your browser；右侧深墨观测场展示 Lab 三图预览的两张刺激卡片与历史阶梯曲线。">
-                <span class="zoom-hint" aria-hidden="true">查看大图</span>
-              </button>
-            </div>
-            <div class="identity-info">
-              <p class="repo-tag">pu-007 / gaborsight-lab</p>
-              <h3 id="id-lab">GaborSight Lab</h3>
-              <p class="identity-tagline">在浏览器里完成视觉心理物理实验，本地保存并导出记录。</p>
-              <div class="concept">
-                <p class="label">设计概念</p>
-                <p>上方用真实 Lab 2IFC 三图侧向掩蔽预览的两张刺激卡片裁切，下方用历史详情阶梯曲线裁切，配以深绿衬线角色词与 LOCAL-FIRST 元数据，强调“本地优先的交互实验”。</p>
-              </div>
-              <ul class="link-row">
-                <li><a href="https://github.com/pu-007/gaborsight-lab" target="_blank" rel="noopener">GitHub 仓库 <span aria-hidden="true">↗</span></a></li>
-                <li><a href="assets/branding/gaborsight-lab.png" target="_blank" rel="noopener">查看原图 PNG <span aria-hidden="true">↗</span></a></li>
-                <li><a href="assets/branding/gaborsight-lab.png" download="gaborsight-lab.png">下载 PNG</a></li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="identity-card" aria-labelledby="id-workspace">
-            <div class="identity-media">
-              <button class="figure-button cover-button" type="button"
-                aria-label="放大查看 GaborSight Workspace 完整品牌封面"
-                data-lightbox data-group="identity"
-                data-src="assets/branding/gaborsight-workspace.png"
-                data-original="assets/branding/gaborsight-workspace.png"
-                data-download="assets/branding/gaborsight-workspace.png"
-                data-filename="gaborsight-workspace.png"
-                data-title="GaborSight Workspace"
-                data-desc="1280×640 · 2:1 完整封面。真实 2.5 cpd / 30° Gabor 输出经琥珀箭头指向 Lab 2IFC 预览裁切，说明 Science 生成刺激、Lab 呈现与记录实验的关系。"
-                data-alt="GaborSight Workspace 品牌封面：左侧暖纸面写有 GaborSight Workspace 与 From visual science to interactive experiments；右侧深墨观测场左侧是一枚真实的 30° 斜纹 Gabor，经琥珀箭头指向右侧的 Lab 三图预览卡片。">
-                <img src="assets/branding/gaborsight-workspace.png" width="1280" height="640" loading="lazy" decoding="async"
-                  alt="GaborSight Workspace 品牌封面：左侧暖纸面写有 GaborSight Workspace 与 From visual science to interactive experiments；右侧深墨观测场左侧是一枚真实的 30° 斜纹 Gabor，经琥珀箭头指向右侧的 Lab 三图预览卡片。">
-                <span class="zoom-hint" aria-hidden="true">查看大图</span>
-              </button>
-            </div>
-            <div class="identity-info">
-              <p class="repo-tag">pu-007 / gaborsight-workspace</p>
-              <h3 id="id-workspace">GaborSight Workspace</h3>
-              <p class="identity-tagline">跨仓架构、工程取舍与验证证据的项目总入口。</p>
-              <div class="concept">
-                <p class="label">设计概念</p>
-                <p>只讲清一个关系：真实 2.5 cpd / 30° Gabor 输出通过一枚琥珀色箭头指向真实 Lab 2IFC 预览裁切——Science 生成刺激，Lab 呈现、记录并导出实验。</p>
-              </div>
-              <ul class="link-row">
-                <li><a href="https://github.com/pu-007/gaborsight-workspace" target="_blank" rel="noopener">GitHub 仓库 <span aria-hidden="true">↗</span></a></li>
-                <li><a href="assets/branding/gaborsight-workspace.png" target="_blank" rel="noopener">查看原图 PNG <span aria-hidden="true">↗</span></a></li>
-                <li><a href="assets/branding/gaborsight-workspace.png" download="gaborsight-workspace.png">下载 PNG</a></li>
-              </ul>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="gabor" class="section section-dark band-dark" aria-labelledby="gabor-title">
-      <div class="wrap">
-        <header class="section-head">
-          <p class="kicker">02 — ANATOMY OF A GABOR</p>
+          <p class="kicker">01 — ANATOMY OF A GABOR</p>
           <h2 id="gabor-title">一个 Gabor 由什么构成？</h2>
           <p class="section-intro">Gabor 是正弦光栅乘以高斯包络。下面三张图都是 Science 0.6.0 公开 API 的真实采样输出，经记录在案的青—板岩—琥珀色图映射与 4×4 Bayer 抖动显示。用键盘方向键或点击切换图版，比较方向、频率与相位。</p>
         </header>
@@ -216,7 +102,7 @@
               <figure class="plate-panel plate-a" aria-labelledby="plate-a-caption">
                 <div class="gabor-stage">
                   <img class="gabor-img" src="assets/gabor/science-gabor-2cpd-0deg.png" width="481" height="481" loading="lazy" decoding="async"
-                    alt="真实 Science Gabor 图版：方向 0°，空间频率 2 cpd，相位 0°，垂直条纹，中心亮峰，高斯包络向两侧渐隐；线性光经青—板岩—琥珀色图映射与抖动显示。">
+                    alt="真实 Science Gabor 图版：空间频率向量方向 θ = 0°（从 +x 逆时针，向右），条纹与它垂直，因此呈垂直条纹；空间频率 2 cpd，相位 0°，中心亮峰，包络长轴沿水平方向；线性光经青—板岩—琥珀色图映射与抖动显示。">
                   <svg class="gabor-overlay" viewBox="0 0 481 481" aria-hidden="true" focusable="false">
                     <ellipse cx="240.5" cy="240.5" rx="187.9" ry="93.95" fill="none" stroke="#F5F1E6" stroke-opacity="0.62" stroke-width="1.2" stroke-dasharray="5 7" transform="rotate(0 240.5 240.5)"/>
                     <circle cx="240.5" cy="240.5" r="3.2" fill="#F4C766" stroke="#101826" stroke-width="1"/>
@@ -224,14 +110,14 @@
                 </div>
                 <figcaption id="plate-a-caption">
                   <span class="mono">θ 0° · f 2 cpd · φ 0°</span>
-                  <span class="mono">σu 0.50° · σv 0.25° · 名义对比度 0.40</span>
+                  <span class="mono">σu 0.50° · σv 0.25° · 载波名义对比度 0.40</span>
                 </figcaption>
               </figure>
 
               <figure class="plate-panel plate-b" aria-labelledby="plate-b-caption">
                 <div class="gabor-stage">
                   <img class="gabor-img" src="assets/gabor/science-gabor-4cpd-90deg.png" width="481" height="481" loading="lazy" decoding="async"
-                    alt="真实 Science Gabor 图版：方向 90°，空间频率 4 cpd，相位 0°，水平条纹，中心亮峰，高斯包络更紧凑；线性光经青—板岩—琥珀色图映射与抖动显示。">
+                    alt="真实 Science Gabor 图版：空间频率向量方向 θ = 90°（从 +x 逆时针，向上），条纹与它垂直，因此呈水平条纹；空间频率 4 cpd，相位 0°，中心亮峰，包络更紧凑且长轴沿竖直方向；线性光经青—板岩—琥珀色图映射与抖动显示。">
                   <svg class="gabor-overlay" viewBox="0 0 481 481" aria-hidden="true" focusable="false">
                     <ellipse cx="240.5" cy="240.5" rx="127.77" ry="82.67" fill="none" stroke="#F5F1E6" stroke-opacity="0.62" stroke-width="1.2" stroke-dasharray="5 7" transform="rotate(90 240.5 240.5)"/>
                     <circle cx="240.5" cy="240.5" r="3.2" fill="#F4C766" stroke="#101826" stroke-width="1"/>
@@ -239,26 +125,26 @@
                 </div>
                 <figcaption id="plate-b-caption">
                   <span class="mono">θ 90° · f 4 cpd · φ 0°</span>
-                  <span class="mono">σu 0.34° · σv 0.22° · 名义对比度 0.40</span>
+                  <span class="mono">σu 0.34° · σv 0.22° · 载波名义对比度 0.40</span>
                 </figcaption>
               </figure>
 
               <figure class="plate-panel plate-c" aria-labelledby="plate-c-caption">
                 <div class="gabor-stage">
                   <img class="gabor-img" src="assets/gabor/science-gabor-2p5cpd-30deg.png" width="481" height="481" loading="lazy" decoding="async"
-                    alt="真实 Science Gabor 图版：方向 30°，空间频率 2.5 cpd，相位 60°，斜向条纹，亮峰偏离中心，高斯包络沿 30° 拉长；线性光经青—板岩—琥珀色图映射与抖动显示。">
+                    alt="真实 Science Gabor 图版：空间频率向量方向 θ = 30°（从 +x 逆时针，朝向右上），条纹与它垂直，包络长轴沿 30° 向右上拉长，中心圆点仍在 (0°, 0°)；空间频率 2.5 cpd，相位 60°，亮峰偏离中心；线性光经青—板岩—琥珀色图映射与抖动显示。">
                   <svg class="gabor-overlay" viewBox="0 0 481 481" aria-hidden="true" focusable="false">
-                    <ellipse cx="240.5" cy="240.5" rx="157.83" ry="90.19" fill="none" stroke="#F5F1E6" stroke-opacity="0.62" stroke-width="1.2" stroke-dasharray="5 7" transform="rotate(30 240.5 240.5)"/>
+                    <ellipse cx="240.5" cy="240.5" rx="157.83" ry="90.19" fill="none" stroke="#F5F1E6" stroke-opacity="0.62" stroke-width="1.2" stroke-dasharray="5 7" transform="rotate(-30 240.5 240.5)"/>
                     <circle cx="240.5" cy="240.5" r="3.2" fill="#F4C766" stroke="#101826" stroke-width="1"/>
                   </svg>
                 </div>
                 <figcaption id="plate-c-caption">
                   <span class="mono">θ 30° · f 2.5 cpd · φ 60°</span>
-                  <span class="mono">σu 0.42° · σv 0.24° · 名义对比度 0.40</span>
+                  <span class="mono">σu 0.42° · σv 0.24° · 载波名义对比度 0.40</span>
                 </figcaption>
               </figure>
             </div>
-            <p class="plate-note mono">虚线：约 2.5σ 高斯包络示意 · 圆点：包络中心（0°, 0°）· 色图不是原始 gray8 显示值</p>
+            <p class="plate-note mono">虚线椭圆长轴沿频率向量 θ 方向（约 2.5σ 包络示意）· 圆点：包络中心（0°, 0°）· 色图不是原始 gray8 显示值</p>
           </fieldset>
 
           <div class="gabor-notes">
@@ -269,7 +155,7 @@
               </div>
               <div>
                 <dt>方向 θ</dt>
-                <dd>条纹的朝向，以度表示；三张图版分别为 0°、90°、30°。</dd>
+                <dd>θ 是明暗变化的方向（空间频率向量），从水平向右逆时针计，条纹与它垂直。三张图版分别为 0°、90°、30°。</dd>
               </div>
               <div>
                 <dt>空间频率 f</dt>
@@ -277,11 +163,11 @@
               </div>
               <div>
                 <dt>对比度 C</dt>
-                <dd>名义 Michelson 对比度 (Lmax−Lmin)/(Lmax+Lmin) = 0.40；图版把约 0.3–0.7 线性光映射到青—板岩—琥珀色。</dd>
+                <dd>载波名义对比度 C = 0.40（Michelson）；包络内实际采样极值随位置与相位变化，例如第一张线性光范围为 0.323071 至 0.7。图版把 0.3–0.7 的线性光范围映射到青—板岩—琥珀色，色标端点 0.3 与 0.7 表示映射范围。</dd>
               </div>
               <div>
                 <dt>高斯包络</dt>
-                <dd>限制条纹的可见范围；σu × σv 在三张图版中分别为 0.50°×0.25°、0.34°×0.22°、0.42°×0.24°。</dd>
+                <dd>限制条纹的可见范围；σu 沿频率向量、σv 沿条纹方向。σu × σv 在三张图版中分别为 0.50°×0.25°、0.34°×0.22°、0.42°×0.24°，虚线椭圆长轴因此沿频率向量方向。</dd>
               </div>
               <div>
                 <dt>相位 φ</dt>
@@ -304,7 +190,7 @@
     <section id="experiments" class="section section-paper" aria-labelledby="experiments-title">
       <div class="wrap">
         <header class="section-head">
-          <p class="kicker">03 — VISUAL EXPERIMENTS</p>
+          <p class="kicker">02 — VISUAL EXPERIMENTS</p>
           <h2 id="experiments-title">在浏览器里，一次判断是什么样子</h2>
           <p class="section-intro">Lab 把视觉心理物理实验带进浏览器：先全屏校准，再在两段或一幅画面中做判断。下面使用 Lab 仓库内留存的合成数据截图和 Science 现有示例，展示五种实验形态。入口会返回 Lab 原有训练流程；打开画廊不会自动启动任何实验。</p>
         </header>
@@ -384,19 +270,19 @@
                 data-download="assets/experiments/clear-contrast.webp"
                 data-filename="clear-contrast.webp"
                 data-title="清晰对比 · Science contrast_pair 实际输出"
-                data-desc="Science 示例输出的同几何 Gabor：左为名义对比度 0.64，右为 0.25；下方为穿过中心的线性光剖面。用于说明清晰对比任务，不是 Lab 界面截图。"
-                data-alt="Science contrast_pair 示例输出：左右两幅同几何 Gabor，左侧名义对比度 0.64 条纹更清晰，右侧名义对比度 0.25 条纹更淡；下方对应两条线性光剖面曲线。">
+                data-desc="Science 示例输出的同几何 Gabor：左为名义对比度 0.64，右为 0.25；下方为穿过中心的线性光剖面。任务中两段各显示一枚 Gabor、先后呈现，本图左右并排仅为对照，不是 Lab 界面截图。"
+                data-alt="Science contrast_pair 示例输出：左右两幅同几何 Gabor，左侧名义对比度 0.64 条纹更清晰，右侧名义对比度 0.25 条纹更淡；下方对应两条线性光剖面曲线。示例并排展示，任务中两段各显示一枚 Gabor、先后呈现。">
                 <img src="assets/experiments/clear-contrast.webp" width="1080" height="720" loading="lazy" decoding="async"
-                  alt="Science contrast_pair 示例输出：左右两幅同几何 Gabor，左侧名义对比度 0.64 条纹更清晰，右侧名义对比度 0.25 条纹更淡；下方对应两条线性光剖面曲线。">
+                  alt="Science contrast_pair 示例输出：左右两幅同几何 Gabor，左侧名义对比度 0.64 条纹更清晰，右侧名义对比度 0.25 条纹更淡；下方对应两条线性光剖面曲线。示例并排展示，任务中两段各显示一枚 Gabor、先后呈现。">
                 <span class="zoom-hint" aria-hidden="true">查看大图</span>
               </button>
-              <p class="figure-caption">Science contrast_pair 实际输出（1080×720）· 名义对比度 0.64 / 0.25 的同几何 Gabor</p>
+              <p class="figure-caption">Science contrast_pair 实际输出（1080×720）· 同几何 Gabor 名义对比度 0.64 / 0.25 · 对照示意，任务中两段各显示一枚 Gabor、先后呈现</p>
             </div>
             <div class="exhibit-copy">
               <p class="exhibit-number">03 / CLEAR CONTRAST · 2IFC</p>
               <h3 id="exp-clear-title">清晰对比 <span class="protocol">clear_image_2ifc</span></h3>
               <dl class="sees">
-                <div><dt>看到了什么</dt><dd>两段使用相同中心、载频、方向、相位、包络和曝光时长，只改变名义 Michelson 对比度；每次呈现一枚清晰、一枚更淡的 Gabor。</dd></div>
+                <div><dt>看到了什么</dt><dd>两段各显示一枚 Gabor；两段使用相同中心、载频、方向、相位、包络和曝光时长，只改变名义 Michelson 对比度，一段条纹更清晰、另一段更淡。</dd></div>
                 <div><dt>要完成什么判断</dt><dd>哪一段的条纹对比度更高。完整实验用相对增量 Δ，阈值单位 relative_increment；四题演示使用固定线性规则。</dd></div>
               </dl>
               <p class="entry-links">
@@ -415,21 +301,21 @@
                 data-original="assets/experiments/moving-frame.webp"
                 data-download="assets/experiments/moving-frame.webp"
                 data-filename="moving-frame.webp"
-                data-title="位移 · 实际渲染帧局部"
-                data-desc="Lab 移图实验合成校准渲染截图的 360×360 局部裁切：三个 Gabor 中两侧参考固定，中心目标偏移。不是已校准的屏幕刺激。"
-                data-alt="Lab 移图实验实际渲染帧的局部裁切：浅灰背景上有三枚细小的竖直条纹 Gabor，两侧参考位置固定，中央目标发生偏移。">
+                data-title="位移 · 单时段二选一（实际渲染帧局部）"
+                data-desc="Lab 移图实验合成校准渲染截图的 360×360 局部裁切：单时段呈现三个 Gabor；本图的水平偏移示例中，两枚参考上下排列，中心目标向左偏移。不是已校准的屏幕刺激。"
+                data-alt="Lab 移图实验实际渲染帧的局部裁切：浅灰背景上有三枚细小的竖直条纹 Gabor，两枚参考上下排列，中心目标向左偏移。">
                 <img src="assets/experiments/moving-frame.webp" width="360" height="360" loading="lazy" decoding="async"
-                  alt="Lab 移图实验实际渲染帧的局部裁切：浅灰背景上有三枚细小的竖直条纹 Gabor，两侧参考位置固定，中央目标发生偏移。">
+                  alt="Lab 移图实验实际渲染帧的局部裁切：浅灰背景上有三枚细小的竖直条纹 Gabor，两枚参考上下排列，中心目标向左偏移。">
                 <span class="zoom-hint" aria-hidden="true">查看大图</span>
               </button>
-              <p class="figure-caption">Lab 实际渲染帧局部裁切（360×360）· 合成校准输入 · 两侧参考固定，中心偏移</p>
+              <p class="figure-caption">Lab 实际渲染帧局部裁切（360×360）· 合成校准输入 · 水平偏移示例：两枚参考上下排列，中心目标偏左</p>
             </div>
             <div class="exhibit-copy">
-              <p class="exhibit-number">04 / MOVING TARGET · 1AFC</p>
+              <p class="exhibit-number">04 / MOVING TARGET · 单时段二选一</p>
               <h3 id="exp-moving-title">位移 <span class="protocol">moving_gabor_direction_1afc_v1</span></h3>
               <dl class="sees">
-                <div><dt>看到了什么</dt><dd>单时段呈现三个 Gabor：左右两侧参考固定，中心目标沿某个轴偏移；布局与帧渲染调用 Science 的 moving_gabor。</dd></div>
-                <div><dt>要完成什么判断</dt><dd>中心目标相对于两侧参考向哪个方向偏移：左 / 下按 ← 或 1，右 / 上按 → 或 2；阈值单位为 deg。</dd></div>
+                <div><dt>看到了什么</dt><dd>单时段呈现三个 Gabor；两枚参考位于偏移轴的垂直方向：水平偏移时参考上下排列（看目标向左还是向右），垂直偏移时参考左右排列（看目标向下还是向上）。布局与帧渲染调用 Science 的 moving_gabor。</dd></div>
+                <div><dt>要完成什么判断</dt><dd>按偏移方向二选一：向左 / 向下按 ← 或 1，向右 / 向上按 → 或 2；阈值单位为 deg。</dd></div>
               </dl>
               <p class="entry-links">
                 <a class="button small primary" href="../?mode=moving&amp;session=a">进入移图训练 <span aria-hidden="true">↗</span></a>
@@ -472,6 +358,117 @@
       </div>
     </section>
 
+    <section id="identity" class="section section-paper" aria-labelledby="identity-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker">03 — VISUAL IDENTITY</p>
+          <h2 id="identity-title">同一套品牌，三种角色</h2>
+          <p class="section-intro">三张 1280×640 封面共享暖纸、深墨观测场、Gabor 孔径标记与角色词体系。左侧承载品牌与项目元数据，右侧用真实刺激、曲线或产品裁切说话；下方完整展示未被裁切的 2:1 原图。</p>
+        </header>
+
+        <div class="identity-list">
+          <article class="identity-card" aria-labelledby="id-science">
+            <div class="identity-media">
+              <button class="figure-button cover-button" type="button"
+                aria-label="放大查看 GaborSight Science 完整品牌封面"
+                data-lightbox data-group="identity"
+                data-src="assets/branding/gaborsight-science.png"
+                data-original="assets/branding/gaborsight-science.png"
+                data-download="assets/branding/gaborsight-science.png"
+                data-filename="gaborsight-science.png"
+                data-title="GaborSight Science"
+                data-desc="1280×640 · 2:1 完整封面。右侧观测场：三组真实 Science Gabor 输出（0°·2 cpd、90°·4 cpd、30°·2.5 cpd；方向 θ 从 +x 逆时针计，条纹与频率向量垂直）与合成观察者 Weibull 曲线。"
+                data-alt="GaborSight Science 品牌封面：左侧暖纸面写有 GaborSight Science 与 Visual psychophysics in MoonBit；右侧深墨观测场展示三组真实 Gabor 输出与一条合成观察者 Weibull 曲线。">
+                <img src="assets/branding/gaborsight-science.png" width="1280" height="640" loading="lazy" decoding="async"
+                  alt="GaborSight Science 品牌封面：左侧暖纸面写有 GaborSight Science 与 Visual psychophysics in MoonBit；右侧深墨观测场展示三组真实 Gabor 输出与一条合成观察者 Weibull 曲线。">
+                <span class="zoom-hint" aria-hidden="true">查看大图</span>
+              </button>
+            </div>
+            <div class="identity-info">
+              <p class="repo-tag">pu-007 / gaborsight-science</p>
+              <h3 id="id-science">GaborSight Science</h3>
+              <p class="identity-tagline">视觉心理物理计算库：刺激、显示几何、光度与心理测量。</p>
+              <div class="concept">
+                <p class="label">设计概念</p>
+                <p>并置三组真实 Science Gabor 输出与合成观察者 Weibull 曲线，展示“真实采样 + 可复现模型”。</p>
+              </div>
+              <ul class="link-row">
+                <li><a href="https://github.com/pu-007/gaborsight-science" target="_blank" rel="noopener">GitHub 仓库 <span aria-hidden="true">↗</span></a></li>
+                <li><a href="assets/branding/gaborsight-science.png" target="_blank" rel="noopener">查看原图 PNG <span aria-hidden="true">↗</span></a></li>
+                <li><a href="assets/branding/gaborsight-science.png" download="gaborsight-science.png">下载 PNG</a></li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="identity-card" aria-labelledby="id-lab">
+            <div class="identity-media">
+              <button class="figure-button cover-button" type="button"
+                aria-label="放大查看 GaborSight Lab 完整品牌封面"
+                data-lightbox data-group="identity"
+                data-src="assets/branding/gaborsight-lab.png"
+                data-original="assets/branding/gaborsight-lab.png"
+                data-download="assets/branding/gaborsight-lab.png"
+                data-filename="gaborsight-lab.png"
+                data-title="GaborSight Lab"
+                data-desc="1280×640 · 2:1 完整封面。上方为 Lab 2IFC 三图侧向掩蔽预览卡片裁切，下方为历史详情阶梯曲线裁切；标注 SYNTHETIC DATA 与 LOCAL-FIRST。"
+                data-alt="GaborSight Lab 品牌封面：左侧暖纸面写有 GaborSight Lab 与 Interactive visual experiments in your browser；右侧深墨观测场展示 Lab 三图预览的两张刺激卡片与历史阶梯曲线。">
+                <img src="assets/branding/gaborsight-lab.png" width="1280" height="640" loading="lazy" decoding="async"
+                  alt="GaborSight Lab 品牌封面：左侧暖纸面写有 GaborSight Lab 与 Interactive visual experiments in your browser；右侧深墨观测场展示 Lab 三图预览的两张刺激卡片与历史阶梯曲线。">
+                <span class="zoom-hint" aria-hidden="true">查看大图</span>
+              </button>
+            </div>
+            <div class="identity-info">
+              <p class="repo-tag">pu-007 / gaborsight-lab</p>
+              <h3 id="id-lab">GaborSight Lab</h3>
+              <p class="identity-tagline">在浏览器里完成视觉心理物理实验，本地保存并导出记录。</p>
+              <div class="concept">
+                <p class="label">设计概念</p>
+                <p>用真实 Lab 三图预览卡片与历史阶梯曲线裁切，呈现本地优先的交互实验。</p>
+              </div>
+              <ul class="link-row">
+                <li><a href="https://github.com/pu-007/gaborsight-lab" target="_blank" rel="noopener">GitHub 仓库 <span aria-hidden="true">↗</span></a></li>
+                <li><a href="assets/branding/gaborsight-lab.png" target="_blank" rel="noopener">查看原图 PNG <span aria-hidden="true">↗</span></a></li>
+                <li><a href="assets/branding/gaborsight-lab.png" download="gaborsight-lab.png">下载 PNG</a></li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="identity-card" aria-labelledby="id-workspace">
+            <div class="identity-media">
+              <button class="figure-button cover-button" type="button"
+                aria-label="放大查看 GaborSight Workspace 完整品牌封面"
+                data-lightbox data-group="identity"
+                data-src="assets/branding/gaborsight-workspace.png"
+                data-original="assets/branding/gaborsight-workspace.png"
+                data-download="assets/branding/gaborsight-workspace.png"
+                data-filename="gaborsight-workspace.png"
+                data-title="GaborSight Workspace"
+                data-desc="1280×640 · 2:1 完整封面。真实 2.5 cpd / 30° Gabor 输出（空间频率向量从 +x 逆时针 30°，包络长轴朝右上，条纹与它垂直）经琥珀箭头指向 Lab 2IFC 预览裁切，说明 Science 生成刺激、Lab 呈现与记录实验的关系。"
+                data-alt="GaborSight Workspace 品牌封面：左侧暖纸面写有 GaborSight Workspace 与 From visual science to interactive experiments；右侧深墨观测场左侧是一枚真实的 30° Gabor，包络长轴朝右上、条纹与频率向量垂直，经琥珀箭头指向右侧的 Lab 三图预览卡片。">
+                <img src="assets/branding/gaborsight-workspace.png" width="1280" height="640" loading="lazy" decoding="async"
+                  alt="GaborSight Workspace 品牌封面：左侧暖纸面写有 GaborSight Workspace 与 From visual science to interactive experiments；右侧深墨观测场左侧是一枚真实的 30° Gabor，包络长轴朝右上、条纹与频率向量垂直，经琥珀箭头指向右侧的 Lab 三图预览卡片。">
+                <span class="zoom-hint" aria-hidden="true">查看大图</span>
+              </button>
+            </div>
+            <div class="identity-info">
+              <p class="repo-tag">pu-007 / gaborsight-workspace</p>
+              <h3 id="id-workspace">GaborSight Workspace</h3>
+              <p class="identity-tagline">跨仓架构、工程取舍与验证证据的项目总入口。</p>
+              <div class="concept">
+                <p class="label">设计概念</p>
+                <p>用真实 30° Gabor 输出与琥珀箭头指向 Lab 预览，说明 Science 生成刺激、Lab 呈现并导出实验。</p>
+              </div>
+              <ul class="link-row">
+                <li><a href="https://github.com/pu-007/gaborsight-workspace" target="_blank" rel="noopener">GitHub 仓库 <span aria-hidden="true">↗</span></a></li>
+                <li><a href="assets/branding/gaborsight-workspace.png" target="_blank" rel="noopener">查看原图 PNG <span aria-hidden="true">↗</span></a></li>
+                <li><a href="assets/branding/gaborsight-workspace.png" download="gaborsight-workspace.png">下载 PNG</a></li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section id="figures" class="section section-dark band-dark" aria-labelledby="figures-title">
       <div class="wrap">
         <header class="section-head">
@@ -491,10 +488,10 @@
                 data-download="assets/figures/weibull-curves.svg"
                 data-filename="weibull-curves.svg"
                 data-title="FIG. 01 — Weibull 心理测量曲线"
-                data-desc="五条合成 Weibull 曲线共享阈值 T=0.4，但斜率 β、猜测率 γ 与失误率 δ 不同；右图显示同一 T 下 75% 正确率对应水平并不相同。合成观察者示例，不是人类数据。"
-                data-alt="Weibull 心理测量曲线图版：左图是五条不同参数的曲线，p(correct) 随名义对比度水平 x 上升；右图列出各曲线达到 75% 正确率所需水平，均围绕 T=0.4 但数值不同。">
+                data-desc="五条合成 Weibull 曲线共享阈值 T=0.4，但斜率 β、猜测率 γ 与失误率 δ 不同；左图右上方图例列出这五条曲线，右图显示同一 T 下 75% 正确率对应水平并不相同。合成观察者示例，不是人类数据。"
+                data-alt="Weibull 心理测量曲线图版：左图是五条不同参数的曲线，p(correct) 随名义对比度水平 x 上升，右上方图例列出 baseline、shallow、steep、guess 0.25 (4AFC) 与 lapse 0.10；右图列出各曲线达到 75% 正确率所需水平，均围绕 T=0.4 但数值不同。">
                 <img src="assets/figures/weibull-curves.svg" width="1080" height="480" loading="lazy" decoding="async"
-                  alt="Weibull 心理测量曲线图版：左图是五条不同参数的曲线，p(correct) 随名义对比度水平 x 上升；右图列出各曲线达到 75% 正确率所需水平，均围绕 T=0.4 但数值不同。">
+                  alt="Weibull 心理测量曲线图版：左图是五条不同参数的曲线，p(correct) 随名义对比度水平 x 上升，右上方图例列出 baseline、shallow、steep、guess 0.25 (4AFC) 与 lapse 0.10；右图列出各曲线达到 75% 正确率所需水平，均围绕 T=0.4 但数值不同。">
                 <span class="zoom-hint" aria-hidden="true">查看大图</span>
               </button>
             </div>
@@ -503,7 +500,7 @@
               <h3 id="fig-weibull-title">Weibull 心理测量曲线</h3>
               <p class="figure-desc">同一阈值 T = 0.4 下，斜率、猜测率与失误率改变曲线形状，也改变 75% 正确率对应的刺激水平。右图提醒：T 不是 75% 阈值，应按需反解。</p>
               <dl class="figure-spec">
-                <div><dt>参数</dt><dd>T = 0.4；β = 1.2 / 2 / 4；γ = 0.25 / 0.5；δ = 0.02 / 0.10；101 个水平；<code>p(x) = γ + (1 − γ − δ)(1 − exp(−(x/T)<sup>β</sup>))</code>。</dd></div>
+                <div><dt>参数</dt><dd>五条曲线与右上方图例依次对应 baseline（β=2）、shallow（β=1.2）、steep（β=4）、guess 0.25（4AFC）与 lapse 0.10；T = 0.4；γ = 0.25 / 0.5；δ = 0.02 / 0.10；101 个水平；<code>p(x) = γ + (1 − γ − δ)(1 − exp(−(x/T)<sup>β</sup>))</code>。</dd></div>
                 <div><dt>单位与边界</dt><dd>x 与 T 同单位（图中为名义对比度）；来自 <code>examples/weibull_curves</code> 的合成观察者模型，不是人类测量。</dd></div>
               </dl>
               <p class="figure-links"><a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/tutorials/weibull-psychometric.md" target="_blank" rel="noopener">原始文档 <span aria-hidden="true">↗</span></a> <a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/gallery.md" target="_blank" rel="noopener">复现入口 <span aria-hidden="true">↗</span></a> <a href="assets/figures/weibull-curves.svg" target="_blank" rel="noopener">原始 SVG <span aria-hidden="true">↗</span></a></p>
@@ -578,20 +575,20 @@
                 data-download="assets/figures/staircase-robustness.svg"
                 data-filename="staircase-robustness.svg"
                 data-title="FIG. 04 — 阶梯稳健性：模拟观察者"
-                data-desc="四组配置各 200 个确定性种子的估计率与误差。基线 Weibull 观察者 T=0.4、β=2、γ=0.5、δ=0.02，目标 0.3891 对应 79.37% 正确率。短线性配置 158/200、RMSE 0.0667；短几何 177/200、RMSE 0.1115；更长配置提高估计率与 RMSE，但试次成本更高。模拟数据，不是人类被试。"
-                data-alt="阶梯稳健性图版：左侧柱状图显示四组配置的估计率分别为 79%、88%、96%、100%，并标注平均有效试次与 RMSE；右侧折线图显示基线收敛轨迹随有效试次增加，误差整体下降。">
+                data-desc="四组配置各 200 个确定性种子的估计率与误差。基线 Weibull 观察者 T=0.4、β=2、γ=0.5、δ=0.02，目标 0.3891 对应 79.37% 正确率。短线性配置 158/200（79.0%）、RMSE 0.0667；短几何 177/200（88.5%）、RMSE 0.1115。较长线性配置估计率 79%→95.5%→99.5%，RMSE 0.0667→0.0623→0.0420，代价是更多试次。右图只汇总当时尚未结束的会话，曲线有波动。模拟数据，不是人类被试。"
+                data-alt="阶梯稳健性图版：左侧柱状图显示四组配置各 200 个确定性种子的估计率为 158/200（79.0%）、177/200（88.5%）、191/200（95.5%）与 199/200（99.5%），并标注平均有效试次与 RMSE 0.0667、0.1115、0.0623、0.0420；右侧折线图只汇总当时尚未结束的会话，四条曲线有波动。">
                 <img src="assets/figures/staircase-robustness.svg" width="980" height="460" loading="lazy" decoding="async"
-                  alt="阶梯稳健性图版：左侧柱状图显示四组配置的估计率分别为 79%、88%、96%、100%，并标注平均有效试次与 RMSE；右侧折线图显示基线收敛轨迹随有效试次增加，误差整体下降。">
+                  alt="阶梯稳健性图版：左侧柱状图显示四组配置各 200 个确定性种子的估计率为 158/200（79.0%）、177/200（88.5%）、191/200（95.5%）与 199/200（99.5%），并标注平均有效试次与 RMSE 0.0667、0.1115、0.0623、0.0420；右侧折线图只汇总当时尚未结束的会话，四条曲线有波动。">
                 <span class="zoom-hint" aria-hidden="true">查看大图</span>
               </button>
             </div>
             <div class="figure-copy">
               <p class="fig-meta"><span>FIG. 04</span><span class="badge">确定性模拟</span></p>
               <h3 id="fig-robust-title">阶梯稳健性：模拟观察者</h3>
-              <p class="figure-desc">四组配置 × 200 个固定种子：短几何配置完成率更高，但 RMSE 反而更大；更长线性配置同时改善估计率与误差，代价是更多试次。这解释了为什么短阶梯只用于熟悉流程。</p>
+              <p class="figure-desc">四组配置 × 200 个固定种子：较长线性配置提高估计率（79% → 95.5% → 99.5%）、降低 RMSE（0.0667 → 0.0623 → 0.0420），代价是更多试次；短几何配置完成率更高，但 RMSE 反而更大。右图只汇总当时尚未结束的会话，样本随试次变化，曲线有波动。这解释了为什么短阶梯只用于熟悉流程。</p>
               <dl class="figure-spec">
                 <div><dt>参数</dt><dd>基线 Weibull 观察者 T = 0.4、β = 2、γ = 0.5、δ = 0.02；目标水平 0.3891 @ 79.37% correct；4 配置 × 200 种子。</dd></div>
-                <div><dt>单位与边界</dt><dd>左：估计率 %、RMSE、平均有效试次；右：mean |log10(level/target)| 对剩余会话有效试次。来自 <code>examples/staircase_robustness</code> 的模拟，不是人类数据。</dd></div>
+                <div><dt>单位与边界</dt><dd>左：估计率 %、RMSE、平均有效试次（短线性 79% / 0.0667，较长线性 95.5% / 0.0623 与 99.5% / 0.0420）；右：mean |log10(level/target)| 对剩余会话有效试次，只汇总当时尚未结束的会话，曲线有波动。来自 <code>examples/staircase_robustness</code> 的模拟，不是人类数据。</dd></div>
               </dl>
               <p class="figure-links"><a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/tutorials/staircase-reliability.md" target="_blank" rel="noopener">原始文档 <span aria-hidden="true">↗</span></a> <a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/gallery.md" target="_blank" rel="noopener">复现入口 <span aria-hidden="true">↗</span></a> <a href="assets/figures/staircase-robustness.svg" target="_blank" rel="noopener">原始 SVG <span aria-hidden="true">↗</span></a></p>
             </div>
@@ -607,20 +604,20 @@
                 data-download="assets/figures/lab-history-trend.webp"
                 data-filename="lab-history-trend.webp"
                 data-title="FIG. 05 — Lab 历史中心：阈值趋势"
-                data-desc="Lab 历史中心将同一可比性组的有效阈值按 UTC 时间连线；本图显示 2 个合成完整实验会话的阈值从 0.34641 到 0.387298 Michelson 对比度。缺失阈值的记录不补零、不绘制。合成本地会话截图，不是人类数据。"
-                data-alt="Lab 历史中心趋势图裁切：纵轴为阈值 Michelson 对比度（线性），横轴为 UTC 时间；一条深绿色折线连接两个数据点 0.34641 与 0.387298。">
+                data-desc="Lab 历史中心将同一可比性组的有效阈值按 UTC 时间连线；本图为同组两次合成完整实验会话：三图固定间距，6 cpd，Michelson 对比度，校准 401 px / 500 mm，阈值从 0.34641 到 0.387298。缺失阈值的记录不补零、不绘制。合成本地会话截图，不是人类数据。"
+                data-alt="Lab 历史中心趋势图裁切：三图固定间距，6 cpd，同组两次合成完整实验会话；纵轴为阈值 Michelson 对比度（线性），横轴为 UTC 时间，一条深绿色折线连接两个数据点 0.34641 与 0.387298。">
                 <img src="assets/figures/lab-history-trend.webp" width="1392" height="600" loading="lazy" decoding="async"
-                  alt="Lab 历史中心趋势图裁切：纵轴为阈值 Michelson 对比度（线性），横轴为 UTC 时间；一条深绿色折线连接两个数据点 0.34641 与 0.387298。">
+                  alt="Lab 历史中心趋势图裁切：三图固定间距，6 cpd，同组两次合成完整实验会话；纵轴为阈值 Michelson 对比度（线性），横轴为 UTC 时间，一条深绿色折线连接两个数据点 0.34641 与 0.387298。">
                 <span class="zoom-hint" aria-hidden="true">查看大图</span>
               </button>
             </div>
             <div class="figure-copy">
               <p class="fig-meta"><span>FIG. 05</span><span class="badge">合成 Lab 会话</span></p>
               <h3 id="fig-trend-title">Lab 历史中心：阈值趋势</h3>
-              <p class="figure-desc">历史中心只把同模式、同协议、同单位、同频率与同校准条件的记录连成趋势；缺失阈值的记录不补零、不绘制。本图用合成会话展示 2 个有效阈值的趋势与可比性规则。</p>
+              <p class="figure-desc">历史中心只把同模式、同协议、同单位、同频率与同校准条件的记录连成趋势；缺失阈值的记录不补零、不绘制。本图为同组两次合成完整实验会话：三图固定间距，6 cpd，阈值为 0.34641 → 0.387298（UTC 时间，校准 401 px / 500 mm）；原图裁切保留趋势主图，协议与频率由本旁注补充。</p>
               <dl class="figure-spec">
                 <div><dt>参数</dt><dd>纵轴阈值（线性，Michelson 对比度，0.34–0.40）；横轴 UTC 时间；2 个有效阈值：0.34641 → 0.387298；校准 401 px / 500 mm。</dd></div>
-                <div><dt>单位与边界</dt><dd>来自 Lab 历史中心截图（合成示例，本地记录）；<code>docs/history.md</code> 定义可比性键、筛选与导出规则。</dd></div>
+                <div><dt>单位与边界</dt><dd>来自 Lab 历史中心截图（合成示例，本地记录）；三图固定间距、6 cpd、同组两次合成会话；保留数值与 UTC。<code>docs/history.md</code> 定义可比性键、筛选与导出规则。</dd></div>
               </dl>
               <p class="figure-links"><a href="https://github.com/pu-007/gaborsight-lab/blob/48de18a3a90efa7e776783b99bcbd5843ff641f4/docs/history.md" target="_blank" rel="noopener">原始文档 <span aria-hidden="true">↗</span></a> <a href="https://github.com/pu-007/gaborsight-lab/blob/48de18a3a90efa7e776783b99bcbd5843ff641f4/tests/history_browser.py" target="_blank" rel="noopener">复现入口 <span aria-hidden="true">↗</span></a> <a href="assets/figures/lab-history-trend.webp" target="_blank" rel="noopener">原图裁切 <span aria-hidden="true">↗</span></a></p>
             </div>
@@ -636,20 +633,20 @@
                 data-download="assets/figures/benchmark-scaling.svg"
                 data-filename="benchmark-scaling.svg"
                 data-title="FIG. 06 — 渲染性能：窗口与目标数缩放"
-                data-desc="左：1080p 下局部渲染时间随窗口边长（128/256/512/1024 px）增长；右：4K 画布上 768×768 输出内目标数（1/3/5/9）变化；四后端 native/js/wasm/wasm-gc 双对数坐标。Windows 11 开发机基准，2026-12-29，非受控跨机对比。"
-                data-alt="渲染性能缩放图版：左右两幅双对数折线图。左图横轴为窗口边长 128 到 1024 px，纵轴为每次渲染中位数微秒；右图横轴为目标数 1 到 9。四条折线对应 native、js、wasm 与 wasm-gc 后端。">
+                data-desc="左：1080p 下局部渲染时间随窗口边长（128/256/512/1024 px，横轴按测试条件等距排列）增长；右：4K 画布上 768×768 输出内目标数（1/3/5/9，横轴按测试条件等距排列）变化；四后端 native/js/wasm/wasm-gc。纵轴为每次局部渲染耗时中位数（微秒，对数刻度），只有耗时纵轴取对数。Windows 11 开发机基准，2026-12-29，非受控跨机对比。"
+                data-alt="渲染性能缩放图版：左右两幅折线图，横轴按测试条件等距排列，纵轴为每次局部渲染耗时中位数（微秒，对数刻度）。左图横轴为窗口边长 128、256、512、1024 px，右图横轴为目标数 1、3、5、9；四条折线对应 native、js、wasm 与 wasm-gc 后端。">
                 <img src="assets/figures/benchmark-scaling.svg" width="1040" height="600" loading="lazy" decoding="async"
-                  alt="渲染性能缩放图版：左右两幅双对数折线图。左图横轴为窗口边长 128 到 1024 px，纵轴为每次渲染中位数微秒；右图横轴为目标数 1 到 9。四条折线对应 native、js、wasm 与 wasm-gc 后端。">
+                  alt="渲染性能缩放图版：左右两幅折线图，横轴按测试条件等距排列，纵轴为每次局部渲染耗时中位数（微秒，对数刻度）。左图横轴为窗口边长 128、256、512、1024 px，右图横轴为目标数 1、3、5、9；四条折线对应 native、js、wasm 与 wasm-gc 后端。">
                 <span class="zoom-hint" aria-hidden="true">查看大图</span>
               </button>
             </div>
             <div class="figure-copy">
               <p class="fig-meta"><span>FIG. 06</span><span class="badge">开发机基准</span></p>
               <h3 id="fig-bench-title">渲染性能：窗口与目标数缩放</h3>
-              <p class="figure-desc">局部窗口把计算限制在目标附近，避免重算整帧。左图展示窗口边长从 128 到 1024 px 的缩放，右图展示 4K 画布上 768×768 局部输出内 1–9 个目标的开销。记录中位数与运行范围，不设硬性性能阈值。</p>
+              <p class="figure-desc">局部窗口把计算限制在目标附近，避免重算整帧。左图展示窗口边长 128、256、512、1024 px 的缩放，右图展示 4K 画布上 768×768 局部输出内 1、3、5、9 个目标的开销；横轴按测试条件等距排列，只有耗时纵轴取对数。记录中位数与运行范围，不设硬性性能阈值。</p>
               <dl class="figure-spec">
                 <div><dt>参数</dt><dd>Windows 11 主机，MoonBit 0.1.20261218 / moonc 1.0.0-rc3+59b6157b9，开发构建，2026-12-29；四后端 native / js / wasm / wasm-gc。</dd></div>
-                <div><dt>单位与边界</dt><dd>双对数纵轴，中位数微秒/次局部渲染；来自记录的 JSONL 基准；不是受控跨机对比，也不代表所有设备。</dd></div>
+                <div><dt>单位与边界</dt><dd>横轴按测试条件等距排列；纵轴为每次局部渲染耗时中位数（微秒，对数刻度）；来自记录的 JSONL 基准；不是受控跨机对比，也不代表所有设备。</dd></div>
               </dl>
               <p class="figure-links"><a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/docs/benchmarks.md" target="_blank" rel="noopener">原始文档 <span aria-hidden="true">↗</span></a> <a href="https://github.com/pu-007/gaborsight-science/blob/9687f4c82bc9e3dfa822293c0aaa899fa19de201/validation/benchmark_figures.py" target="_blank" rel="noopener">复现入口 <span aria-hidden="true">↗</span></a> <a href="assets/figures/benchmark-scaling.svg" target="_blank" rel="noopener">原始 SVG <span aria-hidden="true">↗</span></a></p>
             </div>
@@ -739,17 +736,30 @@
     </div>
   </footer>
 
-  <dialog id="lightbox" class="lightbox" aria-labelledby="lightbox-title" aria-describedby="lightbox-desc">
+  <dialog id="lightbox" class="lightbox" data-zoom="fit" aria-labelledby="lightbox-title" aria-describedby="lightbox-desc">
     <div class="lightbox-shell">
-      <div class="lightbox-bar">
-        <span id="lightbox-counter" class="mono"></span>
-        <button id="lightbox-close" class="icon-button" type="button" aria-label="关闭大图（Esc）">×</button>
+      <div class="lightbox-toolbar" role="toolbar" aria-label="大图查看工具栏">
+        <div class="lightbox-toolbar-group lightbox-toolbar-status">
+          <span id="lightbox-counter" class="mono"></span>
+          <div class="lightbox-zoom-group" role="group" aria-label="缩放方式">
+            <button id="lightbox-zoom-fit" class="toolbar-button" type="button" aria-pressed="true">适宽</button>
+            <button id="lightbox-zoom-actual" class="toolbar-button" type="button" aria-pressed="false">原尺寸</button>
+            <button id="lightbox-top" class="toolbar-button" type="button">顶对齐</button>
+          </div>
+        </div>
+        <div class="lightbox-toolbar-group lightbox-toolbar-actions">
+          <button id="lightbox-prev" class="toolbar-button nav-button" type="button" aria-label="上一张（←）"><span aria-hidden="true">←</span> 上一张</button>
+          <button id="lightbox-next" class="toolbar-button nav-button" type="button" aria-label="下一张（→）">下一张 <span aria-hidden="true">→</span></button>
+          <button id="lightbox-close" class="toolbar-button close-button" type="button" aria-label="关闭大图（Esc）"><span aria-hidden="true">×</span> 关闭</button>
+        </div>
       </div>
       <figure class="lightbox-figure">
-        <div class="lightbox-image-wrap">
-          <img id="lightbox-image" alt="选中的图版大图预览">
+        <div id="lightbox-image-wrap" class="lightbox-image-wrap" tabindex="0" role="region" aria-label="图像滚动区域">
+          <div id="lightbox-stage" class="lightbox-stage">
+            <img id="lightbox-image" alt="选中的图版大图预览">
+          </div>
         </div>
-        <figcaption class="lightbox-caption">
+        <figcaption class="lightbox-caption" tabindex="0">
           <h2 id="lightbox-title"></h2>
           <p id="lightbox-desc"></p>
           <p class="lightbox-links">
@@ -758,8 +768,6 @@
           </p>
         </figcaption>
       </figure>
-      <button id="lightbox-prev" class="lightbox-nav prev" type="button" aria-label="上一张（←）"><span aria-hidden="true">←</span></button>
-      <button id="lightbox-next" class="lightbox-nav next" type="button" aria-label="下一张（→）"><span aria-hidden="true">→</span></button>
     </div>
   </dialog>
 </body>
