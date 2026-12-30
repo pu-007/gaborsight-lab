@@ -201,9 +201,11 @@ def check_gallery_tree(repo: Path) -> dict:
         if not commit or source.get("commit") != commit:
             raise GalleryFailure(f"asset source does not match its repository: {relative}")
         if relative == "figures/staircase-robustness.svg":
-            reproduction = f"https://github.com/pu-007/gaborsight-science/blob/{commit}/docs/gallery.md"
-            if reproduction not in html:
-                raise GalleryFailure("FIG.04 reproduction link must match its Science source")
+            figure = html.partition('id="fig-robust-title"')[2].partition("</article>")[0]
+            base = f"https://github.com/pu-007/gaborsight-science/blob/{commit}/docs"
+            for doc in ("tutorials/staircase-reliability.md", "gallery.md"):
+                if f'href="{base}/{doc}"' not in figure:
+                    raise GalleryFailure(f"FIG.04 link differs from its Science source: {doc}")
     actual = {
         path.relative_to(gallery / "assets").as_posix()
         for path in (gallery / "assets").rglob("*")
@@ -916,6 +918,7 @@ def check_content_in_dom(page):
     robust_text = robust.inner_text()
     for needle in [
         "79%", "95.5%", "99.5%", "0.0667", "0.0623", "0.0420",
+        "100%", "199/200", "四舍五入",
         "进入该有效试次的会话，含本次结束者", "n=108/76", "曲线有波动",
     ]:
         if needle not in robust_text:
@@ -936,7 +939,7 @@ def check_content_in_dom(page):
     for key in ("desc", "alt", "imgAlt"):
         text = robust_data[key]
         rate_needles = (
-            ["79%", "95.5%", "99.5%"]
+            ["79%", "95.5%", "99.5%", "100%", "199/200", "四舍五入"]
             if key == "desc"
             else ["79.0%", "95.5%", "99.5%", "158/200", "199/200"]
         )

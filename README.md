@@ -6,9 +6,9 @@
 
 用两个时段做一次视觉辨别练习，看看每次作答怎样改变下一题的难度。GaborSight Lab 用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 构建，科学计算来自 GaborSight Science。
 
-[![GaborSight Lab 首页：探索视觉感知、三步首次练习与五种模式入口（1440×900，浅色，隔离无头 Chromium 合成截图）。](docs/images/readme-home-1440.webp)](https://pu-007.github.io/gaborsight-lab/)
+[![GaborSight Lab 首页预览和三步练习引导](docs/images/readme-home-1440.webp)](https://pu-007.github.io/gaborsight-lab/)
 
-*首页：标题、主要操作、预览、三步首次练习与实验大厅入口。1440×900、DPR 1、浅色，隔离无头 Chromium 合成画面，不含用户记录。*
+*首页预览和三步引导。两张截图采自 [`0db2a58`](https://github.com/pu-007/gaborsight-lab/tree/0db2a58472328058abbb7af893ebf5375ab56050)，使用隔离无头 Chromium、1440×900、DPR 1、浅色主题和合成数据。*
 
 > **第一次练习**
 >
@@ -20,17 +20,22 @@
 
 ![GaborSight Lab 单图训练结果：2 cpd 会话有效 7 次、无效 0 次，达到反转次数停止，阈值估计 0.282843。](docs/images/readme-result-1440.webp)
 
-*单图训练合成结果（1440×900、DPR 1、浅色）：校准 401 CSS px / 500 mm 后练习，正式作答 7 次有效（对、对、对、错、对、对、对）达到 2 次反转停止，阈值估计 0.282843（log10 SD 0.212860），并显示对比敏感度 3.535534（不表示视力或临床结果）。结果区与历史同页，可直接导出 JSON/CSV；合成数据不代表实体显示器或临床效果。*
+*单图训练合成结果。7 次有效作答后阈值估计为 0.282843，对比敏感度为 3.535534。可在结果区导出 JSON 或 CSV。*
+
+<details>
+<summary>复现这组单图结果</summary>
+
+校准卡宽 401 CSS px，视距 500 mm。练习后在 2 cpd 会话中依次答对、对、对、错、对、对、对，达到 2 次反转后停止。log10 SD 为 0.212860。合成数据仅用于演示流程，不代表实体显示器测量或临床结果。
+
+</details>
 
 ## 五种训练模式与协议
 
-| 模式 | 任务 | 演示与可配置 |
-|---|---|---|
-| 单图检测 | 两个时段中选出出现 Gabor 的时段 | 单图练习/正式会话；配置预设可选标准练习或完整流程，也可在实验配置中自定义参数 |
-| 三图侧向掩蔽 | 两段都有侧翼时，选出出现中心目标的时段 | 四题演示（固定间距测中心对比度）与三个完整协议（固定间距中心对比度、固定对比度调间距、无侧翼对照）；侧翼间距完整实验是探索性估计，可按配置自定义 |
-| 清晰图像 | 选出两段中对比度较高的 Gabor | 四题线性演示与完整实验，可按配置自定义逐步参数 |
-| 移图 | 单时段判断中心 Gabor 相对两侧参考的偏移方向 | 可自定义线性阶梯的练习/正式会话 |
-| 拥挤与方向识别 | 判断 5×5 Tumbling E 阵列中心是否有目标，或单独判断中心 E 的开口方向 | 两种任务均可自定义线性阶梯；方向识别使用独立协议 ID、存储键和导出 |
+- **单图检测**　选出出现 Gabor 的时段。可选标准练习或完整流程，也可自定义参数。
+- **三图侧向掩蔽**　选出出现中心目标的时段。固定间距测中心对比度、固定对比度调间距、无侧翼对照均提供四题演示和可配置的完整实验。间距阈值属于探索性估计。
+- **清晰图像**　选出对比度较高的 Gabor。提供四题线性演示和完整实验，可自定义逐步参数。
+- **移图**　在单个时段判断中心 Gabor 相对两侧参考的偏移方向。练习和正式会话可自定义线性阶梯。
+- **拥挤与方向识别**　判断 5×5 Tumbling E 阵列中心是否有目标，或判断中心 E 的开口方向。两种任务均可自定义线性阶梯，方向识别使用独立协议 ID、存储键和导出。
 
 **演示不是正式测量。** 四题演示保留固定规则、原协议 ID 与 `estimator_unavailable` 缺阈值语义；完整实验与配置预设使用独立协议 ID、存储键、阶梯配置和结果字段，不能与演示混算。短阶梯（标准练习）定位为流程与教学配置；完整流程也不是临床测量。
 
@@ -95,7 +100,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 **版本与证据**
 
 - [在线 Demo](https://pu-007.github.io/gaborsight-lab/) 由 `main` 构建。实际部署提交、Lab 版本与 Science 来源戳见 [version.json](https://pu-007.github.io/gaborsight-lab/version.json)。
-- 本页两张截图均来自 [UI 提交 `0db2a58`](https://github.com/pu-007/gaborsight-lab/tree/0db2a58472328058abbb7af893ebf5375ab56050)。历史验收记录见 [docs](docs/README.md) 与 Workspace。
+- 历史验收记录见 [docs](docs/README.md) 与 Workspace。
 - [Mooncakes Lab 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) 于 2026-12-30 发布，发布源为 `12fa035`，注册表 ZIP SHA-256 为 `4dcd82a0…97ef5`，依赖 Science `0.6.0`。
 
 **隐私与托管边界：** 训练与校准记录只保存在当前浏览器的本地存储（localStorage），应用不会自动上传；同一 `github.io` 账号下的项目共享 origin（同源边界），本地存储不是敏感数据的安全隔离边界；静态托管服务（如 GitHub Pages）可能保留访问日志。换设备前请用本地备份导出；[在线 Demo 说明](docs/pages.md)记录部署与数据边界。
