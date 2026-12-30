@@ -40,6 +40,8 @@
 
 使用 [MoonBit](https://www.moonbitlang.com/download)（已验证 `moon 0.1.20261218`、`moonc v1.0.0-rc3`）、Node.js 和 Python 3。
 
+Lab `0.6.0` 已发布。发布源 `12fa035` 的归档 README 第 64 行仍推荐 `0.5.0`，该提示已过期。请使用 [Mooncakes Lab 0.6.0 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)。[归档原文](https://github.com/pu-007/gaborsight-lab/blob/12fa03529962718606214f534bcd47a3a263fad4/README.md#L64)
+
 ```sh
 git clone https://github.com/pu-007/gaborsight-lab.git
 cd gaborsight-lab
