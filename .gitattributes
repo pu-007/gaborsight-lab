@@ -1,0 +1,4 @@
+# GitHub Linguist (languages.yml) recognizes MoonBit only for *.mbt and
+# moon.mod / moon.pkg, so real MoonBit scripts (*.mbtx) are omitted from the
+# GitHub Languages statistics. Count them as MoonBit with the narrowest rule.
+*.mbtx linguist-language=MoonBit
