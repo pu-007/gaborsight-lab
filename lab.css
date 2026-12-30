@@ -1858,3 +1858,304 @@ body:has(.calibration),
     padding: var(--gs-space-4);
   }
 }
+
+/* --------------------------------------------------------------------------
+ * P6.1 training workspace, compact switch panel and calibration feedback
+ * Scope: training-only components, result/export order and calibration gate.
+ * Scientific canvas, ruler/card width and clear-answer styles stay above.
+ * ------------------------------------------------------------------------ */
+.training-switch {
+  display: block;
+  width: 100%;
+  margin: var(--gs-space-4) 0 0;
+}
+
+.training-switch-details {
+  max-width: 100%;
+}
+
+.training-switch-details > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--gs-space-3);
+  border: 1px solid var(--gs-border-strong);
+  border-radius: var(--gs-radius);
+  background: var(--gs-surface);
+  color: var(--gs-primary);
+  font-size: var(--gs-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.training-switch-details[open] > summary {
+  background: var(--gs-primary-soft);
+  border-color: var(--gs-primary);
+  color: var(--gs-primary-strong);
+}
+
+.training-switch-menu {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gs-space-4) var(--gs-space-5);
+  margin-top: var(--gs-space-3);
+  padding: var(--gs-space-4);
+  border: 1px solid var(--gs-border);
+  border-radius: var(--gs-radius-lg);
+  background: var(--gs-surface);
+  box-shadow: var(--gs-shadow-xs);
+}
+
+.training-switch-group {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.training-switch-group > strong {
+  margin-bottom: var(--gs-space-1);
+  color: var(--gs-muted);
+  font: 700 var(--gs-text-xs) / 1.5 var(--gs-font-mono);
+  letter-spacing: 0.04em;
+}
+
+.training-switch-group a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--gs-space-2);
+  border-radius: var(--gs-radius-sm);
+  color: var(--gs-primary);
+  font-size: var(--gs-text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.training-switch-group a:hover {
+  background: var(--gs-primary-soft);
+  color: var(--gs-primary-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.training-task-card {
+  display: block;
+  margin: var(--gs-space-4) 0;
+  padding: clamp(var(--gs-space-4), 2.4vw, var(--gs-space-6));
+  border: 1px solid var(--gs-border);
+  border-radius: var(--gs-radius-lg);
+  background: var(--gs-surface);
+  box-shadow: var(--gs-shadow-sm);
+}
+
+.training-kicker {
+  display: block;
+  margin-bottom: var(--gs-space-1);
+  color: var(--gs-primary);
+}
+
+.training-task-meta {
+  margin: 0 0 var(--gs-space-3);
+  color: var(--gs-muted);
+  font-size: var(--gs-text-md);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.training-task-meta strong {
+  color: var(--gs-ink);
+}
+
+.training-howto {
+  display: block;
+  margin: var(--gs-space-3) 0;
+  padding: var(--gs-space-3) var(--gs-space-4);
+  border-left: 3px solid var(--gs-primary);
+  border-radius: var(--gs-radius-sm);
+  background: var(--gs-surface-2);
+}
+
+.training-howto strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--gs-ink);
+  font-size: var(--gs-text-sm);
+}
+
+.training-howto p {
+  margin: 0;
+  color: var(--gs-ink-soft);
+  font-size: var(--gs-text-md);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.training-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gs-space-2) var(--gs-space-4);
+  margin-top: var(--gs-space-4);
+}
+
+.training-next .training-calibrate {
+  min-height: 44px;
+}
+
+.training-lobby-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--gs-space-2);
+  font-size: var(--gs-text-sm);
+  font-weight: 600;
+}
+
+.training-session-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gs-space-2) var(--gs-space-3);
+  margin: var(--gs-space-3) 0;
+}
+
+.training-session-label {
+  color: var(--gs-muted);
+  font-size: var(--gs-text-sm);
+  font-weight: 600;
+}
+
+.training-session-nav a.training-slot {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--gs-space-3);
+  border: 1px solid var(--gs-border);
+  border-radius: var(--gs-radius);
+  background: var(--gs-surface);
+  font-size: var(--gs-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.training-session-nav a.training-slot.current {
+  border-color: var(--gs-primary);
+  background: var(--gs-primary-soft);
+  color: var(--gs-primary-strong);
+}
+
+#session-history.session-empty {
+  display: block;
+  margin: var(--gs-space-4) 0;
+  padding: var(--gs-space-4);
+  border: 1px dashed var(--gs-border-strong);
+  border-radius: var(--gs-radius);
+  background: var(--gs-surface-2);
+}
+
+#session-history.session-empty #session-phase-status {
+  margin: 0;
+  border-color: var(--gs-border-strong);
+  background: var(--gs-surface);
+  color: var(--gs-ink-soft);
+  font-size: var(--gs-text-sm);
+}
+
+#session-history.session-blocked {
+  display: block;
+  margin: var(--gs-space-4) 0;
+  padding: var(--gs-space-4);
+  border: 1px solid var(--gs-warn-border);
+  border-left: 4px solid var(--gs-warn-ink);
+  border-radius: var(--gs-radius);
+  background: var(--gs-warn-bg);
+  color: var(--gs-warn-ink);
+}
+
+.session-blocked-reason {
+  margin: var(--gs-space-2) 0;
+  font-size: var(--gs-text-sm);
+  line-height: 1.65;
+}
+
+#session-history.session-blocked button {
+  min-height: 44px;
+  margin-top: var(--gs-space-2);
+}
+
+.session-export-panel {
+  display: block;
+  margin: var(--gs-space-3) 0 var(--gs-space-5);
+  padding: clamp(var(--gs-space-4), 2vw, var(--gs-space-5));
+  border: 1px solid var(--gs-border);
+  border-left: 4px solid var(--gs-primary);
+  border-radius: var(--gs-radius-lg);
+  background: var(--gs-surface);
+  box-shadow: var(--gs-shadow-xs);
+}
+
+.session-export-panel h2 {
+  margin: 0 0 var(--gs-space-3);
+  font-size: var(--gs-text-lg);
+}
+
+.session-export-panel .history-downloads {
+  margin-top: 0;
+}
+
+.session-export-panel .history-downloads button {
+  min-height: 44px;
+}
+
+.session-export-panel:focus,
+.session-export-panel:focus-visible {
+  outline: 3px solid var(--gs-focus);
+  outline-offset: 3px;
+}
+
+.display-gate {
+  margin: var(--gs-space-3) 0 0;
+  padding: var(--gs-space-3) var(--gs-space-4);
+  border: 1px solid var(--gs-warn-border);
+  border-left: 4px solid var(--gs-warn-ink);
+  border-radius: var(--gs-radius);
+  background: var(--gs-warn-bg);
+  color: var(--gs-warn-ink);
+}
+
+.display-gate strong {
+  display: block;
+  margin-bottom: 2px;
+  color: inherit;
+  font-size: var(--gs-text-md);
+}
+
+.display-gate p {
+  margin: 0;
+  color: inherit;
+  font-size: var(--gs-text-sm);
+  line-height: 1.55;
+}
+
+.display-gate:focus,
+.display-gate:focus-visible {
+  outline: 3px solid var(--gs-focus);
+  outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .training-switch-menu {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gs-space-3);
+  }
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .training-switch-group a,
+  .training-session-nav a.training-slot {
+    min-height: 44px;
+  }
+}

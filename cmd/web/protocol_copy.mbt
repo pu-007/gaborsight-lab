@@ -2,6 +2,7 @@
 /// Display copy derived from the same protocol configuration that drives the
 /// staircase, so wording and stopping rules cannot drift apart.
 priv struct ProtocolCopy {
+  answer : String
   instructions : String
 }
 
@@ -20,6 +21,28 @@ fn practice_intro(count : Int32, first_person~ : Bool = false) -> String {
   } else {
     "先做 " + count.to_string() + " 题练习。"
   }
+}
+
+///|
+fn protocol_answer_practice(count : Int32) -> String {
+  if count == 0 {
+    ""
+  } else if count == 1 {
+    "先练习 1 题。"
+  } else {
+    "先练习 " + count.to_string() + " 题。"
+  }
+}
+
+///|
+/// Display-only rounding for calibration geometry: scientific records and
+/// exports keep the original double, while copy avoids binary tail noise such
+/// as 0.6000000000000001°.
+fn protocol_number_text(value : Double) -> String {
+  if !value.is_finite() {
+    return value.to_string()
+  }
+  (@double.round(value * 1000000.0) / 1000000.0).to_string()
 }
 
 ///|
@@ -93,6 +116,8 @@ fn single_protocol_copy(config? : ExperimentConfig) -> ProtocolCopy {
   }
   let record = cfg.staircase_record()
   {
+    answer: protocol_answer_practice(cfg.practice_trials) +
+    "两个时段结束后，用 1 或 2 选择有目标的时段。",
     instructions: practice_intro(cfg.practice_trials, first_person=true) +
     "等两个时段结束，再按 1 或 2 选择出现目标的时段。" +
     protocol_limit_text(record) +
@@ -111,6 +136,8 @@ fn moving_protocol_copy(config? : ExperimentConfig) -> ProtocolCopy {
   }
   let record = cfg.staircase_record()
   {
+    answer: protocol_answer_practice(cfg.practice_trials) +
+    "单时段显示三个 Gabor：左／下按 ← 或 1，右／上按 → 或 2。",
     instructions: practice_intro(cfg.practice_trials) +
     "单时段显示三个 Gabor：两侧参考保持固定，中间视标发生水平或垂直偏移。左／下按 ← 或 1，右／上按 → 或 2。" +
     protocol_limit_text(record) +
@@ -133,6 +160,12 @@ fn crowding_protocol_copy(config? : ExperimentConfig) -> ProtocolCopy {
   let record = cfg.staircase_record()
   let stimulus = cfg.stimulus
   {
+    answer: protocol_answer_practice(cfg.practice_trials) +
+    "两段各显示 " +
+    stimulus.grid_n.to_string() +
+    "×" +
+    stimulus.grid_n.to_string() +
+    " Tumbling E 阵列；等两段结束后，按 1 选择中心格有 E 的时段 01，按 2 选择时段 02。",
     instructions: practice_intro(cfg.practice_trials) +
     "两个时段各显示 " +
     stimulus.grid_n.to_string() +
@@ -160,6 +193,12 @@ fn crowding_direction_protocol_copy(config? : ExperimentConfig) -> ProtocolCopy 
   let record = cfg.staircase_record()
   let stimulus = cfg.stimulus
   {
+    answer: protocol_answer_practice(cfg.practice_trials) +
+    "单时段显示 " +
+    stimulus.grid_n.to_string() +
+    "×" +
+    stimulus.grid_n.to_string() +
+    " Tumbling E 阵列，所有 E 开口同向；等画面结束后按 1/2/3/4 或 →/↓/←/↑ 判断中心 E 开口。",
     instructions: practice_intro(cfg.practice_trials) +
     "单时段显示 " +
     stimulus.grid_n.to_string() +
@@ -181,6 +220,7 @@ fn crowding_direction_protocol_copy(config? : ExperimentConfig) -> ProtocolCopy 
 ///|
 fn clear_demo_protocol_copy() -> ProtocolCopy {
   {
+    answer: "先练习一题。等两段结束后，用方向键或鼠标选择条纹对比度更高的一段。",
     instructions: "两段各呈现一个中心条纹视标。等两段结束后，用方向键或鼠标选择条纹对比度更高的一段。先练习一题，再做最多 " +
     single_plan_count.to_string() +
     " 次有效作答（演示协议）。固定参考 " +
@@ -197,6 +237,8 @@ fn clear_full_protocol_copy(config? : ExperimentConfig) -> ProtocolCopy {
   }
   let record = cfg.staircase_record()
   {
+    answer: protocol_answer_practice(cfg.practice_trials) +
+    "两段各呈现一个中心条纹视标；等两段结束后，用方向键或鼠标选择条纹对比度更高的一段。",
     instructions: "两段各呈现一个中心条纹视标。等两段结束后，用方向键或鼠标选择条纹对比度更高的一段。" +
     practice_intro(cfg.practice_trials) +
     protocol_limit_text(record) +
@@ -276,7 +318,7 @@ fn triplet_condition_copy(
       spacing.value.to_string() +
       unit +
       "（" +
-      spacing.center_to_flanker_deg.to_string() +
+      protocol_number_text(spacing.center_to_flanker_deg) +
       "°）。" +
       geometry
     }
@@ -362,7 +404,21 @@ fn triplet_protocol_copy(
     ""
   }
   let intro = if full { practice_intro(experiment.practice_trials) } else { "" }
+  let answer_practice = if full {
+    protocol_answer_practice(experiment.practice_trials)
+  } else {
+    ""
+  }
+  let answer_task = match protocol {
+    CenterContrast | CenterContrastFull =>
+      "两段都有同一对侧翼；等两段结束后，用 1 或 2 选择中心目标出现的时段。"
+    FlankerSpacing | FlankerSpacingFull =>
+      "两段都有同一对侧翼，中心对比度固定；等两段结束后，用 1 或 2 选择中心目标出现的时段。"
+    UnflankedControl | UnflankedControlFull =>
+      "单独呈现中心目标；等两段结束后，用 1 或 2 选择目标出现的时段。"
+  }
   {
+    answer: answer_practice + answer_task,
     instructions: intro +
     triplet_condition_copy(protocol, record, experiment~) +
     limit +
@@ -370,6 +426,18 @@ fn triplet_protocol_copy(
     "。每次调整后重新计连对。" +
     caveat,
   }
+}
+
+///|
+#warnings("-unused_value")
+fn protocol_answer_for_config(config : ExperimentConfig) -> String {
+  protocol_copy_for_config(config).answer
+}
+
+///|
+#warnings("-unused_value")
+fn protocol_answer_for_triplet(protocol : TripletProtocol) -> String {
+  triplet_protocol_copy(protocol).answer
 }
 
 ///|

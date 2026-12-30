@@ -248,15 +248,15 @@ fn calibration_update(
       })
     Observed(_) | BufferChanged(_) if state.display is None &&
       next.display is Some(_) =>
-      @cmd.custom_cmd(kind=AfterRender, _ => focus_control("card-width"))
+      @cmd.custom_cmd(kind=AfterRender, _ => focus_calibration_slider())
     _ if state.active && !next.active =>
       @cmd.custom_cmd(kind=AfterRender, _ => focus_control("enter"))
     Observed(d) | BufferChanged(d) | Confirm(d, _) if d.focused &&
       state.confirmed is Some(_) &&
       next.confirmed is None =>
-      @cmd.custom_cmd(kind=AfterRender, _ => focus_control("card-width"))
+      @cmd.custom_cmd(kind=AfterRender, _ => focus_calibration_slider())
     Restart if next.active =>
-      @cmd.custom_cmd(kind=AfterRender, _ => focus_control("card-width"))
+      @cmd.custom_cmd(kind=AfterRender, _ => focus_calibration_slider())
     _ => @cmd.none
   }
   if state.active && !next.active {
