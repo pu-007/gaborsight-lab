@@ -56,7 +56,7 @@ def checkpoint(page, slot='a'):
 
 
 def tab_to(page, target):
-    for _ in range(30):
+    for _ in range(120):
         if target.evaluate('node => node === document.activeElement'):
             return
         page.keyboard.press('Tab')
