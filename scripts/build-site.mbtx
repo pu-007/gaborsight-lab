@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
 }
 ----
 
@@ -107,6 +108,116 @@ fn strip_sourcemap(text : String) -> String {
     output.write_string(line.to_owned())
   }
   output.to_string()
+}
+
+///|
+/// Explicit output allowlist for the 12 base files. The gallery entry files and
+/// manifest-listed assets below add the other 21 files; expected names are
+/// never derived from a directory enumeration.
+let base_site_files : Array[String] = [
+  "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "home.css",
+  "index.html", "lab.css", "ui-tokens.css", "third-party/rabbita-LICENSE.txt",
+  "third-party/science-LICENSE.txt", "version.json", "web.js",
+]
+
+///|
+/// Gallery files that are part of the site contract rather than the asset
+/// manifest. `gallery/assets/manifest.json` is included here and is also the
+/// controlled resource list for the 17 gallery assets.
+let gallery_entry_files : Array[String] = [
+  "gallery/assets/manifest.json", "gallery/gallery.css", "gallery/gallery.js",
+  "gallery/index.html",
+]
+
+///|
+fn valid_relative_asset_path(path : String) -> Bool {
+  !path.is_empty() &&
+  !path.has_prefix("/") &&
+  !path.contains("\\") &&
+  !path.contains("..") &&
+  !path.contains("//") &&
+  path.split("/").collect().all(part => {
+    let name = part.to_owned()
+    !name.is_empty() && name != "." && name != ".."
+  })
+}
+
+///|
+/// Derive the controlled gallery asset list from the manifest, validating each
+/// relative path and rejecting duplicates instead of scanning `gallery/`.
+fn manifest_asset_files(manifest_text : String) -> Array[String] raise {
+  let parsed : Json = @json.parse(manifest_text)
+  guard parsed is { "assets": Array(assets), .. } else {
+    fail("gallery/assets/manifest.json must contain an assets array.")
+  }
+  guard !assets.is_empty() else {
+    fail("gallery/assets/manifest.json must list controlled assets.")
+  }
+  let paths : Array[String] = []
+  for asset in assets {
+    guard asset is { "path": String(path), .. } else {
+      fail("Each gallery manifest asset must have a string path.")
+    }
+    guard valid_relative_asset_path(path) else {
+      fail("Unsafe gallery manifest asset path: \{path}")
+    }
+    paths.push("gallery/assets/" + path)
+  }
+  paths.sort()
+  for index in 1..<paths.length() {
+    guard paths[index - 1] != paths[index] else {
+      fail("Duplicate gallery manifest asset path: \{paths[index]}")
+    }
+  }
+  paths
+}
+
+///|
+fn contains_name(names : Array[String], target : String) -> Bool {
+  for name in names {
+    if name == target {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn names_missing(actual : Array[String], expected : Array[String]) -> Array[String] {
+  let missing : Array[String] = []
+  for name in expected {
+    if !contains_name(actual, name) {
+      missing.push(name)
+    }
+  }
+  missing
+}
+
+///|
+/// Compare the source gallery listing with the exact allowlist so both extra
+/// and missing/replaced files fail before any output is cleared or written.
+fn validate_source_allowlist(
+  actual_gallery : Array[String],
+  expected_gallery : Array[String],
+) -> Unit raise {
+  let missing = names_missing(actual_gallery, expected_gallery)
+  let unexpected = names_missing(expected_gallery, actual_gallery)
+  guard missing.is_empty() && unexpected.is_empty() else {
+    fail(
+      "Static gallery source differs from the controlled allowlist. missing: [\{missing.join(", ")}]; unexpected: [\{unexpected.join(", ")}]",
+    )
+  }
+}
+
+///|
+fn source_allowlist_ok(
+  actual_gallery : Array[String],
+  expected_gallery : Array[String],
+) -> Bool {
+  validate_source_allowlist(actual_gallery, expected_gallery) catch {
+    _ => return false
+  }
+  true
 }
 
 ///|
@@ -289,54 +400,74 @@ async fn main {
     $|
     $|完整说明与更新规则见 <https://github.com/pu-007/gaborsight-lab/blob/main/docs/third-party.md>。应用不上传训练记录；静态托管方可能保留访问日志。同一 github.io 账号下的项目共享源，请勿在本应用保存真实身份信息。
     $|
+  let gallery_manifest_text = @fs.read_text("gallery/assets/manifest.json")
+  let manifest_assets = manifest_asset_files(gallery_manifest_text)
+  let expected_gallery = gallery_entry_files.copy()
+  for file in manifest_assets {
+    expected_gallery.push(file)
+  }
+  expected_gallery.sort()
+  let actual_gallery = list_files("gallery", "gallery")
+  actual_gallery.sort()
+  validate_source_allowlist(actual_gallery, expected_gallery)
+  let copy_sources : Array[(String, String)] = [
+    ("lab.css", "lab.css"),
+    ("history.css", "history.css"),
+    ("home.css", "home.css"),
+    ("ui-tokens.css", "ui-tokens.css"),
+    ("LICENSE", "LICENSE"),
+    ("docs/licenses/Apache-2.0.txt", "third-party/rabbita-LICENSE.txt"),
+    (
+      ".mooncakes/pu-007/gaborsight-science/LICENSE",
+      "third-party/science-LICENSE.txt",
+    ),
+  ]
+  for (source, _) in copy_sources {
+    guard @fs.exists(source) else { fail("Missing required file: \{source}") }
+  }
+  let expected = base_site_files.copy()
+  for file in expected_gallery {
+    expected.push(file)
+  }
+  expected.sort()
+  for index in 1..<expected.length() {
+    guard expected[index - 1] != expected[index] else {
+      fail("Duplicate static site allowlist entry: \{expected[index]}")
+    }
+  }
   if @fs.exists(output) {
     @fs.remove(output, recursive=true)
   }
   @fs.mkdir(output)
-  @fs.mkdir("\{output}/third-party")
+  for file in expected {
+    match file.rev_split_once("/") {
+      Some((parent, _)) => {
+        let directory = "\{output}/\{parent}"
+        if !@fs.exists(directory) {
+          @fs.mkdir(directory, recursive=true)
+        }
+      }
+      None => ()
+    }
+  }
   @fs.write_text("\{output}/index.html", index_html)
   @fs.write_text("\{output}/build-info.js", build_info)
   @fs.write_text("\{output}/web.js", web_js)
   @fs.write_text("\{output}/version.json", info.stringify(indent=2) + "\n")
   @fs.write_text("\{output}/THIRD-PARTY.md", third_party)
-  copy_file("lab.css", "\{output}/lab.css")
-  copy_file("history.css", "\{output}/history.css")
-  copy_file("home.css", "\{output}/home.css")
-  copy_file("ui-tokens.css", "\{output}/ui-tokens.css")
-  for
-    dir in [
-      "gallery", "gallery/assets", "gallery/assets/branding", "gallery/assets/experiments",
-      "gallery/assets/figures", "gallery/assets/gabor",
-    ] {
-    @fs.mkdir("\{output}/\{dir}")
+  for (source, target) in copy_sources {
+    copy_file(source, "\{output}/\{target}")
   }
-  let gallery_files = list_files("gallery", "gallery")
-  for file in gallery_files {
+  for file in expected_gallery {
     copy_file(file, "\{output}/\{file}")
   }
-  copy_file("LICENSE", "\{output}/LICENSE")
-  copy_file(
-    ".mooncakes/pu-007/gaborsight-science/LICENSE",
-    "\{output}/third-party/science-LICENSE.txt",
-  )
-  copy_file(
-    "docs/licenses/Apache-2.0.txt",
-    "\{output}/third-party/rabbita-LICENSE.txt",
-  )
   let actual = list_files(output, "")
-  let expected : Array[String] = [
-    "LICENSE", "THIRD-PARTY.md", "build-info.js", "history.css", "home.css", "index.html",
-    "lab.css", "ui-tokens.css", "third-party/rabbita-LICENSE.txt", "third-party/science-LICENSE.txt",
-    "version.json", "web.js",
-  ]
-  for file in gallery_files {
-    expected.push(file)
-  }
   let actual_sorted = actual.copy()..sort()
-  let expected_sorted = expected.copy()..sort()
-  guard actual_sorted == expected_sorted else {
+  guard actual_sorted == expected else {
+    let missing = names_missing(actual_sorted, expected)
+    let unexpected = names_missing(expected, actual_sorted)
     fail(
-      "Static site file list differs from the allowlist: \{actual_sorted.join(", ")}",
+      "Static site file list differs from the allowlist. missing: [\{missing.join(", ")}]; unexpected: [\{unexpected.join(", ")}]",
     )
   }
   for
@@ -346,7 +477,7 @@ async fn main {
     ] {
     check_public_text(file, @fs.read_text("\{output}/\{file}"))
   }
-  for file in gallery_files {
+  for file in expected_gallery {
     if file.has_suffix(".svg") ||
       file.has_suffix(".html") ||
       file.has_suffix(".css") ||
@@ -390,4 +521,52 @@ test "index rewrite and sourcemap stripping" {
   assert_false(html.contains("_build/"))
   let js = strip_sourcemap("let a = 1;\n//# sourceMappingURL=web.js.map\n")
   assert_eq(js, "let a = 1;\n")
+}
+
+///|
+test "controlled gallery allowlist from manifest" {
+  let manifest =
+    #|{"assets":[{"path":"figures/b.svg"},{"path":"branding/a.png"}]}
+  assert_eq(
+    manifest_asset_files(manifest),
+    ["gallery/assets/figures/b.svg", "gallery/assets/branding/a.png"],
+  )
+  let escaped = manifest_asset_files(
+    "{\"assets\":[{\"path\":\"../escape\"}]}",
+  ) catch {
+    _ => []
+  }
+  assert_eq(escaped.length(), 0)
+  let duplicate = manifest_asset_files(
+    "{\"assets\":[{\"path\":\"a.png\"},{\"path\":\"a.png\"}]}",
+  ) catch {
+    _ => []
+  }
+  assert_eq(duplicate.length(), 0)
+  let malformed = manifest_asset_files(
+    "{\"assets\":[{\"path\":1}]}",
+  ) catch {
+    _ => []
+  }
+  assert_eq(malformed.length(), 0)
+  let empty = manifest_asset_files("{\"assets\":[]}") catch { _ => [] }
+  assert_eq(empty.length(), 0)
+  assert_eq(base_site_files.length(), 12)
+  assert_eq(gallery_entry_files.length(), 4)
+}
+
+///|
+test "source allowlist rejects extra, missing and replaced paths" {
+  let expected = ["gallery/a.css", "gallery/index.html"]
+  assert_true(source_allowlist_ok(expected, expected))
+  assert_false(
+    source_allowlist_ok(
+      ["gallery/a.css", "gallery/extra.css", "gallery/index.html"],
+      expected,
+    ),
+  )
+  assert_false(source_allowlist_ok(["gallery/a.css"], expected))
+  assert_false(
+    source_allowlist_ok(["gallery/a.css", "gallery/wrong.html"], expected),
+  )
 }

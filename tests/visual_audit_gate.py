@@ -11,6 +11,7 @@ Usage (WSL Linux Python with Playwright):
   python -B tests/visual_audit_gate.py ROOT OUT
   python -B tests/visual_audit_gate.py --base-url https://pu-007.github.io/gaborsight-lab/ OUT
   python -B tests/visual_audit_gate.py ROOT OUT --only layout,focus,contrast
+  python -B tests/visual_audit_gate.py ROOT OUT --only gates  # new gate extensions only
 """
 import argparse
 import contextlib
@@ -48,9 +49,11 @@ CLIP_TOL = 2
 OVERLAP_TOL = 2
 HEIGHT_TOL = 3
 CENTER_TOL = 3
-MIN_TARGET = 24          # WCAG 2.5.8 AA target size floor (hard)
+MIN_TARGET = 24          # WCAG 2.5.8 AA target size floor (hard, width and height)
+TARGET_TOLERANCE = 0.05  # CSS px subpixel rounding only; reported with thresholds
 ADVISORY_TARGET = 32     # smaller targets are reported as advice, not failed
 TOUCH_TARGET = 44        # narrow viewport advice
+DENSE_SPACING_MIN = 8    # minimum gap between controls in dense action rows
 FOCUS_MIN_OUTLINE = 2
 
 VIEWPORTS = [
@@ -73,11 +76,29 @@ PAGES = [
     ('history', '/?view=history'),
 ]
 
+# The 12 training URLs linked from the home mode cards and protocol lists.
+TRAINING_ROUTES = [
+    ('single', '/?mode=single&session=a'),
+    ('triplet-contrast', '/?mode=triplet&protocol=contrast&session=a'),
+    ('triplet-contrast-full', '/?mode=triplet&protocol=contrast-full&session=a'),
+    ('triplet-spacing', '/?mode=triplet&protocol=spacing&session=a'),
+    ('triplet-spacing-full', '/?mode=triplet&protocol=spacing-full&session=a'),
+    ('triplet-control', '/?mode=triplet&protocol=control&session=a'),
+    ('triplet-control-full', '/?mode=triplet&protocol=control-full&session=a'),
+    ('clear-demo', '/?mode=clear&session=a'),
+    ('clear-full', '/?mode=clear-full&session=a'),
+    ('moving', '/?mode=moving&session=a'),
+    ('crowding', '/?mode=crowding&session=a'),
+    ('crowding-direction', '/?mode=crowding-direction&session=a'),
+]
+
 GROUP_SELECTORS = [
     '.options',
     '.gs-segments',
     '.gs-preview-controls',
     '.gs-hero-actions',
+    '.gs-card-actions',
+    '.gs-protocol-links',
     '.config-preset-buttons',
     '.config-segment',
     '.first-visit .quick-actions',
@@ -94,6 +115,7 @@ GROUP_SELECTORS = [
 
 CARD_SELECTORS = [
     '.first-visit',
+    '.gs-mode-card',
     '.config-presets',
     '.config-form-section',
     '.config-field',
@@ -160,9 +182,34 @@ LAYOUT_JS = r"""(args) => {
     }
     return box;
   };
+  const componentOf = el => {
+    const mapping = [
+      ['.gs-site-header', 'site-header'], ['.gs-nav-menu', 'site-nav-menu'],
+      ['.gs-protocol-links', 'protocol-links'],
+      ['.gs-card-actions', 'card-actions'],
+      ['.gs-protocols', 'protocol-disclosure'],
+      ['.gs-card-triplet', 'card-triplet'], ['.gs-mode-card', 'mode-card'],
+      ['.gs-guide-links', 'home-guide'],
+      ['.first-visit', 'first-visit'], ['.history-detail', 'history-detail'],
+      ['.history-chart-section', 'history-chart'],
+      ['.history-trials-section', 'history-trials'],
+      ['.history-card', 'history-card'],
+      ['.history-page', 'history-page'],
+      ['.session-history-panel', 'session-history'],
+      ['.result-card', 'session-result'],
+      ['.config-presets', 'config-presets'],
+      ['.config-summary', 'config-summary'], ['.backup-panel', 'backup-panel'],
+      ['.backup-record', 'backup-record'], ['footer', 'footer'],
+    ];
+    for (const [sel, name] of mapping) if (el.closest(sel)) return name;
+    if (el.closest('main')) return 'main';
+    if (el.closest('header')) return 'header';
+    return 'page';
+  };
   const label = el => ({
     tag: el.tagName.toLowerCase(), id: el.id,
     cls: String(typeof el.className === 'string' ? el.className : '').slice(0, 60),
+    component: componentOf(el),
     text: (el.innerText || el.value || el.getAttribute('aria-label') || '')
       .replace(/\s+/g, ' ').trim().slice(0, 50),
   });
@@ -227,32 +274,119 @@ LAYOUT_JS = r"""(args) => {
       }
     }
   }
-  // Hit target size: hard WCAG 2.5.8 floor (24px) for standalone controls,
-  // excluding the inline-text-link exception; smaller targets are advisory.
-  const small = [], tiny = [];
-  for (const el of controls) {
-    const r = el.getBoundingClientRect();
+  // Hit target size: unified 24px hard floor for width AND height of standalone
+  // controls (including real <summary> boxes). Inline text links, disabled
+  // controls and collapsed details contents are recorded as exceptions with
+  // explicit reasons; smaller actionable targets are advisory at 32/44px.
+  const isInlineTextLink = el => {
+    if (el.tagName !== 'A') return false;
     const style = getComputedStyle(el);
-    const inlineTextLink = el.tagName === 'A' && style.display === 'inline' &&
-        !!el.closest('p, li, footer, .history-lead, .notice') &&
-        !el.closest('nav');
-    const standalone = !inlineTextLink &&
-        ['BUTTON', 'INPUT', 'SELECT', 'SUMMARY', 'A'].includes(el.tagName);
-    const touch = matchMedia('(pointer: coarse)').matches ||
-        innerWidth <= 500;
-    const size = {width: Math.round(r.width * 10) / 10,
-                  height: Math.round(r.height * 10) / 10};
-    if (standalone && el.tagName !== 'SUMMARY' &&
-        (r.width < 20 - 0.5 || r.height < 20 - 0.5)) {
-      tiny.push({...label(el), ...size});
-    } else if (r.height < (touch ? 44 : 32) - 0.5) {
+    if (style.display === 'inline') return true;
+    if (el.classList.contains('gs-link') && !el.closest('.gs-protocols')) {
+      return true;
+    }
+    return false;
+  };
+  const isDisabled = el => !!el.disabled ||
+    el.getAttribute('aria-disabled') === 'true';
+  const sizeOf = el => {
+    const r = el.getBoundingClientRect();
+    return {width: Math.round(r.width * 100) / 100,
+            height: Math.round(r.height * 100) / 100};
+  };
+  const small = [], tiny = [], exceptions = [];
+  let collapsedHidden = 0;
+  const collapsedSamples = [];
+  for (const el of document.querySelectorAll(
+      'a, button, summary, select, input, textarea, [role="button"]')) {
+    if (el.closest('svg')) continue;
+    const inClosedDetails = !!el.closest('details:not([open])') &&
+      !el.closest('summary');
+    if (!visible(el)) {
+      if (inClosedDetails) {
+        collapsedHidden++;
+        if (collapsedSamples.length < 12) collapsedSamples.push(label(el));
+      }
+      continue;
+    }
+    if (isDisabled(el)) {
+      exceptions.push({reason: 'disabled-control', ...label(el), ...sizeOf(el)});
+      continue;
+    }
+    if (isInlineTextLink(el)) {
+      exceptions.push({reason: 'inline-text-link', ...label(el), ...sizeOf(el)});
+      continue;
+    }
+    const standalone = ['BUTTON', 'INPUT', 'SELECT', 'SUMMARY', 'A', 'TEXTAREA']
+      .includes(el.tagName) || el.getAttribute('role') === 'button';
+    if (!standalone) continue;
+    const r = el.getBoundingClientRect();
+    const size = sizeOf(el);
+    const touch = matchMedia('(pointer: coarse)').matches || innerWidth <= 500;
+    const below = [];
+    if (r.width < 24 - 0.05) below.push('width');
+    if (r.height < 24 - 0.05) below.push('height');
+    if (below.length) {
+      tiny.push({...label(el), ...size, below,
+                  note: 'below 24px hard target floor'});
+      continue;
+    }
+    const advisoryMin = touch ? 44 : 32;
+    const advisoryBelow = [];
+    if (r.width < advisoryMin - 0.05) advisoryBelow.push('width');
+    if (r.height < advisoryMin - 0.05) advisoryBelow.push('height');
+    if (advisoryBelow.length) {
       small.push({...label(el), ...size,
                   note: touch ? 'below 44px touch target' :
-                                'below 32px target'});
+                                'below 32px target',
+                  below: advisoryBelow});
     }
   }
   if (tiny.length) {
-    issues.push({kind: 'target-below-24px', detail: tiny.slice(0, 20)});
+    const comps = [...new Set(tiny.map(item => item.component))];
+    issues.push({kind: 'target-below-24px',
+      component: comps.length === 1 ? comps[0] : 'mixed', detail: tiny});
+  }
+  // Minimum 8px gap between adjacent independent controls in dense action rows.
+  const spacing = [];
+  for (const root of document.querySelectorAll(
+      '.gs-protocols, .gs-card-actions')) {
+    if (!visible(root)) continue;
+    const rootName = root.classList.contains('gs-protocols') ?
+      'protocol-disclosure' : 'card-actions';
+    const items = [...root.querySelectorAll(
+        'a, button, summary, select, input, textarea, [role="button"]')]
+      .filter(visible).filter(el => !el.closest('svg'))
+      .filter(el => el.tagName !== 'SUMMARY')
+      .filter(el => !isDisabled(el) && !isInlineTextLink(el));
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i].getBoundingClientRect();
+        const b = items[j].getBoundingClientRect();
+        const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        let gap = null, axis = null;
+        if (overlapY > Math.min(a.height, b.height) * 0.5) {
+          const right = Math.max(a.left, b.left);
+          const left = Math.min(a.right, b.right);
+          if (right >= left) { gap = right - left; axis = 'horizontal'; }
+        } else if (overlapX > Math.min(a.width, b.width) * 0.5) {
+          const lower = Math.max(a.top, b.top);
+          const upper = Math.min(a.bottom, b.bottom);
+          if (lower >= upper) { gap = lower - upper; axis = 'vertical'; }
+        }
+        if (gap !== null && gap < 8 - 0.05) {
+          spacing.push({gap: Math.round(gap * 100) / 100, axis,
+            component: rootName, a: label(items[i]), b: label(items[j])});
+        }
+      }
+    }
+  }
+  if (spacing.length) {
+    const comps = [...new Set(spacing.map(item => item.component))];
+    issues.push({kind: 'dense-target-spacing',
+      component: comps.length === 1 ? comps[0] : 'mixed',
+      detail: spacing.slice(0, 40)});
   }
   // Same-group button height and vertical baseline/centre consistency.
   const groups = [];
@@ -268,7 +402,9 @@ LAYOUT_JS = r"""(args) => {
       const rows = new Map();
       for (const el of items) {
         const r = el.getBoundingClientRect();
-        const key = Math.round(r.top / 8);
+        const family = el.classList.contains('gs-btn') ? 'gs-btn' :
+          (el.tagName === 'A' ? 'link' : el.tagName.toLowerCase());
+        const key = Math.round(r.top / 8) + ':' + family;
         const bucket = rows.get(key) || [];
         bucket.push({el, r});
         rows.set(key, bucket);
@@ -309,11 +445,15 @@ LAYOUT_JS = r"""(args) => {
       const desc = [...card.querySelectorAll('p')].find(p => visible(p) &&
           !p.closest('details:not([open])'));
       const actions = [...card.querySelectorAll('button, a')].filter(visible)
-        .filter(el => !el.closest('details:not([open])'));
+        .filter(el => !el.closest('details:not([open])'))
+        .filter(el => !(selector === '.gs-mode-card' &&
+                        el.closest('.gs-protocols')));
       const cardInfo = {selector, text: (card.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40)};
       for (const descendant of card.querySelectorAll('*')) {
         if (!visible(descendant) || descendant.closest('svg')) continue;
         if (descendant.closest('.history-table-wrap, .history-chart-wrap')) continue;
+        if (cardInfo.selector === '.gs-mode-card' &&
+            descendant.closest('.gs-protocols')) continue;
         const r = descendant.getBoundingClientRect();
         if (r.right > cr.right + 2 || r.left < cr.left - 2) {
           issues.push({kind: 'card-child-overflow',
@@ -376,7 +516,8 @@ LAYOUT_JS = r"""(args) => {
   };
   return {overflow, issues, small, tiny, groups, cards,
           controls: controls.length, focusables, ia,
-          title: document.title, url: location.href};
+          exceptions, collapsedHidden, collapsedSamples, spacing,
+         title: document.title, url: location.href};
 }"""
 
 FOCUS_JS = r"""() => {
@@ -474,19 +615,37 @@ class Audit:
                 'overflow': OVERFLOW_TOL, 'clip': CLIP_TOL,
                 'overlap': OVERLAP_TOL, 'group_height': HEIGHT_TOL,
                 'group_center': CENTER_TOL, 'min_target_hard': MIN_TARGET,
-                'advisory_target': ADVISORY_TARGET, 'touch_target': TOUCH_TARGET,
+                'target_tolerance': TARGET_TOLERANCE,
+                'advisory_target': ADVISORY_TARGET,
+                'touch_target': TOUCH_TARGET,
+                'dense_spacing_min': DENSE_SPACING_MIN,
                 'focus_outline': FOCUS_MIN_OUTLINE,
             },
-            'hard_failures': [], 'advisory': [], 'checks': {},
+            'hard_failures': [], 'advisory': [], 'exceptions': [], 'checks': {},
         }
 
-    def fail(self, check, page, viewport, detail):
-        self.report['hard_failures'].append({
-            'check': check, 'page': page, 'viewport': viewport, 'detail': detail})
+    def fail(self, check, page, viewport, detail, *, state=None, component=None):
+        entry = {
+            'check': check, 'page': page, 'viewport': viewport, 'detail': detail}
+        if state is not None:
+            entry['state'] = state
+        if component is not None:
+            entry['component'] = component
+        self.report['hard_failures'].append(entry)
 
-    def advise(self, check, page, viewport, detail):
-        self.report['advisory'].append({
-            'check': check, 'page': page, 'viewport': viewport, 'detail': detail})
+    def advise(self, check, page, viewport, detail, *, state=None, component=None):
+        entry = {
+            'check': check, 'page': page, 'viewport': viewport, 'detail': detail}
+        if state is not None:
+            entry['state'] = state
+        if component is not None:
+            entry['component'] = component
+        self.report['advisory'].append(entry)
+
+    def exception(self, page, viewport, state, detail):
+        self.report['exceptions'].append({
+            'page': page, 'viewport': viewport, 'state': state,
+            'detail': detail})
 
 
 def goto(page, url, wait_app=True):
@@ -520,24 +679,42 @@ def new_page(browser, width, height, dpr=1, *, screen=None, scheme='light',
     return context, page, errors
 
 
-def check_layout(audit, page, page_name, viewport):
+def check_layout(audit, page, page_name, viewport, state='default'):
     result = page.evaluate(LAYOUT_JS, [GROUP_SELECTORS, CARD_SELECTORS])
     for issue in result['issues']:
-        audit.fail(issue['kind'], page_name, viewport, issue['detail'])
+        audit.fail(issue['kind'], page_name, viewport, issue['detail'],
+                   state=state, component=issue.get('component'))
     for small in result['small']:
-        audit.advise('small-target', page_name, viewport, small)
+        audit.advise('small-target', page_name, viewport, small,
+                     state=state, component=small.get('component'))
+    for exc in result.get('exceptions', []):
+        audit.exception(page_name, viewport, state, exc)
+    collapsed = result.get('collapsedHidden', 0)
+    if collapsed:
+        audit.exception(page_name, viewport, state, {
+            'reason': 'collapsed-invisible', 'count': collapsed,
+            'samples': result.get('collapsedSamples', [])})
+    layout_key = (f'layout:{page_name}:{viewport}' if state == 'default'
+                  else f'layout:{page_name}:{viewport}:{state}')
+    target_key = (f'targets:{page_name}:{viewport}' if state == 'default'
+                  else f'targets:{page_name}:{viewport}:{state}')
     if result['small']:
-        audit.report['checks'].setdefault(
-            f'targets:{page_name}:{viewport}', {})['below_advisory'] = len(
-                result['small'])
-    # Store compact summary to avoid huge JSON.
-    audit.report['checks'].setdefault(f'layout:{page_name}:{viewport}', {})[
-        'overflow'] = result['overflow']
-    audit.report['checks'][f'layout:{page_name}:{viewport}']['controls'] = result['controls']
-    audit.report['checks'][f'layout:{page_name}:{viewport}']['issues'] = len(
-        result['issues'])
+        audit.report['checks'].setdefault(target_key, {})[
+            'below_advisory'] = len(result['small'])
+    # Store compact summary to avoid huge JSON; full per-item logs stay in
+    # hard_failures / advisory / exceptions.
+    entry = audit.report['checks'].setdefault(layout_key, {})
+    entry['state'] = state
+    entry['overflow'] = result['overflow']
+    entry['controls'] = result['controls']
+    entry['issues'] = len(result['issues'])
+    entry['targetBelowHard'] = len(result.get('tiny', []))
+    entry['smallTargets'] = len(result['small'])
+    entry['collapsedHidden'] = collapsed
+    entry['exceptions'] = len(result.get('exceptions', []))
+    entry['spacingIssues'] = len(result.get('spacing', []))
     groups = result.get('groups', [])
-    audit.report['checks'][f'layout:{page_name}:{viewport}'].update({
+    entry.update({
         'cards': len(result.get('cards', [])),
         'groupCount': len(groups),
         'maxGroupHeightDiff': round(max(
@@ -546,28 +723,29 @@ def check_layout(audit, page, page_name, viewport):
             (g['centerDiff'] for g in groups), default=0), 2),
     })
     ia = result.get('ia', {})
-    audit.report['checks'][f'layout:{page_name}:{viewport}']['ia'] = ia
+    entry['ia'] = ia
     if ia.get('trainingLinks', 0) >= 15:
         audit.advise('link-wall', page_name, viewport, {
             'trainingLinks': ia['trainingLinks'],
             'note': 'flat link wall competes with primary actions; group or '
-                    'collapse secondary entry points'})
+                    'collapse secondary entry points'},
+            state=state, component='training-entry')
     if ia.get('prematureResult'):
         audit.advise('premature-result-panel', page_name, viewport, {
             'note': 'entry page renders a zero-attempt result/history block '
-                    'before calibration'})
+                    'before calibration'},
+            state=state, component='session-result')
     if ia.get('duplicateClearInstructions', 0) > 1:
         audit.advise('duplicate-instructions', page_name, viewport, {
             'count': ia['duplicateClearInstructions'],
-            'note': 'same instruction paragraph repeated in entry and result'})
+            'note': 'same instruction paragraph repeated in entry and result'},
+            state=state, component='session-result')
     if ia.get('quickActions', 0) >= 5:
         audit.advise('competing-primary-actions', page_name, viewport, {
             'quickActions': ia['quickActions'],
             'note': 'first-visit box exposes 5 equal-weight chips while the '
-                    'header also shows a primary button'})
-    if result['small']:
-        audit.report['checks'][f'layout:{page_name}:{viewport}']['smallTargets'] = len(
-            result['small'])
+                    'header also shows a primary button'},
+            state=state, component='first-visit')
     return result
 
 
@@ -719,13 +897,16 @@ def check_charts(audit, page, page_name, viewport):
         f'charts:{page_name}:{viewport}', {})['charts'] = summary
 
 
-def check_contrast(audit, page, page_name, viewport):
+def check_contrast(audit, page, page_name, viewport, state='default'):
     result = page.evaluate(CONTRAST_JS)
     if result['bad']:
-        audit.fail('contrast-below-threshold', page_name, viewport, result['bad'])
-    audit.report['checks'].setdefault(
-        f'contrast:{page_name}:{viewport}', {}).update(
-            {'rows': result['rows'], 'failures': len(result['bad'])})
+        audit.fail('contrast-below-threshold', page_name, viewport, result['bad'],
+                   state=state, component='page-text')
+    key = (f'contrast:{page_name}:{viewport}' if state == 'default'
+           else f'contrast:{page_name}:{viewport}:{state}')
+    audit.report['checks'].setdefault(key, {}).update(
+        {'rows': result['rows'], 'failures': len(result['bad']),
+         'state': state})
 
 
 def navigation_focus(audit, browser, base):
@@ -942,11 +1123,785 @@ def check_gallery(audit, browser, base):
         context.close()
 
 
+VISUAL_FIXTURES = FIXTURES.parent / 'visual_audit'
+
+VISIBLE_COUNT_JS = r"""(selector) => {
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const det = el.closest('details:not([open])');
+    if (det && !el.closest('summary')) return false;
+    const s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' &&
+        parseFloat(s.opacity) !== 0;
+  };
+  return [...document.querySelectorAll(selector)].filter(visible).length;
+}"""
+
+STATE_CONTRAST_JS = r"""(args) => {
+  const [selector, wanted] = args;
+  const parse = value => {
+    const m = value.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(',').map(Number);
+    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+  };
+  const lum = ([r, g, b]) => {
+    const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 :
+        Math.pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const bgOf = el => {
+    let node = el;
+    while (node && node.nodeType === 1) {
+      const c = parse(getComputedStyle(node).backgroundColor);
+      if (c && (c[3] ?? 1) > 0.9) return c;
+      node = node.parentElement;
+    }
+    return parse(getComputedStyle(document.body).backgroundColor) || [245, 246, 239];
+  };
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const det = el.closest('details:not([open])');
+    if (det && !el.closest('summary')) return false;
+    const s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' &&
+        parseFloat(s.opacity) !== 0;
+  };
+  const els = [...document.querySelectorAll(selector)].filter(visible);
+  const el = els[wanted];
+  if (!el) return null;
+  const s = getComputedStyle(el);
+  const color = parse(s.color);
+  const bg = bgOf(el);
+  const value = ratio(color, bg);
+  const r = el.getBoundingClientRect();
+  return {text: (el.innerText || '').trim().slice(0, 40),
+    color: s.color, background: `rgb(${bg[0]}, ${bg[1]}, ${bg[2]})`,
+    ratio: Math.round(value * 100) / 100,
+    fontSize: parseFloat(s.fontSize) || 16,
+    fontWeight: parseInt(s.fontWeight) || 400,
+    outline: parseFloat(s.outlineWidth) || 0, outlineStyle: s.outlineStyle,
+    width: Math.round(r.width * 100) / 100,
+    height: Math.round(r.height * 100) / 100};
+}"""
+
+FOCUS_STATE_CONTRAST_JS = r"""(selector) => {
+  const parse = value => {
+    const m = value.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(',').map(Number);
+    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+  };
+  const lum = ([r, g, b]) => {
+    const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 :
+        Math.pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const bgOf = el => {
+    let node = el;
+    while (node && node.nodeType === 1) {
+      const c = parse(getComputedStyle(node).backgroundColor);
+      if (c && (c[3] ?? 1) > 0.9) return c;
+      node = node.parentElement;
+    }
+    return parse(getComputedStyle(document.body).backgroundColor) || [245, 246, 239];
+  };
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const det = el.closest('details:not([open])');
+    if (det && !el.closest('summary')) return false;
+    const s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' &&
+        parseFloat(s.opacity) !== 0;
+  };
+  const el = document.activeElement;
+  if (!el || el === document.body || !el.matches(selector) || !visible(el)) {
+    return null;
+  }
+  const s = getComputedStyle(el);
+  const color = parse(s.color);
+  const bg = bgOf(el);
+  const value = ratio(color, bg);
+  const r = el.getBoundingClientRect();
+  return {text: (el.innerText || '').trim().slice(0, 40),
+    color: s.color, background: `rgb(${bg[0]}, ${bg[1]}, ${bg[2]})`,
+    ratio: Math.round(value * 100) / 100,
+    fontSize: parseFloat(s.fontSize) || 16,
+    fontWeight: parseInt(s.fontWeight) || 400,
+    outline: parseFloat(s.outlineWidth) || 0, outlineStyle: s.outlineStyle,
+    rect: [r.left, r.top, r.width, r.height]};
+}"""
+
+FRESH_STATE_JS = r"""() => {
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const det = el.closest('details:not([open])');
+    if (det && !el.closest('summary')) return false;
+    const s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' &&
+        parseFloat(s.opacity) !== 0;
+  };
+  const text = document.body.innerText || '';
+  const results = [...document.querySelectorAll(
+      '#session-result, #trial-result, .result-card')].filter(visible);
+  const history = [...document.querySelectorAll(
+      '#session-history, .session-history-panel')].filter(visible);
+  const exports = [...document.querySelectorAll('button')].filter(visible)
+    .filter(el => /导出/.test(el.innerText || '') && !el.disabled);
+  const links = [...document.querySelectorAll('nav.training-entry a')]
+    .filter(visible).map(el => ({
+      text: (el.innerText || '').trim().slice(0, 40),
+      href: el.getAttribute('href') || ''}));
+  const phaseEl = document.querySelector('#session-phase-status');
+  return {
+    phase: phaseEl && visible(phaseEl) ? phaseEl.innerText.trim() : '',
+    hasNotStarted: text.includes('尚未开始'),
+    hasCalibrationPrompt: text.includes('全屏校准'),
+    resultVisible: results.length,
+    resultText: results.map(el =>
+      (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 180)),
+    historyVisible: history.length,
+    exportButtons: exports.length,
+    trainingLinks: links.length,
+    trainingSamples: links.slice(0, 25),
+    emptyResultText: /有效\s*0\s*次|阈值缺失/.test(text),
+    bodyTextSample: text.replace(/\s+/g, ' ').trim().slice(0, 220)};
+}"""
+
+STATE_SEMANTIC_JS = r"""() => {
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const det = el.closest('details:not([open])');
+    if (det && !el.closest('summary')) return false;
+    const s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' &&
+        parseFloat(s.opacity) !== 0;
+  };
+  const text = document.body.innerText || '';
+  const results = [...document.querySelectorAll(
+      '#session-result, #trial-result, .result-card')].filter(visible);
+  const history = [...document.querySelectorAll(
+      '#session-history, .session-history-panel')].filter(visible);
+  const buttons = [...document.querySelectorAll('button')].filter(visible)
+    .map(el => ({text: (el.innerText || '').trim().slice(0, 40),
+                 disabled: !!el.disabled}));
+  const exportButtons = buttons.filter(
+    item => /导出\s*(JSON|CSV)/.test(item.text));
+  const phaseEl = document.querySelector('#session-phase-status');
+  return {
+    phase: phaseEl && visible(phaseEl) ? phaseEl.innerText.trim() : '',
+    resultVisible: results.length,
+    resultText: results.map(el =>
+      (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 220)),
+    historyVisible: history.length,
+    historyText: history.map(el =>
+      (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 220)),
+    exportButtons,
+    hasNotStarted: text.includes('尚未开始'),
+    bodyText: text.replace(/\s+/g, ' ').trim().slice(0, 600)};
+}"""
+
+MENU_INFO_JS = r"""() => {
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const det = el.closest('details:not([open])');
+    if (det && !el.closest('summary')) return false;
+    const s = getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden' &&
+        parseFloat(s.opacity) !== 0;
+  };
+  const rect = el => { const r = el.getBoundingClientRect();
+    return {width: Math.round(r.width * 100) / 100,
+            height: Math.round(r.height * 100) / 100}; };
+  const menu = document.querySelector('.gs-nav-menu');
+  const summary = menu ? menu.querySelector('summary') : null;
+  return {
+    open: !!(menu && menu.open),
+    summary: summary && visible(summary) ? {
+      width: rect(summary).width, height: rect(summary).height,
+      text: (summary.innerText || '').trim().slice(0, 40)} : null,
+    links: menu ? [...menu.querySelectorAll('.gs-nav-link')].filter(visible)
+      .map(el => ({text: (el.innerText || '').trim().slice(0, 40),
+                   ...rect(el)})) : [],
+    overflow: document.documentElement.scrollWidth - innerWidth};
+}"""
+
+
+def contrast_threshold(info):
+    size = float(info.get('fontSize') or 16)
+    weight = int(info.get('fontWeight') or 400)
+    large = size >= 24 or (size >= 18.66 and weight >= 700)
+    return 3.0 if large else 4.5
+
+
+def check_boundary_self_test(audit, browser):
+    fixture = VISUAL_FIXTURES / 'boundary-targets.html'
+    expected_tiny = {
+        'h-19', 'h-20', 'h-23', 'w-19', 'w-20', 'w-23',
+        'summary-23', 'open-19'}
+    expected_small = {'h-24', 'w-24', 'summary-24'}
+    context = browser.new_context(viewport={'width': 800, 'height': 600})
+    page = context.new_page()
+    try:
+        page.set_content(fixture.read_text(encoding='utf-8'), wait_until='load')
+        page.wait_for_timeout(30)
+        result = page.evaluate(LAYOUT_JS, [GROUP_SELECTORS, CARD_SELECTORS])
+        tiny_ids = {item.get('id') for item in result.get('tiny', [])}
+        small_ids = {item.get('id') for item in result.get('small', [])}
+        exception_reasons = {}
+        for exc in result.get('exceptions', []):
+            exception_reasons.setdefault(exc.get('reason'), []).append(
+                exc.get('id'))
+        spacing_ids = set()
+        for issue in result.get('issues', []):
+            if issue.get('kind') == 'dense-target-spacing':
+                for item in issue.get('detail', []):
+                    spacing_ids.add(item.get('a', {}).get('id'))
+                    spacing_ids.add(item.get('b', {}).get('id'))
+        collapsed_ids = {item.get('id') for item in
+                         result.get('collapsedSamples', [])}
+        problems = []
+        if tiny_ids != expected_tiny:
+            problems.append({
+                'expected_hard': sorted(expected_tiny),
+                'actual_hard': sorted(str(i) for i in tiny_ids)})
+        if small_ids != expected_small:
+            problems.append({
+                'expected_advisory': sorted(expected_small),
+                'actual_advisory': sorted(str(i) for i in small_ids)})
+        if 'inline-16' not in exception_reasons.get(
+                'inline-text-link', []):
+            problems.append({'inline_exception_missing': exception_reasons})
+        if 'disabled-19' not in exception_reasons.get(
+                'disabled-control', []):
+            problems.append({'disabled_exception_missing': exception_reasons})
+        if result.get('collapsedHidden', 0) < 1 or (
+                'collapsed-19' not in collapsed_ids):
+            problems.append({
+                'collapsed_hidden': result.get('collapsedHidden'),
+                'samples': sorted(str(i) for i in collapsed_ids)})
+        if spacing_ids != {'gap4a', 'gap4b'}:
+            problems.append({'spacing_ids': sorted(str(i) for i in spacing_ids)})
+        audit.report['checks']['self-test:boundaries'] = {
+            'hard_ids': sorted(str(i) for i in tiny_ids),
+            'advisory_ids': sorted(str(i) for i in small_ids),
+            'exceptions': {k: v for k, v in exception_reasons.items()},
+            'collapsedHidden': result.get('collapsedHidden'),
+            'spacingIds': sorted(str(i) for i in spacing_ids),
+            'problems': problems}
+        if problems:
+            audit.fail('gate-self-test-failed', 'fixture:boundary-targets',
+                       '800x600', problems, state='self-test',
+                       component='gate-fixture')
+    finally:
+        context.close()
+
+
+def check_home_details_states(audit, browser, base):
+    for label, width, height, dpr, screen in (
+            ('1440x900', 1440, 900, 1, None),
+            ('390x844', 390, 844, 1, None)):
+        context, page, errors = new_page(
+            browser, width, height, dpr, screen=screen)
+        try:
+            goto(page, base)
+            page.wait_for_function('document.fonts.ready')
+            structure = page.evaluate("""() => ({
+              cards: document.querySelectorAll('.gs-mode-card').length,
+              actions: document.querySelectorAll('.gs-card-actions').length,
+              details: [...document.querySelectorAll(
+                  '.gs-home details.gs-protocols')].map((d, i) => ({
+                i,
+                card: d.closest('.gs-mode-card') ?
+                  (d.closest('.gs-mode-card').className || '') : '',
+                summary: (d.querySelector('summary')?.innerText || '').trim()
+              }))
+            })""")
+            audit.report['checks'][f'structure:home:{label}'] = structure
+            if structure['cards'] != 5:
+                audit.fail('mode-card-count-mismatch', 'home', label,
+                           structure, state='default', component='mode-card')
+            if structure['actions'] < 5:
+                audit.fail('card-actions-missing', 'home', label,
+                           structure, state='default', component='card-actions')
+            details = structure['details']
+            for item in details:
+                page.evaluate(
+                    "() => document.querySelectorAll("
+                    "'.gs-home details.gs-protocols').forEach(d => d.open = false)")
+                page.wait_for_timeout(20)
+                idx = item['i']
+                card_classes = item['card'].split()
+                card_kind = next((c.replace('gs-card-', '')
+                                  for c in card_classes
+                                  if c.startswith('gs-card-')), 'card')
+                page.locator(
+                    '.gs-home details.gs-protocols > summary').nth(idx).click()
+                page.wait_for_timeout(50)
+                state = f'detail-open:{card_kind}:{idx}'
+                result = check_layout(audit, page, 'home', label, state=state)
+                link_count = page.evaluate("""idx => {
+                  const d = document.querySelectorAll(
+                    '.gs-home details.gs-protocols')[idx];
+                  if (!d) return 0;
+                  const vis = el => {
+                    const r = el.getBoundingClientRect();
+                    const s = getComputedStyle(el);
+                    return r.width > 0 && r.height > 0 &&
+                      s.display !== 'none' && s.visibility !== 'hidden';
+                  };
+                  return [...d.querySelectorAll('a')].filter(vis).length;
+                }""", idx)
+                audit.report['checks'][f'state:home:{label}:{idx}'] = {
+                    'state': state, 'card': item['card'],
+                    'summary': item['summary'], 'visibleLinks': link_count,
+                    'targetBelowHard': len(result.get('tiny', [])),
+                    'spacingIssues': len(result.get('spacing', []))}
+            page.evaluate(
+                "() => document.querySelectorAll("
+                "'.gs-home details.gs-protocols').forEach(d => d.open = false)")
+            page.wait_for_timeout(20)
+            for i in range(len(details)):
+                page.locator(
+                    '.gs-home details.gs-protocols > summary').nth(i).click()
+                page.wait_for_timeout(25)
+            state = 'all-details-open'
+            result = check_layout(audit, page, 'home', label, state=state)
+            link_count = page.evaluate("""() => {
+              const vis = el => {
+                const r = el.getBoundingClientRect();
+                const s = getComputedStyle(el);
+                return r.width > 0 && r.height > 0 &&
+                  s.display !== 'none' && s.visibility !== 'hidden';
+              };
+              return [...document.querySelectorAll(
+                '.gs-home details.gs-protocols a')].filter(vis).length;
+            }""")
+            audit.report['checks'][f'state:home:{label}:all'] = {
+                'state': state, 'visibleLinks': link_count,
+                'targetBelowHard': len(result.get('tiny', [])),
+                'spacingIssues': len(result.get('spacing', []))}
+            assert not errors, errors
+        finally:
+            context.close()
+
+
+def check_training_states(audit, browser, base):
+    viewports = [('1440x900', 1440, 900, 1), ('390x844', 390, 844, 1)]
+    for label, width, height, dpr in viewports:
+        for name, route in TRAINING_ROUTES:
+            context, page, errors = new_page(browser, width, height, dpr)
+            try:
+                goto(page, base.rstrip('/') + route)
+                page.wait_for_function('document.fonts.ready')
+                check_layout(audit, page, f'training:{name}', label, state='fresh')
+                check_contrast(audit, page, f'training:{name}', label, state='fresh')
+                info = page.evaluate(FRESH_STATE_JS)
+                audit.report['checks'][
+                    f'state:training:{name}:{label}'] = info
+                if (info['resultVisible'] or info['historyVisible'] or
+                        info['exportButtons'] or info['emptyResultText']):
+                    audit.fail('fresh-session-premature-result',
+                               f'training:{name}', label, info,
+                               state='fresh', component='session-result')
+                if not info['hasNotStarted']:
+                    audit.fail('fresh-session-status-missing',
+                               f'training:{name}', label, {
+                                   'phase': info['phase'],
+                                   'bodyTextSample': info['bodyTextSample']},
+                               state='fresh', component='session-status')
+                if info['trainingLinks'] > 0:
+                    audit.fail('training-cross-mode-link-wall',
+                               f'training:{name}', label, {
+                                   'trainingLinks': info['trainingLinks'],
+                                   'samples': info['trainingSamples']},
+                               state='fresh', component='training-entry')
+                assert not errors, (name, label, errors)
+            finally:
+                context.close()
+    # Only-invalid and recovered states use dedicated synthetic fixtures and
+    # must keep their record, reason and exports available.
+    fixtures = [
+        ('only-invalid', 'only-invalid-single.json', '已中断',
+         '上一次尝试无效'),
+        ('recovered', 'recovered-single.json', '等待恢复',
+         '页面关闭或刷新')]
+    for state_name, filename, phase_part, reason_part in fixtures:
+        fixture = VISUAL_FIXTURES / filename
+        payload = json.loads(fixture.read_text(encoding='utf-8'))['entries']
+        for label, width, height, dpr in viewports:
+            context, page, errors = new_page(browser, width, height, dpr)
+            try:
+                goto(page, base)
+                page.evaluate(
+                    "entries => { for (const [k, v] of Object.entries(entries))"
+                    " localStorage.setItem(k, v); }", payload)
+                goto(page, base.rstrip('/') + '/?mode=single&session=a')
+                page.wait_for_function('document.fonts.ready')
+                page.wait_for_timeout(120)
+                check_layout(audit, page, f'single-entry:{state_name}',
+                             label, state=state_name)
+                check_contrast(audit, page, f'single-entry:{state_name}',
+                               label, state=state_name)
+                info = page.evaluate(STATE_SEMANTIC_JS)
+                audit.report['checks'][
+                    f'state:single-entry:{state_name}:{label}'] = info
+                combined = ' '.join(info['resultText']) + ' ' + \
+                    ' '.join(info['historyText']) + ' ' + info['bodyText']
+                if (info['resultVisible'] < 1 or
+                        info['historyVisible'] < 1 or
+                        '有效 0 次，无效 1 次' not in combined):
+                    audit.fail('nonempty-session-record-missing',
+                               f'single-entry:{state_name}', label, info,
+                               state=state_name, component='session-result')
+                if phase_part not in info['phase'] and \
+                        phase_part not in combined:
+                    audit.fail('nonempty-session-phase-missing',
+                               f'single-entry:{state_name}', label, info,
+                               state=state_name, component='session-phase')
+                if reason_part not in combined:
+                    audit.fail('nonempty-session-reason-missing',
+                               f'single-entry:{state_name}', label, info,
+                               state=state_name, component='session-result')
+                enabled = [b['text'] for b in info['exportButtons']
+                           if not b['disabled']]
+                if len(enabled) < 2:
+                    audit.fail('nonempty-session-export-missing',
+                               f'single-entry:{state_name}', label, info,
+                               state=state_name, component='session-history')
+                if info['hasNotStarted']:
+                    audit.fail('nonempty-session-shows-not-started',
+                               f'single-entry:{state_name}', label, info,
+                               state=state_name, component='session-status')
+                assert not errors, (state_name, label, errors)
+            finally:
+                context.close()
+
+
+def check_header_states(audit, browser, base):
+    scenarios = [
+        ('home', '/', 1440, 900, 'light', 'desktop'),
+        ('home', '/', 1440, 900, 'dark', 'desktop'),
+        ('training', '/?mode=single&session=a', 1440, 900, 'light', 'desktop'),
+        ('training', '/?mode=single&session=a', 1440, 900, 'dark', 'desktop'),
+        ('home', '/', 390, 844, 'light', 'menu'),
+        ('home', '/', 390, 844, 'dark', 'menu'),
+        ('training', '/?mode=single&session=a', 390, 844, 'light', 'menu'),
+        ('training', '/?mode=single&session=a', 390, 844, 'dark', 'menu'),
+    ]
+    for page_name, route, width, height, scheme, mode in scenarios:
+        context, page, errors = new_page(
+            browser, width, height, 1, scheme=scheme)
+        viewport = f'{width}x{height}'
+        selector = ('.gs-nav-menu .gs-nav-link' if mode == 'menu'
+                    else '.gs-nav-desktop .gs-nav-link')
+        state_prefix = f'{scheme}:{mode}'
+        try:
+            goto(page, base.rstrip('/') + route)
+            page.wait_for_function('document.fonts.ready')
+            if mode == 'menu':
+                summary = page.locator('.gs-nav-menu > summary')
+                if summary.count() == 0 or not summary.is_visible():
+                    audit.fail('required-control-missing', page_name, viewport,
+                               {'selector': '.gs-nav-menu > summary'},
+                               state=state_prefix, component='site-nav-menu')
+                    continue
+                summary.click()
+                page.wait_for_timeout(60)
+            count = page.evaluate(VISIBLE_COUNT_JS, selector)
+            if count == 0:
+                audit.fail('required-control-missing', page_name, viewport,
+                           {'selector': selector}, state=state_prefix,
+                           component='site-nav-link')
+                continue
+            defaults = []
+            for index in range(count):
+                item = page.evaluate(STATE_CONTRAST_JS, [selector, index])
+                if item:
+                    defaults.append(item)
+            bad_default = [item for item in defaults
+                           if item['ratio'] < contrast_threshold(item)]
+            if bad_default:
+                audit.fail('contrast-default-below-threshold', page_name,
+                           viewport, bad_default, state=state_prefix,
+                           component='site-nav-link')
+            hover_rows = []
+            for index in range(count):
+                page.locator(selector).nth(index).hover()
+                page.wait_for_timeout(140)
+                item = page.evaluate(STATE_CONTRAST_JS, [selector, index])
+                if item:
+                    item['state'] = 'hover'
+                    hover_rows.append(item)
+            bad_hover = [item for item in hover_rows
+                         if item['ratio'] < contrast_threshold(item)]
+            if bad_hover:
+                audit.fail('contrast-hover-below-threshold', page_name,
+                           viewport, bad_hover, state=f'{state_prefix}:hover',
+                           component='site-nav-link')
+            page.mouse.move(1, 1)
+            page.wait_for_timeout(40)
+            page.evaluate(
+                "() => { const a = document.activeElement;"
+                " if (a && a.blur) a.blur(); }")
+            seen = set()
+            focus_rows = []
+            last_new = 0
+            for step in range(90):
+                page.keyboard.press('Tab')
+                item = page.evaluate(FOCUS_STATE_CONTRAST_JS, selector)
+                if item:
+                    key = (item['text'], round(item['rect'][0], 1),
+                           round(item['rect'][1], 1))
+                    if key not in seen:
+                        seen.add(key)
+                        item['state'] = 'focus-visible'
+                        focus_rows.append(item)
+                        last_new = step
+                if len(seen) >= count and step > count + 2:
+                    break
+                if step - last_new > 30 and last_new > 0:
+                    break
+            bad_focus = [item for item in focus_rows
+                         if item['ratio'] < contrast_threshold(item)]
+            if bad_focus:
+                audit.fail('contrast-focus-below-threshold', page_name,
+                           viewport, bad_focus,
+                           state=f'{state_prefix}:focus',
+                           component='site-nav-link')
+            weak_focus = [item for item in focus_rows
+                          if item['outline'] < FOCUS_MIN_OUTLINE or
+                          item['outlineStyle'] == 'none']
+            if weak_focus:
+                audit.fail('focus-outline-missing', page_name, viewport,
+                           weak_focus, state=f'{state_prefix}:focus',
+                           component='site-nav-link')
+            if len(seen) < count:
+                audit.fail('header-link-unreachable-by-tab', page_name,
+                           viewport, {'expected': count, 'reached': len(seen)},
+                           state=state_prefix, component='site-nav-link')
+            audit.report['checks'][
+                f'header-states:{page_name}:{viewport}:{state_prefix}'] = {
+                    'links': count,
+                    'default': [{'text': r['text'], 'ratio': r['ratio']}
+                                for r in defaults],
+                    'hover': [{'text': r['text'], 'ratio': r['ratio']}
+                              for r in hover_rows],
+                    'focus': [{'text': r['text'], 'ratio': r['ratio'],
+                               'outline': r['outline']}
+                              for r in focus_rows]}
+            assert not errors, (page_name, state_prefix, errors)
+        finally:
+            context.close()
+
+
+def check_menu_behavior(audit, browser, base):
+    scenarios = [
+        ('home', '/', 'light'),
+        ('home', '/', 'dark'),
+        ('training', '/?mode=single&session=a', 'light'),
+        ('training', '/?mode=single&session=a', 'dark'),
+    ]
+    for page_name, route, scheme in scenarios:
+        context, page, errors = new_page(
+            browser, 390, 844, 1, scheme=scheme)
+        try:
+            goto(page, base.rstrip('/') + route)
+            page.wait_for_function('document.fonts.ready')
+            summary = page.locator('.gs-nav-menu > summary')
+            if summary.count() == 0 or not summary.is_visible():
+                audit.fail('required-control-missing', page_name, '390x844',
+                           {'selector': '.gs-nav-menu > summary'},
+                           state=scheme, component='site-nav-menu')
+                continue
+            summary.click()
+            page.wait_for_timeout(50)
+            info = page.evaluate(MENU_INFO_JS)
+            audit.report['checks'][
+                f'menu:{page_name}:390x844:{scheme}'] = info
+            if info['summary'] and (
+                    info['summary']['width'] < 24 or
+                    info['summary']['height'] < 24):
+                audit.fail('target-below-24px', f'{page_name}:menu-summary',
+                           '390x844', [info['summary']], state=f'{scheme}:menu-open',
+                           component='site-nav-menu')
+            small_links = [link for link in info['links']
+                           if link['width'] < 24 or link['height'] < 24]
+            if small_links:
+                audit.fail('target-below-24px', f'{page_name}:menu-links',
+                           '390x844', small_links,
+                           state=f'{scheme}:menu-open',
+                           component='site-nav-link')
+            # Escape closes and returns focus to the menu trigger.
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(80)
+            closed = not page.evaluate(
+                "() => document.querySelector('.gs-nav-menu').open")
+            focused_summary = page.evaluate(
+                "() => document.activeElement === "
+                "document.querySelector('.gs-nav-menu > summary')")
+            if not closed:
+                audit.fail('menu-escape-not-closed', page_name, '390x844',
+                           {'open': True}, state=f'{scheme}:menu-open',
+                           component='site-nav-menu')
+            elif not focused_summary:
+                audit.fail('menu-escape-focus-not-returned', page_name,
+                           '390x844', {'open': False},
+                           state=f'{scheme}:menu-open',
+                           component='site-nav-menu')
+            # Re-open and click outside.
+            summary.click()
+            page.wait_for_timeout(50)
+            page.mouse.click(10, 400)
+            page.wait_for_timeout(80)
+            if page.evaluate("() => document.querySelector('.gs-nav-menu').open"):
+                audit.fail('menu-outside-click-not-closed', page_name,
+                           '390x844', {'open': True}, state=scheme,
+                           component='site-nav-menu')
+            if page_name == 'home':
+                # Re-open and follow the in-page #modes link.
+                summary.click()
+                page.wait_for_timeout(50)
+                link = page.locator('.gs-nav-menu .gs-nav-link',
+                                    has_text='实验大厅')
+                if link.count():
+                    link.first.click()
+                    page.wait_for_timeout(150)
+                    still_open = page.evaluate(
+                        "() => document.querySelector('.gs-nav-menu').open")
+                    focus_in_modes = page.evaluate("""() => {
+                      const a = document.activeElement;
+                      return !!a && (a.closest('#modes') !== null ||
+                        a.id === 'modes');
+                    }""")
+                    if still_open:
+                        audit.fail('menu-inpage-nav-not-closed', page_name,
+                                   '390x844', {'open': True}, state=scheme,
+                                   component='site-nav-menu')
+                    elif not focus_in_modes:
+                        audit.fail('menu-inpage-focus-not-moved', page_name,
+                                   '390x844', {'activeTag':
+                                       page.evaluate(
+                                           "() => document.activeElement ? "
+                                           "document.activeElement.tagName : ''")},
+                                   state=scheme, component='site-nav-menu')
+            assert not errors, (page_name, scheme, errors)
+        finally:
+            context.close()
+
+
+def build_summary(report):
+    def rows_from(collection, kind):
+        rows = []
+        for entry in collection:
+            check = entry['check']
+            page = entry['page']
+            viewport = entry['viewport']
+            state = entry.get('state', 'default')
+            component = entry.get('component')
+            detail = entry.get('detail')
+            labels = []
+            if isinstance(detail, list):
+                for item in detail:
+                    if isinstance(item, dict):
+                        comp = item.get('component') or component or 'page'
+                        label = item.get('text') or item.get('id') or ''
+                        labels.append((comp, label))
+                    else:
+                        labels.append((component or 'page', str(item)))
+            else:
+                comp = component
+                if not comp and isinstance(detail, dict):
+                    comp = detail.get('component')
+                if not comp:
+                    comp = {
+                        'link-wall': 'training-entry',
+                        'premature-result-panel': 'session-result',
+                        'duplicate-instructions': 'session-result',
+                        'competing-primary-actions': 'first-visit',
+                        'contrast-below-threshold': 'page-text',
+                        'required-control-missing': 'required-control',
+                    }.get(check, 'page')
+                label = ''
+                if isinstance(detail, dict):
+                    label = detail.get('text') or detail.get('id') or ''
+                labels.append((comp, label))
+            for comp, label in labels:
+                rows.append({
+                    'kind': kind, 'check': check, 'component': comp,
+                    'state': state, 'page': page, 'viewport': viewport,
+                    'label': label})
+        return rows
+
+    hard_rows = rows_from(report['hard_failures'], 'hard')
+    adv_rows = rows_from(report['advisory'], 'advisory')
+
+    def group(rows):
+        grouped = {}
+        for row in rows:
+            key = (row['kind'], row['check'], row['component'], row['state'])
+            bucket = grouped.setdefault(key, {
+                'kind': row['kind'], 'check': row['check'],
+                'component': row['component'], 'state': row['state'],
+                'occurrences': 0, 'pages': set(), 'viewports': set(),
+                'sample_labels': []})
+            bucket['occurrences'] += 1
+            bucket['pages'].add(row['page'])
+            bucket['viewports'].add(row['viewport'])
+            if row['label'] and len(bucket['sample_labels']) < 3 and \
+                    row['label'] not in bucket['sample_labels']:
+                bucket['sample_labels'].append(row['label'])
+        result = []
+        for bucket in grouped.values():
+            bucket['pages'] = sorted(bucket['pages'])
+            bucket['viewports'] = sorted(bucket['viewports'])
+            result.append(bucket)
+        result.sort(key=lambda b: (0 if b['kind'] == 'hard' else 1,
+                                   -b['occurrences'], b['check']))
+        return result
+
+    by_check = {}
+    for row in hard_rows + adv_rows:
+        key = (row['kind'], row['check'])
+        by_check[key] = by_check.get(key, 0) + 1
+    exception_counts = {}
+    for entry in report['exceptions']:
+        detail = entry['detail']
+        reason = detail.get('reason', 'unknown')
+        count = detail.get('count', 1) if reason == 'collapsed-invisible' else 1
+        exception_counts[reason] = exception_counts.get(reason, 0) + count
+    return {
+        'hard_failure_entries': len(report['hard_failures']),
+        'hard_failure_items': len(hard_rows),
+        'advisory_entries': len(report['advisory']),
+        'advisory_items': len(adv_rows),
+        'exception_entries': len(report['exceptions']),
+        'exception_counts': exception_counts,
+        'by_check': [
+            {'kind': kind, 'check': check, 'count': count}
+            for (kind, check), count in sorted(by_check.items())],
+        'groups': group(hard_rows + adv_rows),
+        'notes': [
+            'Counts are occurrences across pages, viewports and states; '
+            'groups by check/component/state are the actionable units.',
+            'Advisory small-target items are below 32px (44px for coarse '
+            'pointer/narrow viewport) but already meet the 24px hard floor.',
+            'Inline text links, disabled controls and collapsed details '
+            'contents are logged as exceptions with reasons and are not '
+            'counted as hard target failures.',
+        ],
+    }
+
+
 def run(args):
     sections = {s.strip() for s in args.only.split(',') if s.strip()}
     if 'all' in sections:
         sections = {'layout', 'focus', 'contrast', 'navigation', 'extremes',
-                    'gallery', 'dark'}
+                    'gallery', 'dark', 'states', 'interaction', 'self-test'}
     dest = args.destination
     dest.mkdir(parents=True, exist_ok=True)
 
@@ -1055,6 +2010,21 @@ def run(args):
                     finally:
                         context.close()
 
+        if 'gates' in sections:
+            check_boundary_self_test(audit, browser)
+            check_home_details_states(audit, browser, base)
+            check_training_states(audit, browser, base)
+            check_header_states(audit, browser, base)
+            check_menu_behavior(audit, browser, base)
+        if 'layout' in sections:
+            check_home_details_states(audit, browser, base)
+        if 'states' in sections:
+            check_training_states(audit, browser, base)
+        if 'interaction' in sections:
+            check_header_states(audit, browser, base)
+            check_menu_behavior(audit, browser, base)
+        if 'self-test' in sections:
+            check_boundary_self_test(audit, browser)
         if 'extremes' in sections:
             check_extremes(audit, browser, base)
         if 'gallery' in sections:
@@ -1063,11 +2033,24 @@ def run(args):
     report = audit.report
     report['hard_failure_count'] = len(report['hard_failures'])
     report['advisory_count'] = len(report['advisory'])
+    report['exception_count'] = len(report['exceptions'])
+    report['summary'] = build_summary(report)
     out = dest / 'visual-audit-report.json'
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     print(f'report: {out}')
     print(f'hard failures: {report["hard_failure_count"]} '
           f'advisory: {report["advisory_count"]}')
+    print(f'exceptions: {report["exception_count"]} '
+          f'(reasons: {report["summary"]["exception_counts"]})')
+    print('summary groups (hard first):')
+    shown = 0
+    for bucket in report['summary']['groups']:
+        if bucket['kind'] != 'hard' and shown >= 12:
+            break
+        print(f'  [{bucket["kind"]}] {bucket["check"]} '
+              f'component={bucket["component"]} state={bucket["state"]} '
+              f'occurrences={bucket["occurrences"]}')
+        shown += 1
     for failure in report['hard_failures'][:40]:
         detail = json.dumps(failure['detail'], ensure_ascii=False)[:220]
         print(f'FAIL [{failure["check"]}] {failure["page"]} '
