@@ -873,6 +873,7 @@ fn storage_feedback(
   guard !session.storage_notice.is_empty() else { return [] }
   let notice = @html.div(
     id="trial-storage-status",
+    class="storage-notice",
     attrs=@html.Attrs::build().role("status"),
     session.storage_notice,
   )
@@ -881,6 +882,7 @@ fn storage_feedback(
       notice,
       @html.button(
         id="trial-reload",
+        class="primary",
         on_click=emit(ReloadPage),
         "重新加载最新记录",
       ),
@@ -888,7 +890,12 @@ fn storage_feedback(
   } else if session.pending_save is Some(_) && !session.save_in_flight {
     [
       notice,
-      @html.button(id="trial-save", on_click=emit(RetrySave), "重试保存"),
+      @html.button(
+        id="trial-save",
+        class="primary",
+        on_click=emit(RetrySave),
+        "重试保存",
+      ),
     ]
   } else {
     [notice]
@@ -1059,6 +1066,7 @@ fn trial_controls(
     [
       @html.button(
         id="trial-practice",
+        class="primary",
         disabled=!can_start,
         on_click=emit(BeginPractice),
         if state.stage == Retry {
@@ -1077,6 +1085,7 @@ fn trial_controls(
     [
       @html.button(
         id="trial-start",
+        class="primary",
         disabled=!can_start,
         on_click=emit(BeginTrial),
         match formal.stage {
@@ -1111,7 +1120,11 @@ fn trial_controls(
       },
       @html.div(
         id="trial-status",
-        class=if clear && state.stage == Answer { "clear-answer" } else { "" },
+        class=if clear && state.stage == Answer {
+          "clear-answer"
+        } else {
+          "trial-status"
+        },
         attrs=@html.Attrs::build().role("status"),
         if session.save_in_flight {
           "正在保存…"
@@ -1130,6 +1143,7 @@ fn trial_controls(
           result_view(formal, phase~),
           @html.button(
             id="trial-history",
+            class="primary",
             on_click=emit(Calibrate(Request(false))),
             "退出全屏查看历史与导出",
           ),

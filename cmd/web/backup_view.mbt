@@ -278,10 +278,25 @@ fn backup_record_view(record : BackupRecordPreview) -> @rabbita.Html {
       "停止 \{backup_stop_text(record.stop_reason)} · \{threshold} · \{status}"
     _ => status
   }
+  let mark = match record.state {
+    BackupImportable => "↓"
+    BackupExisting => "="
+    BackupDuplicate => "↻"
+    BackupConflict => "!"
+    BackupUnsupported => "–"
+    BackupCorrupt => "×"
+  }
   let lines : Array[@rabbita.Html] = [
-    @html.strong(
-      "记录 \{record.index + 1} · \{record.state.label()} · \{record.protocol}\{version} · 槽 \{backup_slot_text(record.slot)}",
-    ),
+    @html.div(class="backup-record-head", [
+      @html.span(
+        class="backup-state-mark",
+        attrs=@html.Attrs::build().aria_hidden("true"),
+        mark,
+      ),
+      @html.strong(
+        "记录 \{record.index + 1} · \{record.state.label()} · \{record.protocol}\{version} · 槽 \{backup_slot_text(record.slot)}",
+      ),
+    ]),
     @html.p(
       "类型 \{backup_kind_label(record.document_kind)} · 模式 \{record.mode} · 有效 \{record.valid_count} / 无效 \{record.invalid_count} / 共 \{record.attempts} 次尝试",
     ),
@@ -319,6 +334,7 @@ fn backup_preview_view(
     ),
     @html.p(
       id="backup-summary",
+      class="backup-summary",
       "共 \{preview.total} 条记录：可导入 \{preview.importable}，已存在 \{preview.existing}，重复 \{preview.duplicate}，冲突 \{preview.conflict}，不支持 \{preview.unsupported}，损坏 \{preview.corrupt}",
     ),
   ]
@@ -326,7 +342,7 @@ fn backup_preview_view(
     header.push(
       @html.p(
         id="backup-preview-error",
-        class="warning",
+        class="backup-alert",
         "\{preview.error_code}: \{preview.error}",
       ),
     )
@@ -341,18 +357,24 @@ fn backup_preview_view(
       @html.div(class="tools", [
         @html.button(
           id="backup-confirm",
+          class="primary",
           disabled=!preview.can_commit || preview.importable == 0,
           on_click=emit(BackupConfirm),
           "确认导入可验证记录",
         ),
-        @html.button(id="backup-cancel", on_click=emit(BackupCancel), "取消"),
+        @html.button(
+          id="backup-cancel",
+          class="secondary",
+          on_click=emit(BackupCancel),
+          "取消",
+        ),
       ]),
       @html.p(
         "确认后仅写入只读历史记录；已存在、冲突和不支持的记录不会覆盖已有数据。损坏或不支持的原始记录单独保留，不作为训练记录。",
       ),
     ]),
   )
-  header
+  [@html.section(class="backup-panel backup-preview-panel", header)]
 }
 
 ///|
@@ -372,8 +394,13 @@ fn backup_result_view(
       shown += 1
     }
   }
-  @html.div(
+  @html.section(
     id="backup-result",
+    class=if result.ok {
+      "backup-panel backup-result ok"
+    } else {
+      "backup-panel backup-result failed"
+    },
     [
       @html.h2("导入结果"),
       @html.p(
@@ -387,12 +414,13 @@ fn backup_result_view(
       ..if result.error.is_empty() {
         []
       } else {
-        [@html.p(id="backup-result-error", class="warning", result.error)]
+        [@html.p(id="backup-result-error", class="backup-alert", result.error)]
       },
       @html.ol(outcomes),
       @html.div(class="tools", [
         @html.button(
           id="backup-dismiss",
+          class="secondary",
           on_click=emit(BackupDismiss),
           "继续",
         ),
@@ -450,8 +478,9 @@ fn backup_imported_view(
     items.push(@html.li([@html.div(class="backup-imported", children)]))
   }
   [
-    @html.div(
+    @html.section(
       id="backup-imported",
+      class="backup-panel backup-imported-panel",
       [
         @html.h2("已导入历史（只读）"),
         ..if items.is_empty() {
@@ -475,23 +504,51 @@ fn backup_page_view(
   emit : @cmd.Emit[BackupMsg],
 ) -> @rabbita.Html {
   @html.main_(
+    id="backup-page",
+    class="backup-page",
     [
-      @html.h1("本地备份与恢复"),
-      @html.p(
-        "所有操作仅在本机浏览器完成，不上传数据。导入前先只读解析和校验，确认前不修改已有存储。",
-      ),
-      @html.p([@html.a(href="./", escape=true, "返回训练首页")]),
-      @html.div(class="tools backup-actions", [
-        @html.button(
-          id="backup-download",
-          on_click=emit(BackupDownload),
-          "备份本地记录",
+      @html.header([
+        @html.strong("GaborSight Lab"),
+        @html.nav(class="tools", [
+          @html.a(href="?view=history", escape=true, "历史中心"),
+          @html.a(href="./", escape=true, "返回训练首页"),
+        ]),
+      ]),
+      @html.div(class="backup-head", [
+        @html.h1("本地备份与恢复"),
+        @html.p(
+          "所有操作仅在本机浏览器完成，不上传数据。导入前先只读解析和校验，确认前不修改已有存储。",
         ),
-        @html.button(
-          id="backup-choose",
-          on_click=emit(BackupChoose),
-          "选择备份文件",
-        ),
+      ]),
+      @html.div(class="backup-toolbar", [
+        @html.section(class="backup-panel backup-export-panel", [
+          @html.h2("导出备份"),
+          @html.p(
+            "生成包含当前检查点与导入历史的 JSON 文件，可离线保存或迁移到其他浏览器。",
+          ),
+          @html.div(class="tools backup-actions", [
+            @html.button(
+              id="backup-download",
+              class="primary",
+              on_click=emit(BackupDownload),
+              "备份本地记录",
+            ),
+          ]),
+        ]),
+        @html.section(class="backup-panel backup-import-panel", [
+          @html.h2("导入备份"),
+          @html.p(
+            "选择本地 JSON 文件，先只读解析与校验；确认前不会修改已有存储。",
+          ),
+          @html.div(class="tools backup-actions", [
+            @html.button(
+              id="backup-choose",
+              class="secondary",
+              on_click=emit(BackupChoose),
+              "选择备份文件",
+            ),
+          ]),
+        ]),
       ]),
       ..if model.notice.is_empty() {
         []
@@ -511,7 +568,7 @@ fn backup_page_view(
         [
           @html.p(
             id="backup-error",
-            class="warning",
+            class="backup-alert",
             attrs=@html.Attrs::build().role("alert"),
             model.error,
           ),
