@@ -28,12 +28,18 @@ jobs:
       - run: moon check --deny-warn
       - run: moon build
       - run: moonx scripts/build-site.mbtx --output _site --commit "$GITHUB_SHA"
+      - name: Verify built static site artifact
+        run: moonx scripts/build-site.mbtx --verify _site
       - run: moon test --deny-warn
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Static site allowlist, artifact verification and negative controls
+        run: python -B tests/build_site_allowlist.py --site _site
       - run: python -m pip install playwright==1.66.0
       - run: python -m playwright install --with-deps chromium
+      - name: Independent visual audit gate (distinct from quality_visual.py)
+        run: python -B tests/visual_audit_gate.py "$PWD/_site" "$PWD/_build/visual-audit"
       - name: Public static-site subpath smoke
         run: python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --smoke --expect-commit "$GITHUB_SHA"
       - run: python tests/preview.py
@@ -121,6 +127,7 @@ jobs:
             _build/combined-visual/
             _build/full-modes-visual/
             _build/full-mode-edges-visual/
+            _build/visual-audit/
             ${{ runner.temp }}/science-stamp.json
             ${{ runner.temp }}/moon-tree.json
           retention-days: 14

@@ -230,11 +230,11 @@ P0：未发现阻断核心训练、数据保存、导出/复算或导致数据�
 ### 4.1 新增脚本
 
 - `tests/visual_audit_capture.py`：独立视觉证据捕获脚本。复用 `tests/browser.py`（`headless_browser`）与 `tests/quality_harness.py`（`serve`、`activate`、`calibrate`、`practice`、`answer_once`、`prompt_ready`、`wait_presentation`、`wait_stored`、`stored`、`exit_fullscreen_to_history` 等），不重复造浏览器/训练框架。支持 `--base-url URL`（审计线上站点）或 `ROOT`（本地构建根目录，由 `quality_harness.serve` 提供静态服务）；输出全部截图与 `visual-audit-capture.json`。
-- `tests/visual_audit_gate.py`：独立门禁，复用同一 `browser.py` / `quality_harness.py`，支持 `ROOT` 或 `--base-url`，可用 `--only` 选检查段、`--quick` 选 3 个代表视口、`--report-only` 只生成报告。检查矩阵：
+- `tests/visual_audit_gate.py`：独立门禁，复用同一 `browser.py` / `quality_harness.py`，调用必须给出 `ROOT OUT`（或 `--base-url URL OUT`），可用 `--only` 选检查段、`--quick` 选 3 个代表视口、`--report-only` 只生成报告；`ROOT` 可为源码根或已构建的 `_site`。它是独立于 `tests/quality_visual.py`（`quality_all.py --groups visual` 的截图证据）的检查。检查矩阵：
   - 首页及所有主页面非预期横向滚动、元素超出视口、控件文字裁切（`overflow-x: hidden/clip` 或 `text-overflow: ellipsis` 且 `scrollWidth > clientWidth+2`）。
   - 可见交互控件两两碰撞（先按 `overflow` 祖先裁剪，避免隐藏/滚动区域误报）。
   - 同组按钮高度与垂直中心/基线一致性（仅对同组 peer controls 检查高度差≤3px、中心差≤3px；**不要求不同功能按钮等宽**）。基线各视口实测 `maxGroupHeightDiff=0`、`maxGroupCenterDiff=0`。
-  - 点击目标：独立控件硬下限 20px（WCAG 2.5.8 24px 下限的容差实现，纯内联文本链接与整行 summary 按规范例外并记录 advisory）；32px/44px 阈值作为 advisory 单列。
+  - 点击目标：独立控件硬下限 24px（按 `24 - 0.05` 与未舍入矩形判定，19/20/23 硬失败，24 及 32/44 分别按 advisory 分级，summary 同样检查真实盒尺寸）；仅真行内文本链接与 disabled 控件保留带理由的例外，配置胶囊、独立 CTA 不再按 display/class 豁免；折叠隐藏项单独记录，展开后按可见项检查。
   - 卡片标题/描述/操作顺序与包含关系：`.first-visit`、`.config-presets`、`.config-form-section`、`.config-field`、`.config-summary`、`.history-card`、`.history-detail`、`.backup-record`、`.backup-imported`、空状态等；基线 0 失败。
   - 键盘焦点：Tab 扫描（最多 160 步，兼容 date input shadow segments 不提前中断），检查焦点轮廓宽度≥2px、样式非 none、元素与轮廓完全在视口内、主要操作（`#enter`、首个快捷入口、首个模式链接、配置预设/应用/恢复/输入、备份下载/选择、历史筛选/详情/趋势组等）Tab 可达；基线全部可达，轮廓被裁切见 V-14。
   - 跳转后焦点：从首页点击「开始单图体验」进入训练入口、浏览器后退回首页，焦点应落在 body 或主标题而非残留隐藏元素；基线均 `BODY`。
@@ -365,3 +365,30 @@ CHROMIUM_PATH=/home/pu/.cache/ms-playwright/chromium_headless_shell-1260/chrome-
   - 备份页超长无空格文件名在 1440/390 撑宽页面 → `#backup-file` 强制任意换行并为 `.backup-panel` 增加 `min-width: 0`。
 - 仍未处理但保留 advisory 的项目：窄屏触控目标建议值（44px）与桌面建议值（32px）的部分纯文字链接/内联链接、少量信息架构提示与 P2 旧选择器计数；这些属于主观体验与设计审核讨论项，不阻断客观布局门禁。
 - 边界不变：门禁为无头 Chromium 自动 DOM 审计，不是真实屏幕阅读器（NVDA/JAWS/VoiceOver/Orca）或实体显示器验证；实际公网部署后的截图与复验由主对话记录在 Workspace 交接文档。
+
+## 九、P6.2 门禁修订（2026-12-30，p62-gates）
+
+本节记录 `tests/visual_audit_gate.py`、`tests/build_site_allowlist.py`、`scripts/build-site.mbtx` 与 CI/Pages 接线的修订；前八节的 P6-D 历史基线数字保留为历史证据，当前标准以本节和脚本常量为准。
+
+### 9.1 与既有 quality 的 visual 区别
+
+- `tests/quality_visual.py` 是既有 `quality_all.py --groups visual` 的截图与布局证据脚本（模式截图、4K、200% 缩放、全屏），仍按原样运行，不是独立的 24px/对比度/焦点/深色门禁。
+- `tests/visual_audit_gate.py` 是独立的视觉审计门禁：`python -B tests/visual_audit_gate.py ROOT OUT`（或 `--base-url URL OUT`）；`ROOT` 可为源码根或构建后的 `_site`。CI 与 Pages 显式运行它，不以 quality 的 `visual` 组替代。
+- `tests/build_site_allowlist.py` 是另一项新增检查：`python -B tests/build_site_allowlist.py [--site _site]` 运行源码白名单反例、显式 `--verify`，以及针对真实 `_site` 私有副本的改名/篡改负对照。
+
+### 9.2 尺寸、行内例外与可见性
+
+- 独立目标硬下限为 24×24 CSS px，按 `24 - 0.05` 与未舍入 `getBoundingClientRect()` 判定：19/20/23 硬失败，24 进入 advisory，32/44 按桌面/触控建议单列；`summary` 同样按真实盒尺寸检查。
+- 取消 `display:inline` 与 `.gs-link` 类名的直接豁免。行内文本链接例外必须满足：`a` 的 computed display 为 `inline`、无可见 border/非透明背景/内边距，并与同一段落同一行上的可见文字共享行盒。19px 配置胶囊（即使带 `.gs-link` 或 inline-flex）和独占一行的 21px 独立 CTA 都按独立目标检查，不再进入 `inline-text-link`。
+- 保留 `disabled-control` 例外；折叠 `details` 内不可见控件记录为 `collapsed-invisible` 理由与样本，不计硬失败，展开后立即按可见控件检查。`nav.training-entry` 的 link-wall 计数改为实际可见链接数；新增展开态 1440/390 的布局与对比度检查、23 条链接展开后的键盘可达性检查及深色展开检查。
+- 自测夹具 `tests/fixtures/visual_audit/boundary-targets.html` 在浅色和深色上下文覆盖 19/20/23/24/32/44 宽高、`summary` 19–44、19px 配置胶囊、21px 独立 CTA、19px 独立链接、真行内链接、禁用控件、4px/8px 间距，并在打开折叠详情后重新断言原隐藏 19px 控件转为硬失败。
+
+### 9.3 CLI 与真实站点产物校验
+
+- `--only` 仅接受 `all, gates, layout, focus, contrast, navigation, extremes, gallery, dark, states, interaction, self-test`；未知段（如 `--only typo`）或空选择直接非零退出；报告写入 `checks_executed`，执行后 `checks` 为空同样非零退出。
+- `scripts/build-site.mbtx` 对真实输出目录（构建后及 `--verify DIR`）执行：独立 33 路径白名单、manifest 17 路径与独立清单一致、逐资产 bytes/SHA-256、gallery HTML/JS/CSS 的本地引用存在且每个 manifest 资产被引用可达、根入口引用完整。仅文件数相同或只改 manifest 路径都会被拒绝；源码白名单反例保持：缺 CSS/资产、额外文件、等数改名、旧输出残留。
+- CI（`ci.yml`）显式运行 `tests/build_site_allowlist.py --site _site` 与 `tests/visual_audit_gate.py "$PWD/_site" "$PWD/_build/visual-audit"`，并执行 `build-site.mbtx --verify _site`；Pages（`pages.yml`）在 `upload-pages-artifact` 之前执行同样两项产物校验和新视觉门禁，不以 `quality_all.py --groups quick` 替代。
+
+### 9.4 当前基线与预期红项
+
+- 基线 `73aa49b` 尚未包含 A/B 新修复时，收紧后的 21px 独立 `查看或编辑实验配置` CTA 会在真实站点产生预期硬失败（`training-config` 独立链接）；首页配置胶囊当前 32/44px 通过硬检查，19px 胶囊由夹具证明必红。A/B 合入后由主对话在最终集成站点复跑并清除红项；本线不降低阈值、不加 `--report-only`、不修改产品源码。
