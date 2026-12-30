@@ -152,7 +152,12 @@ def attached_page(context, errors):
 def goto_home(page, origin):
     response = page.goto(origin + "/")
     assert response is not None and response.status == 200
+    page.locator(".gs-mode-grid").wait_for(state="attached")
+    page.locator(".gs-triplet-details").wait_for(state="attached")
     page.evaluate("document.fonts.ready")
+    page.evaluate(
+        "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    )
 
 
 def no_overflow(page, label):
@@ -1048,9 +1053,14 @@ def check_contrast_context(
 
         assert set(names) == NAV_NAMES, (label, names)
 
-        # Keyboard focus-visible for all six links in sequence.
+        # Keyboard focus-visible for all six links in sequence. On the open
+        # narrow menu, start from the summary so Tab enters the menu; leaving
+        # it closes the menu instead of letting focus wander behind it.
         page.mouse.move(2, 2)
-        page.evaluate("document.activeElement && document.activeElement.blur()")
+        if open_menu:
+            page.locator(".gs-nav-menu > summary").focus()
+        else:
+            page.evaluate("document.activeElement && document.activeElement.blur()")
         focus_states = {}
         for _ in range(160):
             page.keyboard.press("Tab")
@@ -1180,6 +1190,821 @@ def test_page_actionable_sizes(browser, origin, out, report):
             context.close()
 
 
+MENU_FOCUS_JS = r"""() => {
+  const el = document.activeElement;
+  const menu = document.querySelector('.gs-nav-menu');
+  const nav = menu ? menu.querySelector('.gs-nav') : null;
+  const r = el.getBoundingClientRect();
+  const s = getComputedStyle(el);
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const hit = document.elementFromPoint(cx, cy);
+  const hitControl = hit ? hit.closest('a,button,summary') : null;
+  const ow = parseFloat(s.outlineWidth) || 0;
+  const oo = parseFloat(s.outlineOffset) || 0;
+  const outline = {
+    left: r.left - oo - ow,
+    top: r.top - oo - ow,
+    right: r.right + oo + ow,
+    bottom: r.bottom + oo + ow,
+  };
+  return {
+    tag: el.tagName,
+    id: el.id,
+    cls: String(el.className || ''),
+    name: (el.getAttribute('aria-label') || el.innerText || '')
+      .trim().replace(/\s+/g, ' ').slice(0, 50),
+    menuOpen: !!menu && menu.hasAttribute('open'),
+    menuPanelVisible: !!nav && nav.getClientRects().length > 0 &&
+      getComputedStyle(nav).display !== 'none' &&
+      nav.getBoundingClientRect().width > 0,
+    insideMenu: !!menu && menu.contains(el),
+    centerHit: hitControl === el || (!!hit && el.contains(hit)),
+    outlineWidth: ow,
+    outlineStyle: s.outlineStyle,
+    outlineOffset: oo,
+    outlineInViewport: outline.left >= -0.5 && outline.top >= -0.5 &&
+      outline.right <= innerWidth + 0.5 && outline.bottom <= innerHeight + 0.5,
+    focusVisible: el.matches(':focus-visible'),
+    rect: {x: r.x, y: r.y, width: r.width, height: r.height},
+  };
+}"""
+
+
+def assert_focus_visible_complete(state, label):
+    assert state["focusVisible"], (label, "focus-visible missing", state)
+    assert state["outlineWidth"] >= 2, (label, "focus outline thin", state)
+    assert state["outlineStyle"] == "solid", (label, "focus outline style", state)
+    assert state["centerHit"], (label, "center hit mismatch", state)
+    assert state["outlineInViewport"], (label, "focus outline clipped", state)
+
+
+def test_menu_focus_exit(browser, origin, out, report):
+    """Focus leaving the open mobile menu closes it without stealing focus."""
+    cases = [
+        (390, 844, 1, None),
+        (720, 450, 2, (1440, 900)),
+    ]
+    records = {}
+    for width, height, dpr, screen in cases:
+        screen_size = screen or (width, height)
+        for page_name, path in [
+            ("home", "/"),
+            ("training", "/?mode=single&session=a"),
+        ]:
+            first_external = "进入单图练习" if page_name == "home" else "全屏校准"
+            second_external = "选其他模式" if page_name == "home" else "返回实验大厅"
+            for scheme in ["light", "dark"]:
+                for direction in ["forward", "reverse"]:
+                    label = f"{width}-{page_name}-{scheme}-{direction}"
+                    context = browser.new_context(
+                        viewport={"width": width, "height": height},
+                        screen={"width": screen_size[0], "height": screen_size[1]},
+                        device_scale_factor=dpr,
+                        color_scheme=scheme,
+                    )
+                    errors = []
+                    page = attached_page(context, errors)
+                    page.set_default_timeout(4000)
+                    try:
+                        page.goto(origin + path)
+                        page.evaluate("document.fonts.ready")
+                        summary = page.locator(".gs-nav-menu > summary")
+                        expect(summary).to_be_visible()
+                        expect(page.locator(".gs-nav-desktop")).to_be_hidden()
+
+                        # Esc restores focus to the summary from inside the menu.
+                        summary.focus()
+                        page.keyboard.press("Enter")
+                        expect(page.locator(".gs-nav-menu")).to_have_attribute("open", "")
+                        page.keyboard.press("Tab")
+                        assert page.evaluate(
+                            "document.activeElement.closest('.gs-nav-menu') !== null"
+                        )
+                        page.keyboard.press("Escape")
+                        expect(page.locator(".gs-nav-menu")).not_to_have_attribute("open", "")
+                        assert page.evaluate(
+                            "document.activeElement === document.querySelector('.gs-nav-menu > summary')"
+                        )
+
+                        # Outside click closes without moving focus into the menu.
+                        summary.focus()
+                        page.keyboard.press("Enter")
+                        expect(page.locator(".gs-nav-menu")).to_have_attribute("open", "")
+                        page.mouse.click(1, 1)
+                        expect(page.locator(".gs-nav-menu")).not_to_have_attribute("open", "")
+
+                        steps = []
+                        summary.focus()
+                        page.keyboard.press("Enter")
+                        expect(page.locator(".gs-nav-menu")).to_have_attribute("open", "")
+                        if direction == "forward":
+                            for _ in range(8):
+                                page.keyboard.press("Tab")
+                                steps.append(page.evaluate(MENU_FOCUS_JS))
+                            for index in range(6):
+                                state = steps[index]
+                                assert state["insideMenu"] and state["menuOpen"], (
+                                    label, "menu closed during internal Tab", index, state,
+                                )
+                                assert state["menuPanelVisible"], (label, index, state)
+                                assert_focus_visible_complete(state, f"{label}/menu-{index}")
+                            assert steps[6]["insideMenu"] is False, (label, steps[6])
+                            assert steps[6]["menuOpen"] is False and steps[6]["menuPanelVisible"] is False, (
+                                label, "menu stayed open after focus left", steps[6],
+                            )
+                            assert first_external in steps[6]["name"], (label, steps[6])
+                            assert_focus_visible_complete(steps[6], f"{label}/step7")
+                            assert steps[7]["insideMenu"] is False, (label, steps[7])
+                            assert steps[7]["menuOpen"] is False and steps[7]["menuPanelVisible"] is False, (
+                                label, steps[7],
+                            )
+                            assert second_external in steps[7]["name"], (label, steps[7])
+                            assert_focus_visible_complete(steps[7], f"{label}/step8")
+                        else:
+                            # Tab into the menu, then reverse through every link;
+                            # internal movement keeps it open until focus leaves.
+                            for _ in range(6):
+                                page.keyboard.press("Tab")
+                                steps.append(page.evaluate(MENU_FOCUS_JS))
+                            for step in steps:
+                                assert step["insideMenu"] and step["menuOpen"], (label, step)
+                            for index in range(7):
+                                page.keyboard.press("Shift+Tab")
+                                state = page.evaluate(MENU_FOCUS_JS)
+                                steps.append(state)
+                                if index < 6:
+                                    assert state["insideMenu"] and state["menuOpen"], (
+                                        label, "reverse closed internally", index, state,
+                                    )
+                                    assert state["menuPanelVisible"], (label, index, state)
+                                    assert_focus_visible_complete(state, f"{label}/rev-{index}")
+                            final = steps[-1]
+                            assert final["insideMenu"] is False, (label, final)
+                            assert final["menuOpen"] is False and final["menuPanelVisible"] is False, (
+                                label, "reverse menu stayed open", final,
+                            )
+                            assert "gs-brand" in final["cls"], (label, final)
+                            assert_focus_visible_complete(final, f"{label}/reverse-leave")
+                        page.screenshot(
+                            path=out / f"menu-focus-{label}.png",
+                        )
+                        records[label] = steps
+                        assert not errors, (label, errors)
+                    finally:
+                        context.close()
+    report["menu_focus_exit"] = {
+        key: [
+            {"name": step["name"], "inside": step["insideMenu"],
+             "open": step["menuOpen"], "center": step["centerHit"],
+             "outline": step["outlineWidth"], "inView": step["outlineInViewport"]}
+            for step in value
+        ]
+        for key, value in records.items()
+    }
+
+
+GRID_ORDER_JS = r"""() => Array.from(document.querySelector('.gs-mode-grid').children).map(e => {
+  if (e.classList.contains('gs-triplet-details')) return 'details';
+  for (const c of ['single','triplet','clear','moving','crowding']) {
+    if (e.classList.contains('gs-card-' + c)) return c;
+  }
+  return String(e.className);
+})"""
+
+GRID_GEOMETRY_JS = r"""() => {
+  const box = el => {
+    const r = el.getBoundingClientRect();
+    return {left: r.left, right: r.right, top: r.top + scrollY,
+            bottom: r.bottom + scrollY, width: r.width, height: r.height};
+  };
+  const cards = {};
+  for (const el of document.querySelectorAll('.gs-mode-card')) {
+    for (const c of ['single','triplet','clear','moving','crowding']) {
+      if (el.classList.contains('gs-card-' + c)) cards[c] = box(el);
+    }
+  }
+  const grid = document.querySelector('.gs-mode-grid');
+  const details = document.querySelector('.gs-triplet-details');
+  return {cards, grid: box(grid), details: box(details),
+          open: details.hasAttribute('open')};
+}"""
+
+ACTIVE_JS = r"""() => {
+  const el = document.activeElement;
+  return {aria: el ? el.getAttribute('aria-label') : null,
+          text: el ? (el.innerText || '').trim() : '',
+          cls: el ? String(el.className || '') : '',
+          tag: el ? el.tagName : null};
+}"""
+
+
+def test_triplet_order_and_resize(browser, origin, out, report):
+    """Narrow DOM order matches visual order; resize keeps open state/focus."""
+    viewports = [
+        ("390x844", 390, 844, 1, None),
+        ("720x450", 720, 450, 2, (1440, 900)),
+        ("1440x900", 1440, 900, 1, None),
+        ("1920x1080", 1920, 1080, 2, None),
+    ]
+    order_report = {}
+    for label, width, height, dpr, screen in viewports:
+        screen_size = screen or (width, height)
+        context = browser.new_context(
+            viewport={"width": width, "height": height},
+            screen={"width": screen_size[0], "height": screen_size[1]},
+            device_scale_factor=dpr,
+            color_scheme="light",
+        )
+        errors = []
+        page = attached_page(context, errors)
+        page.set_default_timeout(4000)
+        try:
+            goto_home(page, origin)
+            expected = (
+                ["single", "triplet", "details", "clear", "moving", "crowding"]
+                if width <= 1099
+                else ["single", "triplet", "clear", "details", "moving", "crowding"]
+            )
+            assert page.evaluate(GRID_ORDER_JS) == expected, (
+                label, page.evaluate(GRID_ORDER_JS), expected,
+            )
+            geometry = page.evaluate(GRID_GEOMETRY_JS)
+            cards = geometry["cards"]
+            details = geometry["details"]
+            if width <= 1099:
+                assert details["top"] >= cards["triplet"]["bottom"] - 1, (label, geometry)
+                assert details["bottom"] <= cards["clear"]["top"] + 1, (label, geometry)
+                assert cards["triplet"]["bottom"] < cards["clear"]["top"], (label, geometry)
+            else:
+                row1 = [cards["single"], cards["triplet"], cards["clear"]]
+                assert max(c["top"] for c in row1) - min(c["top"] for c in row1) <= 0.6
+                assert details["top"] >= max(c["bottom"] for c in row1) - 1, (label, geometry)
+                assert details["bottom"] <= min(cards["moving"]["top"], cards["crowding"]["top"]) + 1, (
+                    label, geometry,
+                )
+            order_report[label] = {
+                "order": expected,
+                "details": details,
+                "cards": cards,
+            }
+            assert not errors, (label, errors)
+        finally:
+            context.close()
+
+    # Keyboard order and forward/reverse entry/exit of the triplet panel.
+    focus_report = {}
+    for label, width, height, dpr, screen in [
+        ("390x844", 390, 844, 1, None),
+        ("720x450", 720, 450, 2, (1440, 900)),
+        ("1440x900", 1440, 900, 1, None),
+    ]:
+        screen_size = screen or (width, height)
+        context = browser.new_context(
+            viewport={"width": width, "height": height},
+            screen={"width": screen_size[0], "height": screen_size[1]},
+            device_scale_factor=dpr,
+            color_scheme="light",
+        )
+        errors = []
+        page = attached_page(context, errors)
+        page.set_default_timeout(4000)
+        try:
+            goto_home(page, origin)
+            summary = page.locator(".gs-triplet-details > summary")
+            summary.focus()
+            page.keyboard.press("Enter")
+            expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+            actions = page.locator(".gs-protocol-action")
+            expected_order = [
+                f"{title}：{action}"
+                for title, *_ in TRIPLET_GROUPS for action in TRIPLET_ACTIONS
+            ]
+            sequence = []
+            if width <= 1099:
+                page.locator(".gs-card-triplet .gs-card-config a").last.focus()
+                page.keyboard.press("Tab")
+                assert page.evaluate(
+                    "document.activeElement === document.querySelector('.gs-triplet-details > summary')"
+                ), (label, "triplet card did not enter details summary", page.evaluate(ACTIVE_JS))
+                page.keyboard.press("Tab")
+                for index in range(9):
+                    active = page.evaluate(ACTIVE_JS)
+                    assert active["aria"] == expected_order[index], (label, index, active)
+                    sequence.append(active["aria"])
+                    page.keyboard.press("Tab")
+                active = page.evaluate(ACTIVE_JS)
+                assert "进入清晰图像实验" in active["text"], (label, "did not leave details to clear card", active)
+                # Reverse: clear card back into details, then to triplet card.
+                page.locator(".gs-card-clear .gs-card-actions a").first.focus()
+                page.keyboard.press("Shift+Tab")
+                active = page.evaluate(ACTIVE_JS)
+                assert active["aria"] == expected_order[-1], (label, "reverse into details", active)
+                summary.focus()
+                page.keyboard.press("Shift+Tab")
+                assert page.evaluate(
+                    "document.activeElement === document.querySelector('.gs-card-triplet .gs-card-config a')"
+                ), (label, page.evaluate(ACTIVE_JS))
+                sequence.append("reverse-ok")
+                # Closed details: triplet card -> summary -> clear card.
+                summary.focus()
+                page.keyboard.press("Enter")
+                expect(page.locator(".gs-triplet-details")).not_to_have_attribute("open", "")
+                page.locator(".gs-card-triplet .gs-card-config a").last.focus()
+                page.keyboard.press("Tab")
+                assert page.evaluate(
+                    "document.activeElement === document.querySelector('.gs-triplet-details > summary')"
+                )
+                page.keyboard.press("Tab")
+                assert "进入清晰图像实验" in page.evaluate(ACTIVE_JS)["text"]
+                page.locator(".gs-card-clear .gs-card-actions a").first.focus()
+                page.keyboard.press("Shift+Tab")
+                assert page.evaluate(
+                    "document.activeElement === document.querySelector('.gs-triplet-details > summary')"
+                )
+            else:
+                page.locator(".gs-card-triplet .gs-card-config a").last.focus()
+                page.keyboard.press("Tab")
+                active = page.evaluate(ACTIVE_JS)
+                assert "进入清晰图像实验" in active["text"], (label, active)
+                page.locator(".gs-card-clear .gs-card-config a").last.focus()
+                page.keyboard.press("Tab")
+                assert page.evaluate(
+                    "document.activeElement === document.querySelector('.gs-triplet-details > summary')"
+                )
+                page.keyboard.press("Tab")
+                assert page.evaluate(ACTIVE_JS)["aria"] == expected_order[0]
+                page.locator(".gs-card-moving .gs-card-actions a").first.focus()
+                page.keyboard.press("Shift+Tab")
+                active = page.evaluate(ACTIVE_JS)
+                assert active["aria"] == expected_order[-1], (label, "reverse into details", active)
+                summary.focus()
+                page.keyboard.press("Shift+Tab")
+                assert page.evaluate(
+                    "document.activeElement === document.querySelector('.gs-card-clear .gs-card-config a')"
+                )
+                page.locator(".gs-card-clear .gs-card-config a").last.focus()
+                page.keyboard.press("Tab")
+                assert page.evaluate(
+                    "document.activeElement === document.querySelector('.gs-triplet-details > summary')"
+                )
+                sequence.append("wide-ok")
+            focus_report[label] = sequence
+            assert not errors, (label, errors)
+        finally:
+            context.close()
+
+    # Breakpoint switch keeps open state and focus, on a focused action and on
+    # the details summary itself.
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        screen={"width": 390, "height": 844},
+        device_scale_factor=1,
+        color_scheme="light",
+    )
+    errors = []
+    page = attached_page(context, errors)
+    page.set_default_timeout(4000)
+    resize_report = {}
+    try:
+        goto_home(page, origin)
+        summary = page.locator(".gs-triplet-details > summary")
+        summary.click()
+        expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+        target = page.get_by_role("link", name="侧翼间距（探索性）：完整实验", exact=True)
+        target.focus()
+        assert page.evaluate(ACTIVE_JS)["aria"] == "侧翼间距（探索性）：完整实验"
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.wait_for_function(
+            "() => { const d = document.querySelector('.gs-triplet-details');"
+            " return d && d.previousElementSibling &&"
+            " d.previousElementSibling.classList.contains('gs-card-clear'); }"
+        )
+        page.wait_for_timeout(120)
+        expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+        assert page.evaluate(ACTIVE_JS)["aria"] == "侧翼间距（探索性）：完整实验", page.evaluate(ACTIVE_JS)
+        assert page.evaluate(GRID_ORDER_JS) == [
+            "single", "triplet", "clear", "details", "moving", "crowding",
+        ]
+        wide_geometry = page.evaluate(GRID_GEOMETRY_JS)
+        page.set_viewport_size({"width": 720, "height": 450})
+        page.wait_for_function(
+            "() => { const d = document.querySelector('.gs-triplet-details');"
+            " return d && d.nextElementSibling &&"
+            " d.nextElementSibling.classList.contains('gs-card-clear'); }"
+        )
+        page.wait_for_timeout(120)
+        expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+        assert page.evaluate(ACTIVE_JS)["aria"] == "侧翼间距（探索性）：完整实验", page.evaluate(ACTIVE_JS)
+        assert page.evaluate(GRID_ORDER_JS) == [
+            "single", "triplet", "details", "clear", "moving", "crowding",
+        ]
+        narrow_geometry = page.evaluate(GRID_GEOMETRY_JS)
+        summary.focus()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(160)
+        expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+        assert page.evaluate(
+            "document.activeElement === document.querySelector('.gs-triplet-details > summary')"
+        ), page.evaluate(ACTIVE_JS)
+        resize_report = {
+            "wideOrder": ["single", "triplet", "clear", "details", "moving", "crowding"],
+            "narrowOrder": ["single", "triplet", "details", "clear", "moving", "crowding"],
+            "wideDetails": wide_geometry["details"],
+            "narrowDetails": narrow_geometry["details"],
+            "activeAfterResize": page.evaluate(ACTIVE_JS),
+        }
+        assert not errors, errors
+    finally:
+        context.close()
+    report["triplet_order"] = {
+        "geometry": order_report,
+        "focus": focus_report,
+        "resize": resize_report,
+    }
+
+
+def test_desktop_grid(browser, origin, out, report):
+    """1440/1920: moving and crowding each span three columns, edges aligned."""
+    results = {}
+    for label, width, height, dpr, screen in [
+        ("1440x900", 1440, 900, 1, None),
+        ("1920x1080", 1920, 1080, 2, None),
+    ]:
+        screen_size = screen or (width, height)
+        for scheme in ["light", "dark"]:
+            key = f"{label}-{scheme}"
+            context = browser.new_context(
+                viewport={"width": width, "height": height},
+                screen={"width": screen_size[0], "height": screen_size[1]},
+                device_scale_factor=dpr,
+                color_scheme=scheme,
+            )
+            errors = []
+            page = attached_page(context, errors)
+            page.set_default_timeout(4000)
+            try:
+                goto_home(page, origin)
+
+                def measure(tag):
+                    data = page.evaluate(GRID_GEOMETRY_JS)
+                    cards = data["cards"]
+                    grid = data["grid"]
+                    row1 = [cards["single"], cards["triplet"], cards["clear"]]
+                    moving, crowding = cards["moving"], cards["crowding"]
+                    assert max(c["top"] for c in row1) - min(c["top"] for c in row1) <= 0.6
+                    assert abs(moving["top"] - crowding["top"]) <= 0.6
+                    assert abs(moving["width"] - crowding["width"]) <= 0.6, (key, tag, moving, crowding)
+                    assert abs(moving["left"] - row1[0]["left"]) <= 0.6, (key, tag, moving, row1[0])
+                    assert abs(crowding["right"] - row1[-1]["right"]) <= 0.6, (key, tag, crowding, row1[-1])
+                    gap_row1 = row1[1]["left"] - row1[0]["right"]
+                    gap_row2 = crowding["left"] - moving["right"]
+                    assert abs(gap_row2 - gap_row1) <= 0.6, (key, tag, gap_row1, gap_row2)
+                    assert abs(moving["left"] + moving["width"] + gap_row2 + crowding["width"] - grid["right"]) <= 0.8
+                    assert moving["width"] >= row1[0]["width"] + 190, (
+                        key, tag, "second row still narrow", moving, row1[0],
+                    )
+                    assert moving["right"] < crowding["left"], (key, tag, moving, crowding)
+                    return {
+                        "gridWidth": round(grid["width"], 2),
+                        "row1Widths": [round(c["width"], 2) for c in row1],
+                        "row1Left": round(row1[0]["left"], 2),
+                        "row1Right": round(row1[-1]["right"], 2),
+                        "row1Gap": round(gap_row1, 2),
+                        "row2Widths": [round(moving["width"], 2), round(crowding["width"], 2)],
+                        "row2Left": round(moving["left"], 2),
+                        "row2Right": round(crowding["right"], 2),
+                        "row2Gap": round(gap_row2, 2),
+                        "oldEmptyBlockPx": round(grid["right"] - crowding["right"], 2),
+                    }
+
+                closed = measure("closed")
+                page.locator(".gs-triplet-details > summary").click()
+                expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+                opened = measure("open")
+                page.locator("#modes").screenshot(
+                    path=out / f"desktop-grid-{key}.png", scale="css",
+                )
+                results[key] = {"closed": closed, "open": opened}
+                assert not errors, (key, errors)
+            finally:
+                context.close()
+    report["desktop_grid"] = results
+
+
+def test_all_routes(browser, origin, out, report):
+    """Click all 20 unique hall addresses from the rendered home page."""
+    assert len(EXPECTED_20) == len(set(EXPECTED_20)) == 20
+    results = {}
+    for label, width, height, dpr, screen in [
+        ("390x844", 390, 844, 1, None),
+        ("720x450", 720, 450, 2, (1440, 900)),
+        ("1440x900", 1440, 900, 1, None),
+        ("1920x1080", 1920, 1080, 2, None),
+    ]:
+        screen_size = screen or (width, height)
+        context = browser.new_context(
+            viewport={"width": width, "height": height},
+            screen={"width": screen_size[0], "height": screen_size[1]},
+            device_scale_factor=dpr,
+            color_scheme="light",
+        )
+        errors = []
+        page = attached_page(context, errors)
+        page.set_default_timeout(5000)
+        reached = {}
+        try:
+            for href in EXPECTED_20:
+                page.goto(origin + "/")
+                page.evaluate("document.fonts.ready")
+                summary = page.locator(".gs-triplet-details > summary")
+                summary.click()
+                expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+                link = page.locator(f'.gs-mode-grid a[href="{href}"]:visible').last
+                expect(link).to_be_visible()
+                link.click()
+                page.wait_for_url(origin + "/" + href)
+                page.locator("main").wait_for()
+                no_overflow(page, f"{label} {href}")
+                title = page.locator("h1").first.inner_text().strip()
+                assert title, (label, href, "empty title")
+                entry = page.locator("main input:visible").count() if "configure=1" in href else None
+                if "configure=1" in href:
+                    assert entry >= 1, (label, href, "no visible config input")
+                else:
+                    button = page.locator("#enter")
+                    expect(button).to_be_visible()
+                    expect(button).to_have_text("全屏校准")
+                reached[href] = {
+                    "title": title,
+                    "visibleInputs": entry,
+                    "overflow": page.evaluate(
+                        "document.documentElement.scrollWidth - innerWidth"
+                    ),
+                }
+            assert set(reached) == set(EXPECTED_20), (label, sorted(set(EXPECTED_20) - set(reached)))
+            assert not errors, (label, errors)
+            results[label] = reached
+        finally:
+            context.close()
+    report["routes"] = results
+
+
+def test_standalone_cta_sizes(browser, origin, out, report):
+    """Standalone CTAs are real controls, not inline-link exceptions (D sizes)."""
+    selector = (
+        ".gs-home .gs-btn, .gs-home .gs-config-link, .gs-home .gs-protocol-action,"
+        ".gs-home .gs-segment, .gs-home .gs-swap, .gs-home #enter,"
+        ".gs-home .gs-triplet-details > summary, .gs-home .gs-detail > summary,"
+        ".gs-site-header .gs-nav-link, .gs-site-header .gs-nav-menu > summary,"
+        ".gs-site-header .gs-header-action"
+    )
+    script = r"""(selector) => {
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const det = el.closest('details:not([open])');
+    if (det && !el.closest('summary')) return false;
+    const s = getComputedStyle(el);
+    if (s.display === 'none' || s.visibility === 'hidden') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const out = [];
+  for (const el of document.querySelectorAll(selector)) {
+    if (!visible(el)) continue;
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const label = el.id || el.getAttribute('aria-label') ||
+      (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40) ||
+      String(el.className || el.tagName);
+    out.push({label, tag: el.tagName.toLowerCase(), cls: String(el.className || ''),
+              display: s.display, width: r.width, height: r.height,
+              inline: s.display === 'inline',
+              insideParagraph: !!el.closest('p, article p, .gs-guide-links')});
+  }
+  return out;
+}"""
+    results = {}
+    for label, width, height, dpr, scheme, touch in [
+        ("390x844-light-touch", 390, 844, 1, "light", True),
+        ("390x844-dark-touch", 390, 844, 1, "dark", True),
+        ("720x450-dpr2", 720, 450, 2, "light", False),
+        ("1440x900-light", 1440, 900, 1, "light", False),
+        ("1440x900-dark", 1440, 900, 1, "dark", False),
+        ("1920x1080-dpr2", 1920, 1080, 2, "light", False),
+    ]:
+        context = browser.new_context(
+            viewport={"width": width, "height": height},
+            screen={"width": 1440 if label.startswith("720") else width,
+                    "height": 900 if label.startswith("720") else height},
+            device_scale_factor=dpr,
+            color_scheme=scheme,
+            has_touch=touch,
+            is_mobile=touch,
+        )
+        errors = []
+        page = attached_page(context, errors)
+        page.set_default_timeout(4000)
+        try:
+            goto_home(page, origin)
+            page.locator(".gs-triplet-details > summary").click()
+            expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+            items = page.evaluate(script, selector)
+            assert items, (label, "no standalone CTAs found")
+            issues = []
+            for item in items:
+                minimum = 44 if touch else 24
+                if item["inline"]:
+                    issues.append((item["label"], "inline display", item))
+                if item["height"] < minimum - 0.05 or item["width"] < minimum - 0.05:
+                    issues.append((item["label"], f"below {minimum}px", item))
+            assert not issues, (label, issues[:12])
+            results[label] = {
+                "count": len(items),
+                "minimumHard": min(min(i["width"], i["height"]) for i in items),
+                "minimumHeight": min(i["height"] for i in items),
+                "minimumWidth": min(i["width"] for i in items),
+                "inlineCount": sum(1 for i in items if i["inline"]),
+                "insideParagraphCount": sum(1 for i in items if i["insideParagraph"]),
+                "items": [
+                    {"label": i["label"], "display": i["display"],
+                     "width": round(i["width"], 2), "height": round(i["height"], 2)}
+                    for i in items
+                ],
+            }
+            assert not errors, (label, errors)
+        finally:
+            context.close()
+    report["standalone_ctas"] = results
+
+
+def test_touch_edges(browser, origin, out, report):
+    """Actual touch inner edges, gap midpoints, and outer snap classification."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        screen={"width": 390, "height": 844},
+        device_scale_factor=1,
+        color_scheme="light",
+        has_touch=True,
+        is_mobile=True,
+    )
+    errors = []
+    page = attached_page(context, errors)
+    page.set_default_timeout(4000)
+    report_data = {"inner": [], "gaps": [], "outer": [], "mouseOuter": None}
+
+    def open_details():
+        page.goto(origin + "/")
+        page.evaluate("document.fonts.ready")
+        page.locator(".gs-triplet-details > summary").click()
+        expect(page.locator(".gs-triplet-details")).to_have_attribute("open", "")
+
+    try:
+        # Actual taps 2px inside all four edges of every protocol action.
+        for index in range(9):
+            for edge in ("left", "right", "top", "bottom"):
+                open_details()
+                link = page.locator(".gs-protocol-action").nth(index)
+                link.evaluate("e => e.scrollIntoView({block:'center', inline:'center'})")
+                aria = link.get_attribute("aria-label")
+                href = link.get_attribute("href")
+                box = link.bounding_box()
+                x = box["x"] + (2 if edge == "left" else box["width"] - 2 if edge == "right" else box["width"] / 2)
+                y = box["y"] + (2 if edge == "top" else box["height"] - 2 if edge == "bottom" else box["height"] / 2)
+                dom = page.evaluate(
+                    "([x,y]) => { const e = document.elementFromPoint(x,y);"
+                    " const a = e && e.closest('a'); return a ? a.getAttribute('href') : null; }",
+                    [x, y],
+                )
+                assert dom == href, ("inner edge dom miss", aria, edge, dom, href, box)
+                page.touchscreen.tap(x, y)
+                page.wait_for_function("u => location.search === u", arg=href, timeout=5000)
+                report_data["inner"].append(
+                    {"aria": aria, "edge": edge, "href": href, "ok": True}
+                )
+
+        # Gap midpoints between neighboring actions stay on the home page.
+        for group_index in range(3):
+            open_details()
+            group = page.locator(".gs-protocol-group").nth(group_index)
+            group.evaluate("e => e.scrollIntoView({block:'center'})")
+            boxes = group.locator(".gs-protocol-action").evaluate_all(
+                "els => els.map(e => { const r = e.getBoundingClientRect();"
+                " return {href: e.getAttribute('href'), aria: e.getAttribute('aria-label'),"
+                " left: r.left, right: r.right, top: r.top, bottom: r.bottom}; })"
+            )
+            for a, b in zip(boxes, boxes[1:]):
+                same_row = min(a["bottom"], b["bottom"]) - max(a["top"], b["top"]) > 0
+                if same_row:
+                    x = (a["right"] + b["left"]) / 2
+                    y = (max(a["top"], b["top"]) + min(a["bottom"], b["bottom"])) / 2
+                else:
+                    x = (max(a["left"], b["left"]) + min(a["right"], b["right"])) / 2
+                    y = (a["bottom"] + b["top"]) / 2
+                dom = page.evaluate(
+                    "([x,y]) => { const e = document.elementFromPoint(x,y);"
+                    " const a = e && e.closest('a'); return a ? a.getAttribute('href') : null; }",
+                    [x, y],
+                )
+                assert dom is None, ("gap DOM anchor", group_index, a, b, dom, x, y)
+                page.touchscreen.tap(x, y)
+                page.wait_for_timeout(300)
+                assert page.url == origin + "/", ("gap tap navigated", a, b, page.url)
+                assert page.locator(".gs-triplet-details").get_attribute("open") is not None
+                report_data["gaps"].append(
+                    {"between": [a["aria"], b["aria"]], "xy": [round(x, 2), round(y, 2)],
+                     "domAnchor": dom, "navigated": False}
+                )
+
+        # Outer adjacent points: elementFromPoint has no link (no DOM cross-talk);
+        # real touch may snap to the nearest link by browser adjustment.
+        for index in range(9):
+            for name in ("bottom+2", "left-2", "right+2", "right+6"):
+                open_details()
+                link = page.locator(".gs-protocol-action").nth(index)
+                link.evaluate("e => e.scrollIntoView({block:'center', inline:'center'})")
+                boxes = page.locator(".gs-protocol-action").evaluate_all(
+                    "els => els.map(e => { const r = e.getBoundingClientRect();"
+                    " return {href: e.getAttribute('href'), aria: e.getAttribute('aria-label'),"
+                    " left: r.left, right: r.right, top: r.top, bottom: r.bottom}; })"
+                )
+                current = boxes[index]
+                prev_box = boxes[index - 1] if index > 0 else None
+                next_box = boxes[index + 1] if index + 1 < len(boxes) else None
+                same_row_prev = bool(prev_box) and abs(prev_box["top"] - current["top"]) < 4
+                same_row_next = bool(next_box) and abs(next_box["top"] - current["top"]) < 4
+                cy = (current["top"] + current["bottom"]) / 2
+                if name == "bottom+2":
+                    x, y = (current["left"] + current["right"]) / 2, current["bottom"] + 2
+                elif name == "left-2" and same_row_prev:
+                    x, y = current["left"] - 2, cy
+                elif name == "right+2" and same_row_next:
+                    x, y = current["right"] + 2, cy
+                elif name == "right+6" and same_row_next:
+                    x, y = current["right"] + 6, cy
+                else:
+                    continue
+                assert 0 <= x <= 390 and 0 <= y <= 844, ("outer point offscreen", name, x, y)
+                dom = page.evaluate(
+                    "([x,y]) => { const e = document.elementFromPoint(x,y);"
+                    " const a = e && e.closest('a'); return a ? a.getAttribute('href') : null; }",
+                    [x, y],
+                )
+                assert dom is None, ("outer DOM cross-talk", index, name, dom, x, y)
+
+                def rect_distance(rect):
+                    dx = max(rect["left"] - x, 0, x - rect["right"])
+                    dy = max(rect["top"] - y, 0, y - rect["bottom"])
+                    return math.hypot(dx, dy)
+
+                nearest = min(boxes, key=rect_distance)
+                page.touchscreen.tap(x, y)
+                page.wait_for_timeout(350)
+                actual = page.evaluate("location.search")
+                if actual == "":
+                    classification = "no-activation"
+                elif actual == nearest["href"]:
+                    classification = "browser-snap-nearest"
+                else:
+                    raise AssertionError(
+                        ("true cross-link", index, name, current["aria"],
+                         nearest["aria"], actual, x, y)
+                    )
+                report_data["outer"].append(
+                    {"aria": current["aria"], "point": name,
+                     "xy": [round(x, 2), round(y, 2)], "domAnchor": dom,
+                     "nearest": nearest["aria"], "actual": actual,
+                     "classification": classification}
+                )
+
+        # Same outer point with a mouse click stays on the page (DOM has no
+        # link); the touch navigation above is browser touch adjustment only.
+        open_details()
+        link = page.locator(".gs-protocol-action").first
+        link.evaluate("e => e.scrollIntoView({block:'center', inline:'center'})")
+        box = link.bounding_box()
+        mx, my = box["x"] + box["width"] / 2, box["y"] + box["height"] + 2
+        page.mouse.click(mx, my)
+        page.wait_for_timeout(250)
+        assert page.evaluate("location.search") == "", ("mouse outer navigated", page.url)
+        report_data["mouseOuter"] = {
+            "xy": [round(mx, 2), round(my, 2)],
+            "url": page.url,
+        }
+        assert not errors, errors
+    finally:
+        context.close()
+    report_data["summary"] = {
+        "innerTaps": len(report_data["inner"]),
+        "gapMidpoints": len(report_data["gaps"]),
+        "outerPoints": len(report_data["outer"]),
+        "outerClasses": {
+            cls: sum(1 for row in report_data["outer"] if row["classification"] == cls)
+            for cls in ("browser-snap-nearest", "no-activation", "true cross-link")
+        },
+    }
+    report["touch_edges"] = report_data
+
+
 TESTS = [
     ("layout", check_card_layout),
     ("fold", check_home_fold),
@@ -1187,6 +2012,12 @@ TESTS = [
     ("menu", test_menu_behavior),
     ("contrast", test_header_contrast),
     ("sizes", test_page_actionable_sizes),
+    ("menu-focus", test_menu_focus_exit),
+    ("triplet-order", test_triplet_order_and_resize),
+    ("desktop-grid", test_desktop_grid),
+    ("routes", test_all_routes),
+    ("cta", test_standalone_cta_sizes),
+    ("touch", test_touch_edges),
 ]
 
 

@@ -818,6 +818,7 @@ html:has(main.gs-home) {
 
 .gs-home .gs-card-moving {
   order: 5;
+  grid-column: span 3;
 }
 
 .gs-home .gs-card-crowding {

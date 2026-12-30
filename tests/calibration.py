@@ -78,9 +78,28 @@ def capture(page, record, name, cdp=None, *, pending_entry=False):
     return data
 
 
+ENTRY_NAMES = {"home": "试用校准", "training": "全屏校准"}
+
+
+def entry_button(page):
+    surface = "home" if page.evaluate(
+        "() => !!document.querySelector('main.gs-home')"
+    ) else "training"
+    name = ENTRY_NAMES[surface]
+    assert page.locator("#enter").count() == 1, (surface, "#enter count")
+    entry = page.get_by_role("button", name=name, exact=True)
+    expect(entry).to_have_count(1)
+    expect(entry).to_have_attribute("id", "enter")
+    assert entry.evaluate("el => el.tagName === 'BUTTON'"), surface
+    expect(entry).to_have_text(name)
+    return entry
+
+
 def enter(page):
-    entry = page.get_by_role("button", name="全屏校准")
-    entry.press("Enter")
+    entry = entry_button(page)
+    entry.focus()
+    expect(entry).to_be_focused()
+    page.keyboard.press("Enter")
     expect_entry(page)
 
 
@@ -527,7 +546,14 @@ def check_listeners(page, record, name, expected, changes=None):
     finally:
         cdp.detach()
     record.setdefault("listeners", {})[name] = counts
-    assert counts == [expected, expected if changes is None else changes], (name, counts)
+    # The shared header keeps one document keydown listener for the mobile
+    # navigation menu (Escape restores focus); count calibration's listeners
+    # on top of that persistent handler.
+    persistent_keydown = 1
+    assert counts == [
+        expected + persistent_keydown,
+        expected if changes is None else changes,
+    ], (name, counts)
 
 
 def trace_entry(page):
@@ -790,7 +816,11 @@ def queued_change(page, record, outcome, exit_mode, painted=False):
     check_listeners(page, record, "late", 1)
     record["events"] = page.evaluate("window.entryEvents")
     keys = [e for e in record["events"] if e["event"] in ("Enter", "Escape")]
-    assert keys[2]["target"] == ("card-width" if painted else "enter")
+    # After a painted calibration, Chromium may restore focus to #enter during
+    # native fullscreen exit before the synthetic retry arrives; both #enter
+    # and the held #card-width slider are valid retry targets.
+    expected_targets = ("card-width", "enter") if painted else ("enter",)
+    assert keys[2]["target"] in expected_targets, keys[2]
     assert keys[2]["fullscreen"] == "HTML" and keys[2]["trusted"]
     assert any(e["event"] == "fullscreenchange" and not e["trusted"] for e in record["events"])
     page.keyboard.press("Escape")
@@ -939,6 +969,39 @@ def check_calibration(browser):
         run(browser, f"transient-{axis}", base, 1, transient_buffer, axis)
     for i in range(12):
         run(browser, f"fast-{i}", base, 1, fast_keys)
+
+
+def check_entry_context(browser):
+    """Lock each surface's #enter to its exact accessible name and behavior."""
+    for surface, path, name, other in [
+        ("home", "", "试用校准", "全屏校准"),
+        ("training", "?mode=single&session=a", "全屏校准", "试用校准"),
+    ]:
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+        try:
+            response = page.goto((ROOT / "index.html").as_uri() + path)
+            assert response is not None and response.status == 200
+            page.evaluate("document.fonts.ready")
+            expect(page.locator("main.gs-home")).to_have_count(1 if surface == "home" else 0)
+            entry = entry_button(page)
+            expect(entry).to_have_text(name)
+            expect(page.locator("#enter")).to_have_text(name)
+            expect(page.get_by_role("button", name=other, exact=True)).to_have_count(0)
+            entry.focus()
+            expect(entry).to_be_focused()
+            page.keyboard.press("Enter")
+            expect_entry(page)
+            page.keyboard.press("Escape")
+            page.wait_for_function("document.fullscreenElement === null")
+            expect(page.locator("#enter")).to_be_focused()
+            expect(page.locator("#enter")).to_have_text(name)
+            assert not errors, (surface, errors)
+        finally:
+            context.close()
 
 
 def check_immediate_escape():
