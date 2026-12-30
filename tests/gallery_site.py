@@ -60,6 +60,7 @@ LAB_ROUTES = {
 }
 
 EXPECTED_VISIBLE_IMAGES = 15
+EXPECTED_MANIFEST_ASSETS = 17
 
 MIME_OVERRIDES = {
     ".js": "text/javascript; charset=utf-8",
@@ -88,6 +89,57 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def check_content_contracts(html: str) -> None:
+    section_order = ["gabor", "experiments", "identity", "figures", "explore"]
+    positions = []
+    for section_id in section_order:
+        marker = f'<section id="{section_id}"'
+        position = html.find(marker)
+        if position < 0:
+            raise GalleryFailure(f"missing section {section_id}")
+        positions.append(position)
+    if positions != sorted(positions):
+        raise GalleryFailure(
+            "content order must place science before identity covers: "
+            + repr(section_order)
+        )
+    if html.count("<h1") != 1 or 'id="hero-title"' not in html:
+        raise GalleryFailure("gallery must have one Chinese hero heading")
+    if "h1-en" in html or "开始浏览" in html:
+        raise GalleryFailure("duplicate bilingual hero title or old CTA remains")
+    if 'href="#gabor">看 Gabor 如何生成' not in html:
+        raise GalleryFailure("hero must link directly to #gabor")
+    required = [
+        "从水平向右逆时针计，条纹与它垂直",
+        'transform="rotate(-30 240.5 240.5)"',
+        "包络长轴朝右上",
+        "三图固定间距，6 cpd",
+        "按测试条件等距",
+        "对数刻度",
+        "水平偏移时参考上下排列",
+        "垂直偏移时参考左右排列",
+        "向左 / 向下按 ← 或 1，向右 / 向上按 → 或 2",
+        "两段各显示一枚 Gabor",
+    ]
+    for needle in required:
+        if needle not in html:
+            raise GalleryFailure(f"missing required corrected copy/markup: {needle}")
+    forbidden = [
+        'transform="rotate(30 240.5 240.5)"',
+        "两侧参考固定",
+        "1AFC",
+        "整体误差随试次下降",
+        "整体误差下降",
+        "提高估计率与 RMSE",
+        "每次呈现一枚清晰、一枚更淡",
+        "双对数折线图",
+        "双对数纵轴",
+    ]
+    for needle in forbidden:
+        if needle in html:
+            raise GalleryFailure(f"stale incorrect copy/markup remains: {needle}")
+
+
 def check_gallery_tree(repo: Path) -> dict:
     gallery = repo / "gallery"
     index = gallery / "index.html"
@@ -107,6 +159,11 @@ def check_gallery_tree(repo: Path) -> dict:
     assets = manifest.get("assets", [])
     if not assets:
         raise GalleryFailure("manifest has no assets")
+    if len(assets) != EXPECTED_MANIFEST_ASSETS:
+        raise GalleryFailure(
+            f"expected {EXPECTED_MANIFEST_ASSETS} manifest assets, found {len(assets)}"
+        )
+    check_content_contracts(html)
     listed: set[str] = set()
     for entry in assets:
         relative = entry["path"]
@@ -785,11 +842,30 @@ def capture_viewport(browser, gallery_url, name, *, viewport, dpr, scheme, monit
         page.evaluate("() => { scrollTo(0, 0); }")
         page.wait_for_timeout(120)
         shot(page, screenshots, f"{name}-hero")
-        if viewport["width"] >= 1000:
-            jump(page, "#gabor")
-            shot(page, screenshots, f"{name}-gabor")
-            jump(page, "#figures")
-            shot(page, screenshots, f"{name}-figures")
+        jump(page, "#gabor")
+        shot(page, screenshots, f"{name}-gabor")
+        page.locator('label[for="plate-c"]').click()
+        page.wait_for_function(
+            """() => {
+              const img = document.querySelector('.plate-c img');
+              return img && img.complete && img.naturalWidth === 481;
+            }"""
+        )
+        page.wait_for_timeout(220)
+        shot(page, screenshots, f"{name}-gabor-30deg")
+        page.locator('label[for="plate-a"]').click()
+        page.wait_for_function(
+            """() => {
+              const img = document.querySelector('.plate-a img');
+              return img && img.complete && img.naturalWidth === 481;
+            }"""
+        )
+        jump(page, "#experiments")
+        shot(page, screenshots, f"{name}-experiments")
+        jump(page, "#identity")
+        shot(page, screenshots, f"{name}-identity")
+        jump(page, "#figures")
+        shot(page, screenshots, f"{name}-figures")
         monitor.assert_clean()
         return {
             "metrics": metrics,
@@ -797,6 +873,618 @@ def capture_viewport(browser, gallery_url, name, *, viewport, dpr, scheme, monit
             "responses": len(monitor.responses),
             "images": len(images),
         }
+    finally:
+        context.close()
+
+
+def check_content_in_dom(page):
+    alpha = page.evaluate(
+        """() => Array.from(document.querySelectorAll('main > section')).map(s => s.id || 'hero')"""
+    )
+    if alpha[:4] != ["hero", "gabor", "experiments", "identity"]:
+        raise GalleryFailure(f"science content must lead the page: {alpha}")
+    hero_cta = page.locator(".hero-actions .button.primary")
+    if " ".join(hero_cta.inner_text().split()) != "看 Gabor 如何生成 ↓":
+        raise GalleryFailure(f"unexpected hero CTA text: {hero_cta.inner_text()!r}")
+    if hero_cta.get_attribute("href") != "#gabor":
+        raise GalleryFailure("hero CTA does not target #gabor")
+    title = page.locator("#hero-title")
+    if title.count() != 1 or title.inner_text().strip() != "视觉科学画廊":
+        raise GalleryFailure("hero title must be the single Chinese heading")
+
+    robust = page.locator("article[aria-labelledby='fig-robust-title']")
+    robust_text = robust.inner_text()
+    for needle in [
+        "79%", "95.5%", "99.5%", "0.0667", "0.0623", "0.0420",
+        "尚未结束", "曲线有波动",
+    ]:
+        if needle not in robust_text:
+            raise GalleryFailure(f"FIG.04 body missing {needle!r}")
+    for bad in ["整体误差", "提高估计率与 RMSE"]:
+        if bad in robust_text:
+            raise GalleryFailure(f"FIG.04 body still claims {bad!r}")
+    robust_trigger = page.locator(
+        '[data-lightbox][data-group="figures"]'
+    ).nth(3)
+    robust_data = robust_trigger.evaluate(
+        """el => ({
+          desc: el.dataset.desc || '',
+          alt: el.dataset.alt || '',
+          imgAlt: el.querySelector('img') ? el.querySelector('img').alt : '',
+        })"""
+    )
+    for key in ("desc", "alt", "imgAlt"):
+        text = robust_data[key]
+        rate_needles = (
+            ["79%", "95.5%", "99.5%"]
+            if key == "desc"
+            else ["79.0%", "95.5%", "99.5%", "158/200", "199/200"]
+        )
+        for needle in rate_needles + ["0.0667", "0.0623", "0.0420", "尚未结束"]:
+            if needle not in text:
+                raise GalleryFailure(f"FIG.04 {key} missing {needle!r}")
+        for bad in ["整体误差", "提高估计率与 RMSE"]:
+            if bad in text:
+                raise GalleryFailure(f"FIG.04 {key} still claims {bad!r}")
+
+    bench_text = page.locator(
+        "article[aria-labelledby='fig-bench-title']"
+    ).inner_text()
+    for needle in ["按测试条件等距", "对数刻度", "微秒", "只有耗时纵轴取对数"]:
+        if needle not in bench_text:
+            raise GalleryFailure(f"FIG.06 body missing {needle!r}")
+    if "双对数" in bench_text:
+        raise GalleryFailure("FIG.06 must not describe both axes as logarithmic")
+    bench_data = page.locator(
+        '[data-lightbox][data-group="figures"]'
+    ).nth(5).evaluate(
+        """el => ({
+          desc: el.dataset.desc || '',
+          alt: el.dataset.alt || '',
+          imgAlt: el.querySelector('img') ? el.querySelector('img').alt : '',
+        })"""
+    )
+    for key in ("desc", "alt", "imgAlt"):
+        text = bench_data[key]
+        for needle in ["按测试条件等距", "对数刻度", "微秒"]:
+            if needle not in text:
+                raise GalleryFailure(f"FIG.06 {key} missing {needle!r}")
+        if "双对数" in text:
+            raise GalleryFailure(f"FIG.06 {key} must not say dual-log axes")
+
+    moving_text = page.locator(
+        "article[aria-labelledby='exp-moving-title']"
+    ).inner_text()
+    for needle in [
+        "单时段", "二选一", "水平偏移时参考上下排列", "垂直偏移时参考左右排列",
+        "向左 / 向下按 ← 或 1", "向右 / 向上按 → 或 2",
+    ]:
+        if needle not in moving_text:
+            raise GalleryFailure(f"moving exhibit missing {needle!r}")
+    for bad in ["1AFC", "两侧参考固定"]:
+        if bad in moving_text:
+            raise GalleryFailure(f"moving exhibit still says {bad!r}")
+
+    clear_text = page.locator(
+        "article[aria-labelledby='exp-clear-title']"
+    ).inner_text()
+    if "两段各显示一枚 Gabor" not in clear_text:
+        raise GalleryFailure("clear exhibit must describe two sequential intervals")
+    if "每次呈现一枚清晰、一枚更淡" in clear_text:
+        raise GalleryFailure("clear exhibit still uses the misleading simultaneous phrase")
+
+    trend_text = page.locator(
+        "article[aria-labelledby='fig-trend-title']"
+    ).inner_text()
+    for needle in [
+        "三图固定间距", "6 cpd", "同组两次合成完整实验会话",
+        "0.34641", "0.387298", "UTC",
+    ]:
+        if needle not in trend_text:
+            raise GalleryFailure(f"FIG.05 body missing {needle!r}")
+    trend_data = page.locator(
+        '[data-lightbox][data-group="figures"]'
+    ).nth(4).evaluate(
+        """el => ({
+          desc: el.dataset.desc || '',
+          alt: el.dataset.alt || '',
+          imgAlt: el.querySelector('img') ? el.querySelector('img').alt : '',
+        })"""
+    )
+    for key in ("desc", "alt", "imgAlt"):
+        text = trend_data[key]
+        for needle in [
+            "三图固定间距", "6 cpd", "同组两次合成完整实验会话",
+            "0.34641", "0.387298", "UTC",
+        ]:
+            if needle not in text:
+                raise GalleryFailure(f"FIG.05 {key} missing {needle!r}")
+    legend_text = page.locator(
+        "article[aria-labelledby='fig-weibull-title']"
+    ).inner_text()
+    for needle in ["baseline", "shallow", "steep", "4AFC", "lapse"]:
+        if needle not in legend_text:
+            raise GalleryFailure(f"FIG.01 legend correspondence missing {needle!r}")
+
+
+def check_gabor_plates(page):
+    for key in ("a", "b", "c"):
+        page.locator(f'label[for="plate-{key}"]').click()
+        page.wait_for_function(
+            """key => {
+              const img = document.querySelector('.plate-' + key + ' img');
+              return img && img.complete && img.naturalWidth === 481;
+            }""",
+            arg=key,
+        )
+        page.wait_for_timeout(60)
+    plates = page.evaluate(
+        """() => ['a', 'b', 'c'].map(key => {
+          const fig = document.querySelector('.plate-' + key);
+          const img = fig.querySelector('.gabor-img');
+          const ellipse = fig.querySelector('.gabor-overlay ellipse');
+          const circle = fig.querySelector('.gabor-overlay circle');
+          return {
+            src: img.getAttribute('src'),
+            alt: img.alt,
+            caption: fig.querySelector('figcaption').innerText,
+            transform: ellipse.getAttribute('transform'),
+            ellipseCx: ellipse.getAttribute('cx'),
+            ellipseCy: ellipse.getAttribute('cy'),
+            circleCx: circle.getAttribute('cx'),
+            circleCy: circle.getAttribute('cy'),
+            width: img.naturalWidth,
+            height: img.naturalHeight,
+            complete: img.complete,
+          };
+        })"""
+    )
+    expected = [
+        ("assets/gabor/science-gabor-2cpd-0deg.png", "rotate(0 240.5 240.5)", "垂直条纹"),
+        ("assets/gabor/science-gabor-4cpd-90deg.png", "rotate(90 240.5 240.5)", "水平条纹"),
+        ("assets/gabor/science-gabor-2p5cpd-30deg.png", "rotate(-30 240.5 240.5)", "朝向右上"),
+    ]
+    for plate, (src, transform, alt_needle) in zip(plates, expected):
+        if plate["src"] != src:
+            raise GalleryFailure(f"unexpected Gabor plate src: {plate['src']}")
+        if plate["transform"] != transform:
+            raise GalleryFailure(
+                f"Gabor plate {src} overlay transform is {plate['transform']!r}, "
+                f"expected {transform!r}"
+            )
+        if plate["ellipseCx"] != "240.5" or plate["ellipseCy"] != "240.5":
+            raise GalleryFailure(f"Gabor plate {src} ellipse centre moved")
+        if plate["circleCx"] != "240.5" or plate["circleCy"] != "240.5":
+            raise GalleryFailure(f"Gabor plate {src} centre marker moved")
+        if alt_needle not in plate["alt"]:
+            raise GalleryFailure(f"Gabor plate {src} alt missing {alt_needle!r}")
+        if "载波名义对比度 0.40" not in plate["caption"]:
+            raise GalleryFailure(f"Gabor plate {src} caption lacks carrier contrast")
+        if not plate["complete"] or plate["width"] != 481 or plate["height"] != 481:
+            raise GalleryFailure(f"Gabor plate {src} failed to load 481x481")
+    if "空间频率向量" not in plates[2]["alt"]:
+        raise GalleryFailure("30° plate alt must state the frequency-vector direction")
+    if "中心圆点仍在 (0°, 0°)" not in plates[2]["alt"]:
+        raise GalleryFailure("30° plate alt must state the centre does not move")
+    if "从水平向右逆时针计，条纹与它垂直" not in page.locator(".anatomy-list").inner_text():
+        raise GalleryFailure("anatomy list lacks the corrected direction definition")
+    page.locator('label[for="plate-a"]').click()
+    page.wait_for_function(
+        """() => {
+          const img = document.querySelector('.plate-a img');
+          return img && img.complete && img.naturalWidth === 481;
+        }"""
+    )
+
+
+def verify_lightbox_caption_sync(page, screenshots=None):
+    groups = [("identity", 3), ("experiments", 5), ("figures", 6)]
+    for group, expected_count in groups:
+        triggers = page.locator(f'[data-lightbox][data-group="{group}"]')
+        if triggers.count() != expected_count:
+            raise GalleryFailure(
+                f"group {group} has {triggers.count()} triggers, expected {expected_count}"
+            )
+        items = page.evaluate(
+            """group => Array.from(document.querySelectorAll('[data-lightbox]'))
+              .filter(el => (el.dataset.group || '') === group)
+              .map(el => ({
+                src: el.dataset.src || '',
+                original: el.dataset.original || '',
+                download: el.dataset.download || '',
+                filename: el.dataset.filename || '',
+                title: el.dataset.title || '',
+                desc: el.dataset.desc || '',
+                alt: el.dataset.alt || '',
+                imgAlt: el.querySelector('img') ? el.querySelector('img').alt : '',
+              }))""",
+            group,
+        )
+        for item in items:
+            if not item["title"] or not item["desc"] or not item["alt"]:
+                raise GalleryFailure(f"lightbox metadata incomplete for {group}: {item}")
+            if item["alt"] != item["imgAlt"]:
+                raise GalleryFailure(
+                    f"data-alt and img alt differ for {item['src']}"
+                )
+        triggers.nth(0).focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("document.getElementById('lightbox').open")
+        for position, item in enumerate(items):
+            page.wait_for_function(
+                """src => {
+                  const img = document.getElementById('lightbox-image');
+                  return img.getAttribute('src') === src && img.complete && img.naturalWidth > 0;
+                }""",
+                arg=item["src"],
+            )
+            state = page.evaluate(
+                """() => ({
+                  src: document.getElementById('lightbox-image').getAttribute('src'),
+                  alt: document.getElementById('lightbox-image').alt,
+                  title: document.getElementById('lightbox-title').textContent,
+                  desc: document.getElementById('lightbox-desc').textContent,
+                  counter: document.getElementById('lightbox-counter').textContent.trim(),
+                  original: document.getElementById('lightbox-original').getAttribute('href'),
+                  download: document.getElementById('lightbox-download').getAttribute('href'),
+                  filename: document.getElementById('lightbox-download').getAttribute('download'),
+                })"""
+            )
+            expected = {
+                "src": item["src"],
+                "alt": item["alt"],
+                "title": item["title"],
+                "desc": item["desc"],
+                "counter": f"{position + 1} / {len(items)}",
+                "original": item["original"],
+                "download": item["download"],
+                "filename": item["filename"],
+            }
+            for key, value in expected.items():
+                if state[key] != value:
+                    raise GalleryFailure(
+                        f"lightbox {group}[{position}] {key} mismatch: "
+                        f"{state[key]!r} != {value!r}"
+                    )
+            if screenshots is not None:
+                shot(page, screenshots, f"lightbox-{group}-{position + 1}")
+            if position < len(items) - 1:
+                page.keyboard.press("ArrowRight")
+        page.keyboard.press("Escape")
+        page.wait_for_function("!document.getElementById('lightbox').open")
+        restored = page.evaluate(
+            """group => {
+              const active = document.activeElement;
+              const first = document.querySelector(`[data-lightbox][data-group="${group}"]`);
+              return Boolean(active && first && active === first);
+            }""",
+            group,
+        )
+        if not restored:
+            raise GalleryFailure(f"lightbox did not restore focus for group {group}")
+
+
+def lightbox_geometry(page):
+    return page.evaluate(
+        """() => {
+          const rect = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return {
+              left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+              width: r.width, height: r.height,
+            };
+          };
+          const wrap = document.getElementById('lightbox-image-wrap');
+          const img = document.getElementById('lightbox-image');
+          const cs = getComputedStyle(wrap);
+          return {
+            viewport: [innerWidth, innerHeight],
+            toolbar: rect('.lightbox-toolbar'),
+            wrap: rect('#lightbox-image-wrap'),
+            caption: rect('.lightbox-caption'),
+            image: rect('#lightbox-image'),
+            prev: rect('#lightbox-prev'),
+            next: rect('#lightbox-next'),
+            close: rect('#lightbox-close'),
+            fit: rect('#lightbox-zoom-fit'),
+            actual: rect('#lightbox-zoom-actual'),
+            top: rect('#lightbox-top'),
+            zoom: document.getElementById('lightbox').dataset.zoom,
+            fitPressed: document.getElementById('lightbox-zoom-fit').getAttribute('aria-pressed'),
+            actualPressed: document.getElementById('lightbox-zoom-actual').getAttribute('aria-pressed'),
+            wrapClient: [wrap.clientWidth, wrap.clientHeight],
+            wrapScroll: [wrap.scrollWidth, wrap.scrollHeight],
+            scrollPos: [wrap.scrollLeft, wrap.scrollTop],
+            padding: [
+              parseFloat(cs.paddingLeft), parseFloat(cs.paddingTop),
+              parseFloat(cs.paddingRight), parseFloat(cs.paddingBottom),
+            ],
+            natural: [img.naturalWidth, img.naturalHeight],
+            src: img.getAttribute('src'),
+          };
+        }"""
+    )
+
+
+def assert_toolbar_layout(state, label):
+    toolbar = state["toolbar"]
+    wrap = state["wrap"]
+    if toolbar["bottom"] > wrap["top"] + 1 or toolbar["top"] > wrap["top"] + 1:
+        raise GalleryFailure(
+            f"{label}: lightbox toolbar overlaps the canvas: "
+            f"toolbar={toolbar}, wrap={wrap}"
+        )
+    if wrap["width"] < 80 or wrap["height"] < 30:
+        raise GalleryFailure(f"{label}: lightbox canvas too small: {wrap}")
+    for key in ("prev", "next", "close", "fit", "actual", "top"):
+        button = state[key]
+        if button is None:
+            raise GalleryFailure(f"{label}: missing toolbar control {key}")
+        if button["width"] < 24 or button["height"] < 40:
+            raise GalleryFailure(f"{label}: toolbar control {key} too small: {button}")
+        if button["top"] < toolbar["top"] - 1 or button["bottom"] > toolbar["bottom"] + 1:
+            raise GalleryFailure(f"{label}: toolbar control {key} outside toolbar")
+        if button["right"] > toolbar["right"] + 1 or button["left"] < toolbar["left"] - 1:
+            raise GalleryFailure(f"{label}: toolbar control {key} clipped horizontally")
+        if button["bottom"] > wrap["top"] + 1:
+            raise GalleryFailure(f"{label}: control {key} overlaps canvas")
+
+
+def check_lightbox_zoom_and_scroll(browser, gallery_url, screenshots):
+    configurations = [
+        ("desktop", {"width": 1440, "height": 900}, 1, "fit"),
+        ("mobile", {"width": 390, "height": 844}, 1, "actual"),
+        ("zoom200", {"width": 720, "height": 450}, 2, "actual"),
+    ]
+    for label, viewport, dpr, expected_default in configurations:
+        context = browser.new_context(
+            viewport=viewport,
+            device_scale_factor=dpr,
+            color_scheme="light",
+            is_mobile=viewport["width"] <= 480,
+            has_touch=viewport["width"] <= 480,
+        )
+        try:
+            page = context.new_page()
+            monitor = Monitor(
+                f"http://127.0.0.1:{urlsplit(gallery_url).port}",
+                gallery_url,
+                f"lightbox-{label}",
+            )
+            monitor.attach(page)
+            load_gallery(page, gallery_url, monitor)
+            trigger = page.locator(
+                '[data-lightbox][data-group="figures"]'
+            ).nth(3)
+            trigger.scroll_into_view_if_needed()
+            trigger.focus()
+            page.keyboard.press("Enter")
+            page.wait_for_function("document.getElementById('lightbox').open")
+            page.wait_for_function(
+                """() => {
+                  const img = document.getElementById('lightbox-image');
+                  return img.complete && img.naturalWidth > 0
+                    && img.getAttribute('src').endsWith('staircase-robustness.svg');
+                }"""
+            )
+            state = lightbox_geometry(page)
+            if state["zoom"] != expected_default:
+                raise GalleryFailure(
+                    f"{label}: default zoom {state['zoom']!r}, "
+                    f"expected {expected_default!r}"
+                )
+            if (state["fitPressed"] == "true") != (expected_default == "fit"):
+                raise GalleryFailure(f"{label}: fit aria-pressed does not match default")
+            if (state["actualPressed"] == "true") != (expected_default == "actual"):
+                raise GalleryFailure(f"{label}: actual aria-pressed does not match default")
+            assert_toolbar_layout(state, label)
+            if state["image"]["top"] < state["wrap"]["top"] + state["padding"][1] - 1.5:
+                raise GalleryFailure(f"{label}: image top clipped at initial scroll")
+            if state["image"]["left"] < state["wrap"]["left"] + state["padding"][0] - 1.5:
+                raise GalleryFailure(f"{label}: image left clipped at initial scroll")
+            if screenshots is not None and expected_default == "actual":
+                shot(page, screenshots, f"lightbox-fig4-{label}-actual")
+            if screenshots is not None and expected_default == "fit":
+                shot(page, screenshots, f"lightbox-fig4-{label}-fit")
+
+            page.locator("#lightbox-zoom-fit").click()
+            page.wait_for_function(
+                "document.getElementById('lightbox').dataset.zoom === 'fit'"
+            )
+            fit_state = lightbox_geometry(page)
+            assert_toolbar_layout(fit_state, f"{label}-fit")
+            inner_width = (
+                fit_state["wrapClient"][0]
+                - fit_state["padding"][0]
+                - fit_state["padding"][2]
+            )
+            if fit_state["image"]["width"] > inner_width + 1.5:
+                raise GalleryFailure(
+                    f"{label}: fit image exceeds canvas width: "
+                    f"{fit_state['image']['width']} > {inner_width}"
+                )
+            if fit_state["fitPressed"] != "true" or fit_state["actualPressed"] != "false":
+                raise GalleryFailure(f"{label}: fit button state wrong")
+            if screenshots is not None and expected_default == "actual":
+                shot(page, screenshots, f"lightbox-fig4-{label}-fit")
+
+            page.locator("#lightbox-zoom-actual").click()
+            page.wait_for_function(
+                "document.getElementById('lightbox').dataset.zoom === 'actual'"
+            )
+            actual_state = lightbox_geometry(page)
+            assert_toolbar_layout(actual_state, f"{label}-actual")
+            if abs(actual_state["image"]["width"] - actual_state["natural"][0]) > 3:
+                raise GalleryFailure(
+                    f"{label}: actual size width {actual_state['image']['width']} "
+                    f"differs from natural {actual_state['natural'][0]}"
+                )
+            if actual_state["fitPressed"] != "false" or actual_state["actualPressed"] != "true":
+                raise GalleryFailure(f"{label}: actual button state wrong")
+            if screenshots is not None and label == "mobile":
+                shot(page, screenshots, f"lightbox-fig4-{label}-actual-top")
+
+            page.locator("#lightbox-image-wrap").focus()
+            page.keyboard.press("End")
+            page.wait_for_timeout(80)
+            page.keyboard.press("Home")
+            page.wait_for_timeout(80)
+            home_state = lightbox_geometry(page)
+            if home_state["scrollPos"][1] > 0.5:
+                raise GalleryFailure(
+                    f"{label}: Home did not return the scroll region to the top: "
+                    f"{home_state['scrollPos']}"
+                )
+            if home_state["image"]["top"] < home_state["wrap"]["top"] + home_state["padding"][1] - 1.5:
+                raise GalleryFailure(
+                    f"{label}: image top clipped after Home in the scroll region"
+                )
+
+            page.evaluate(
+                """() => {
+                  const wrap = document.getElementById('lightbox-image-wrap');
+                  wrap.scrollLeft = wrap.scrollWidth;
+                  wrap.scrollTop = wrap.scrollHeight;
+                }"""
+            )
+            page.wait_for_timeout(80)
+            bottom_state = lightbox_geometry(page)
+            if bottom_state["image"]["right"] > bottom_state["wrap"]["right"] + 1.5:
+                raise GalleryFailure(f"{label}: bottom/right corner unreachable horizontally")
+            if bottom_state["image"]["bottom"] > bottom_state["wrap"]["bottom"] + 1.5:
+                raise GalleryFailure(f"{label}: bottom corner unreachable vertically")
+            if screenshots is not None and label in ("mobile", "zoom200"):
+                shot(page, screenshots, f"lightbox-fig4-{label}-actual-bottom")
+
+            page.locator("#lightbox-top").click()
+            page.wait_for_timeout(80)
+            top_state = lightbox_geometry(page)
+            if top_state["scrollPos"] != [0, 0]:
+                raise GalleryFailure(
+                    f"{label}: top alignment did not reset scroll: {top_state['scrollPos']}"
+                )
+            if top_state["image"]["top"] < top_state["wrap"]["top"] + top_state["padding"][1] - 1.5:
+                raise GalleryFailure(f"{label}: top alignment still clips image top")
+
+            page.evaluate(
+                """() => {
+                  const wrap = document.getElementById('lightbox-image-wrap');
+                  wrap.scrollLeft = wrap.scrollWidth;
+                  wrap.scrollTop = wrap.scrollHeight;
+                }"""
+            )
+            page.wait_for_timeout(40)
+            page.keyboard.press("ArrowRight")
+            page.wait_for_function(
+                "document.getElementById('lightbox-image').getAttribute('src').endsWith('lab-history-trend.webp')"
+            )
+            page.wait_for_function(
+                """() => {
+                  const img = document.getElementById('lightbox-image');
+                  return img.complete && img.naturalWidth > 0;
+                }"""
+            )
+            switched = lightbox_geometry(page)
+            if switched["scrollPos"] != [0, 0]:
+                raise GalleryFailure(
+                    f"{label}: switching image did not reset scroll: {switched['scrollPos']}"
+                )
+            if switched["image"]["top"] < switched["wrap"]["top"] + switched["padding"][1] - 1.5:
+                raise GalleryFailure(f"{label}: switched image top is clipped")
+
+            page.locator("#lightbox-download").focus()
+            page.wait_for_timeout(60)
+            link_visibility = page.evaluate(
+                """() => {
+                  const link = document.getElementById('lightbox-download');
+                  const caption = document.querySelector('.lightbox-caption');
+                  const lr = link.getBoundingClientRect();
+                  const cr = caption.getBoundingClientRect();
+                  return {
+                    linkTop: lr.top, linkBottom: lr.bottom,
+                    capTop: cr.top, capBottom: cr.bottom,
+                    capScrollTop: caption.scrollTop, capScrollHeight: caption.scrollHeight,
+                    capClientHeight: caption.clientHeight,
+                    active: document.activeElement === link,
+                  };
+                }"""
+            )
+            if not link_visibility["active"]:
+                raise GalleryFailure(f"{label}: download link is not focusable")
+            if (
+                link_visibility["linkBottom"] > link_visibility["capBottom"] + 1
+                or link_visibility["linkTop"] < link_visibility["capTop"] - 1
+            ):
+                raise GalleryFailure(
+                    f"{label}: caption footnote link not scrolled into view: "
+                    f"{link_visibility}"
+                )
+
+            page.keyboard.press("Escape")
+            page.wait_for_function("!document.getElementById('lightbox').open")
+            restored = trigger.evaluate(
+                """el => document.activeElement === el"""
+            )
+            if not restored:
+                raise GalleryFailure(f"{label}: Escape did not restore trigger focus")
+            monitor.assert_clean()
+        finally:
+            context.close()
+
+
+def check_hero_direct_entry(browser, gallery_url, screenshots):
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        device_scale_factor=1,
+        color_scheme="light",
+        is_mobile=True,
+        has_touch=True,
+    )
+    try:
+        page = context.new_page()
+        monitor = Monitor(
+            f"http://127.0.0.1:{urlsplit(gallery_url).port}",
+            gallery_url,
+            "hero-mobile",
+        )
+        monitor.attach(page)
+        load_gallery(page, gallery_url, monitor)
+        order = page.evaluate(
+            """() => ({
+              gabor: document.getElementById('gabor').offsetTop,
+              experiments: document.getElementById('experiments').offsetTop,
+              identity: document.getElementById('identity').offsetTop,
+              figures: document.getElementById('figures').offsetTop,
+            })"""
+        )
+        if not (order["gabor"] < order["experiments"] < order["identity"] < order["figures"]):
+            raise GalleryFailure(f"unexpected section order offsets: {order}")
+        page.locator(".hero-actions .button.primary").click()
+        page.wait_for_timeout(220)
+        landed = page.evaluate(
+            """() => {
+              const gabor = document.getElementById('gabor').getBoundingClientRect();
+              const identity = document.getElementById('identity').getBoundingClientRect();
+              return {
+                gaborTop: gabor.top,
+                identityTop: identity.top,
+                viewport: innerHeight,
+                scrollY: scrollY,
+                identityOffset: document.getElementById('identity').offsetTop,
+              };
+            }"""
+        )
+        if not (0 <= landed["gaborTop"] <= 120):
+            raise GalleryFailure(f"hero CTA did not land on Gabor section: {landed}")
+        if landed["identityTop"] < landed["viewport"] * 0.8:
+            raise GalleryFailure(f"hero CTA landed with covers visible: {landed}")
+        if landed["scrollY"] >= landed["identityOffset"]:
+            raise GalleryFailure(f"hero CTA scrolled past covers: {landed}")
+        if screenshots is not None:
+            shot(page, screenshots, "mobile-hero-to-gabor")
+        monitor.assert_clean()
     finally:
         context.close()
 
@@ -852,7 +1540,10 @@ def main() -> int:
                     )
                     monitor.attach(page)
                     load_gallery(page, origin + gallery_url, monitor)
+                    check_content_in_dom(page)
+                    check_gabor_plates(page)
                     check_gallery_interactions(page, origin + gallery_url)
+                    verify_lightbox_caption_sync(page, args.screenshots)
                     monitor.assert_clean()
                     check_links(
                         page, origin + gallery_url, origin, prefix, monitor
@@ -939,6 +1630,18 @@ def main() -> int:
                         f"{result['requests']} requests)",
                         flush=True,
                     )
+
+                check_hero_direct_entry(
+                    browser, origin + gallery_url, args.screenshots
+                )
+                print("hero direct entry: ok (390px -> #gabor before covers)", flush=True)
+                check_lightbox_zoom_and_scroll(
+                    browser, origin + gallery_url, args.screenshots
+                )
+                report["checks"]["lightbox_zoom_scroll"] = {
+                    "viewports": ["desktop", "mobile", "zoom200"]
+                }
+                print("lightbox toolbar/zoom/scroll: ok (3 viewports)", flush=True)
 
                 # Render the actual Lab app through the gallery's relative links.
                 lab_report = browse_lab_routes(

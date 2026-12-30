@@ -66,6 +66,7 @@
   const triggers = Array.from(document.querySelectorAll('[data-lightbox]'));
   if (!triggers.length) return;
 
+  const imageWrap = document.getElementById('lightbox-image-wrap');
   const image = document.getElementById('lightbox-image');
   const title = document.getElementById('lightbox-title');
   const description = document.getElementById('lightbox-desc');
@@ -73,6 +74,9 @@
   const closeButton = document.getElementById('lightbox-close');
   const prevButton = document.getElementById('lightbox-prev');
   const nextButton = document.getElementById('lightbox-next');
+  const fitButton = document.getElementById('lightbox-zoom-fit');
+  const actualButton = document.getElementById('lightbox-zoom-actual');
+  const topButton = document.getElementById('lightbox-top');
   const originalLink = document.getElementById('lightbox-original');
   const downloadLink = document.getElementById('lightbox-download');
 
@@ -80,6 +84,30 @@
   let index = 0;
   let lastTrigger = null;
   let restoreFocus = true;
+
+  const resetScroll = () => {
+    if (!imageWrap) return;
+    imageWrap.scrollTop = 0;
+    imageWrap.scrollLeft = 0;
+  };
+
+  const defaultZoom = () => (
+    window.matchMedia && window.matchMedia('(max-width: 900px)').matches
+      ? 'actual'
+      : 'fit'
+  );
+
+  const setZoom = (mode, reset = true) => {
+    const next = mode === 'actual' ? 'actual' : 'fit';
+    dialog.dataset.zoom = next;
+    if (fitButton) {
+      fitButton.setAttribute('aria-pressed', next === 'fit' ? 'true' : 'false');
+    }
+    if (actualButton) {
+      actualButton.setAttribute('aria-pressed', next === 'actual' ? 'true' : 'false');
+    }
+    if (reset) resetScroll();
+  };
 
   const show = (position) => {
     const trigger = group[position];
@@ -110,10 +138,16 @@
     const multiple = group.length > 1;
     prevButton.hidden = !multiple;
     nextButton.hidden = !multiple;
+    resetScroll();
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(resetScroll);
+    }
   };
 
   const focusables = () => Array.from(
-    dialog.querySelectorAll('a[href], button:not([disabled])'),
+    dialog.querySelectorAll(
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
   ).filter((el) => !el.hidden && el.getClientRects().length > 0);
 
   const open = (trigger) => {
@@ -122,6 +156,7 @@
     const groupName = trigger.dataset.group || '';
     group = triggers.filter((item) => (item.dataset.group || '') === groupName);
     if (!group.includes(trigger)) group = [trigger];
+    setZoom(defaultZoom(), false);
     show(Math.max(0, group.indexOf(trigger)));
     if (typeof dialog.showModal === 'function') {
       if (!dialog.open) dialog.showModal();
@@ -132,6 +167,9 @@
     }
     root.classList.add('lightbox-open');
     closeButton.focus();
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(resetScroll);
+    }
   };
 
   const close = () => {
@@ -160,6 +198,9 @@
   closeButton.addEventListener('click', close);
   prevButton.addEventListener('click', () => step(-1));
   nextButton.addEventListener('click', () => step(1));
+  if (fitButton) fitButton.addEventListener('click', () => setZoom('fit'));
+  if (actualButton) actualButton.addEventListener('click', () => setZoom('actual'));
+  if (topButton) topButton.addEventListener('click', resetScroll);
 
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
@@ -194,6 +235,14 @@
       event.preventDefault();
       step(1);
       return;
+    }
+    if (event.key === 'Home' || event.key === 'End') {
+      const target = event.target;
+      if (imageWrap && (target === imageWrap || imageWrap.contains(target))) {
+        event.preventDefault();
+        imageWrap.scrollTop = event.key === 'Home' ? 0 : imageWrap.scrollHeight;
+        return;
+      }
     }
     if (event.key !== 'Tab') return;
     const items = focusables();
