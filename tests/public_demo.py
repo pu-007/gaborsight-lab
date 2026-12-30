@@ -50,10 +50,34 @@ SCIENCE_SHA = (
     '3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc'
 )
 ALLOWED_FILES = {
-    'index.html', 'lab.css', 'history.css', 'web.js', 'build-info.js',
+    'index.html', 'lab.css', 'history.css', 'home.css', 'web.js', 'build-info.js',
     'version.json', 'LICENSE', 'THIRD-PARTY.md',
     'third-party/rabbita-LICENSE.txt', 'third-party/science-LICENSE.txt',
 }
+
+HOME_ENTRY_HREFS = [
+    '?mode=single&session=a',
+    '?mode=triplet&protocol=contrast&session=a',
+    '?mode=triplet&protocol=spacing&session=a',
+    '?mode=triplet&protocol=control&session=a',
+    '?mode=triplet&protocol=contrast-full&session=a',
+    '?mode=triplet&protocol=spacing-full&session=a',
+    '?mode=triplet&protocol=control-full&session=a',
+    '?mode=clear&session=a',
+    '?mode=clear-full&session=a',
+    '?mode=moving&session=a',
+    '?mode=crowding&session=a',
+    '?mode=crowding-direction&session=a',
+    '?mode=single&session=a&configure=1',
+    '?mode=clear-full&session=a&configure=1',
+    '?mode=moving&session=a&configure=1',
+    '?mode=crowding&session=a&configure=1',
+    '?mode=crowding-direction&session=a&configure=1',
+    '?mode=triplet&protocol=contrast-full&session=a&configure=1',
+    '?mode=triplet&protocol=spacing-full&session=a&configure=1',
+    '?mode=triplet&protocol=control-full&session=a&configure=1',
+    '?mode=backup',
+]
 
 
 class SiteFailure(AssertionError):
@@ -287,7 +311,8 @@ def assert_site_files(base, public):
     assert '_build/' not in index
     assert 'src="/' not in index and 'href="/' not in index
     assert 'sourceMappingURL' not in index
-    for asset in ('lab.css', 'history.css', 'build-info.js', 'version.json',
+    for asset in ('lab.css', 'history.css', 'home.css', 'build-info.js',
+                  'version.json',
                   'LICENSE', 'THIRD-PARTY.md',
                   'third-party/rabbita-LICENSE.txt',
                   'third-party/science-LICENSE.txt'):
@@ -324,19 +349,28 @@ def assert_site_files(base, public):
 
 
 def assert_home(page, info, label='home'):
-    expect(page.locator('header strong')).to_have_text('GaborSight Lab')
-    expect(page.locator('h1')).to_be_visible()
+    expect(page.locator('.gs-site-header .gs-brand strong')).to_have_text(
+        'GaborSight Lab')
+    expect(page.locator('h1')).to_have_text('探索视觉感知')
+    expect(page.locator('.gs-subtitle')).to_contain_text(
+        '基于 MoonBit 的视觉心理物理实验平台')
+    primary = page.get_by_role('link', name='开始快速体验')
+    expect(primary).to_be_visible()
+    assert primary.get_attribute('href') == '?mode=single&session=a'
+    expect(page.get_by_role('link', name='浏览实验模式')).to_be_visible()
+    expect(page.locator('.gs-preview .field')).to_have_count(2)
+    expect(page.locator('#enter')).to_be_visible()
     guide = page.locator('.first-visit')
     expect(guide).to_be_visible()
     expect(guide.locator('h2')).to_have_text('第一次使用？')
     expect(guide).to_contain_text('不是医学诊断')
     expect(guide).to_contain_text('记录只保存在当前浏览器本地')
-    links = page.locator('.first-visit .quick-actions a')
-    expect(links).to_have_count(5)
+    assert guide.locator('.gs-step').count() == 3
+    links = page.locator('.first-visit .gs-guide-links a')
+    expect(links).to_have_count(3)
     names = links.all_inner_texts()
     assert names == [
-        '开始单图体验', '选择快速演示或完整流程', '查看历史与趋势',
-        '导入或导出备份', '使用说明（GitHub）',
+        '查看历史与趋势', '备份与恢复', '使用说明（GitHub）',
     ], names
     footer = page.locator('footer')
     expect(footer).to_contain_text('本应用不提供医学评估。')
@@ -347,7 +381,18 @@ def assert_home(page, info, label='home'):
     expect(footer).to_contain_text('使用说明')
     expect(footer).to_contain_text('第三方许可')
     expect(footer).to_contain_text('静态托管方可能保留服务器访问日志')
-    expect(page.locator('nav.training-entry a')).to_have_count(21)
+    cards = page.locator('.gs-mode-card')
+    expect(cards).to_have_count(5)
+    assert cards.locator('h3').all_inner_texts() == [
+        '单图检测', '三图实验', '清晰图像', '移图实验', '拥挤实验']
+    assert page.locator('.gs-mode-card .gs-btn-primary').count() == 5
+    expect(page.locator('.gs-site-header .gs-nav-desktop')).to_have_count(1)
+    expect(page.locator('.gs-site-header .gs-nav-menu')).to_have_count(1)
+    hrefs = set(page.evaluate(
+        "() => Array.from(document.querySelectorAll('a[href]'))"
+        ".map(a => a.getAttribute('href'))"))
+    for required in HOME_ENTRY_HREFS:
+        assert required in hrefs, (label, 'missing home entry', required)
     assert page.evaluate('document.activeElement === document.body')
     # Keyboard focus reaches the primary entry with a visible outline.
     for _ in range(40):
@@ -443,13 +488,13 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         assert response is not None and response.status == 200
         assert_home(page, info)
         shot(page, 'home-1440x900.png')
-        page.locator('.first-visit details summary').click()
+        page.locator('.first-visit details summary').first.click()
         assert page.locator('.first-visit details[open] li').count() == 5
         expect(page.locator('.first-visit')).to_contain_text('快速演示')
         shot(page, 'quick-start-open-1440x900.png')
 
         # Quick experience through the prominent link, mouse click navigation.
-        page.get_by_role('link', name='开始单图体验').click()
+        page.get_by_role('link', name='开始快速体验').click()
         expect(page).to_have_url(re.compile(r'mode=single&session=a'))
         expect(page.locator('#trial-session')).to_contain_text('单图训练')
         calibrate_with_validation(page)
@@ -480,7 +525,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
         expect(page.locator('#session-result')).to_contain_text('有效 7 次')
 
         # History center from the header link, refresh and back/forward.
-        page.get_by_role('link', name='历史中心').click()
+        page.get_by_role('link', name='历史记录').click()
         expect(page.locator('.history-page')).to_be_visible()
         expect(page.locator('h1')).to_contain_text('历史中心')
         total = int(page.locator('#history-summary-total').inner_text())
@@ -566,7 +611,7 @@ def full_flow(browser, base, info, monitor, shots_dir, temp):
     monitor.attach(page, 'config')
     try:
         goto(page, base)
-        page.get_by_role('link', name='选择快速演示或完整流程').click()
+        page.get_by_role('link', name='实验配置 · 单图检测').click()
         expect(page.locator('h1')).to_contain_text('实验配置 · 单图检测')
         page.locator('#cfg-preset-quick').click()
         expect(page.locator('#config-summary')).to_contain_text('快速演示')
@@ -691,7 +736,7 @@ def viewport_checks(browser, base, info, monitor, shots_dir):
             shot(page, f'home-{label}.png')
             if label == '390x844':
                 rects = page.evaluate("""() => Array.from(
-                    document.querySelectorAll('.first-visit .quick-actions a'))
+                    document.querySelectorAll('.gs-guide-links a, .gs-hero-actions a'))
                     .map(a => { const r = a.getBoundingClientRect();
                         return [r.left, r.right, r.width, r.height]; })""")
                 assert all(left >= -1 and right <= width + 1 and w > 1 and h > 1

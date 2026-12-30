@@ -311,7 +311,8 @@ def fallback(page, record):
     expect(page.locator("#restart")).to_be_in_viewport(ratio=1)
     page.keyboard.press("End")
     expect(page.locator("#result")).to_be_in_viewport(ratio=1)
-    page.wait_for_function("scrollY + innerHeight >= document.documentElement.scrollHeight - 1")
+    page.wait_for_function(
+        "scrollY + innerHeight >= document.documentElement.scrollHeight")
     capture(page, record, "scrolled")
     for control in ["confirm", "distance", "card-width", "exit"]:
         page.keyboard.press("Shift+Tab")
@@ -375,8 +376,10 @@ def slider_keys(page, record, settled):
         if (steps.length < 240) requestAnimationFrame(frame)
       })
     }""")
-    page.keyboard.press("Tab")
-    page.keyboard.press("Tab")
+    for _ in range(24):
+        if page.evaluate("document.activeElement.id") == "enter":
+            break
+        page.keyboard.press("Tab")
     expect(page.locator("#enter")).to_be_focused()
     page.keyboard.press("Enter")
     page.wait_for_function("document.activeElement.id === 'card-width'")
