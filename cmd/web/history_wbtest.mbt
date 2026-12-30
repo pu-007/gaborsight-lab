@@ -655,3 +655,40 @@ test "history detects corrupted checkpoints explicitly and axis scales are monot
   assert_true(history_axis_fraction(log_axis, 0.4) > 0.5)
   assert_eq(history_axis([0.0, 0.4], true).log, false)
 }
+
+///|
+test "trend table keeps group caption and scroll hint outside the scroll area" {
+  let group : TrendGroup = {
+    key: "g",
+    label: "单图训练 · 完整实验 · 2 cpd · Michelson 对比度 · 校准 4 mm",
+    caveat: "同协议、同配置、同单位、同频率与同校准条件可比；缺失阈值的记录不绘制。",
+    points: [
+      {
+        session_id: "single-a",
+        effective_time_ms: Some(1_700_000_000_000.0),
+        time_note: "实验结束时间（UTC）",
+        threshold: 0.282843,
+        unit: "michelson_ratio",
+        log10_sd: Some(0.21286),
+        status: CompletedStatus,
+        protocol_label: "单图训练",
+        condition_summary: "2 cpd",
+      },
+    ],
+  }
+  let html = history_trend_table(group).render_to_string()
+  assert_true(html.contains("id=\"trend-table-caption\""))
+  assert_true(html.contains("校准 4 mm"))
+  assert_true(html.contains("id=\"trend-table-hint\""))
+  assert_true(html.contains("横向滚动"))
+  assert_true(html.contains("Home / End"))
+  assert_true(html.contains("history-table-wrap history-table-wrap-scroll"))
+  assert_true(html.contains("tabindex=\"0\""))
+  assert_true(html.contains("role=\"group\""))
+  assert_true(html.contains("aria-describedby=\"trend-table-hint\""))
+  assert_true(html.contains("aria-labelledby=\"trend-table-caption\""))
+  assert_true(html.contains("history-trend-table"))
+  assert_true(html.contains("history-table-num"))
+  assert_true(html.contains("history-table-id"))
+  assert_false(html.contains("<caption"))
+}

@@ -2,34 +2,71 @@
 /// Focus the card-width slider while keeping the calibration card and its
 /// left/right edges on screen. In short viewports the browser's default
 /// centering scroll can push the card above the fold, so scroll minimally to
-/// the union of the card and slider instead.
-extern "js" fn focus_calibration_slider() =
-  #| () => {
+/// the union of the card and slider instead. The same scroll helper is also
+/// bound to native focus return and after re-render only when the slider
+/// still owns focus, so it never steals focus or changes calibration data.
+extern "js" fn calibration_scroll_union(focus : Bool) =
+  #| focus => {
   #|   const slider = document.getElementById('card-width');
   #|   if (!slider) return;
-  #|   slider.focus({preventScroll: true});
-  #|   const card = document.getElementById('card');
-  #|   const margin = 8;
-  #|   const vh = window.innerHeight;
-  #|   if (!card) {
-  #|     slider.scrollIntoView({block: 'nearest', inline: 'nearest'});
-  #|     return;
+  #|   const scrollUnion = () => {
+  #|     if (document.activeElement !== slider) return;
+  #|     const card = document.getElementById('card');
+  #|     const margin = 8;
+  #|     const vh = window.innerHeight;
+  #|     if (!card) {
+  #|       slider.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  #|       return;
+  #|     }
+  #|     const c = card.getBoundingClientRect();
+  #|     const s = slider.getBoundingClientRect();
+  #|     const top = Math.min(c.top, s.top);
+  #|     const bottom = Math.max(c.bottom, s.bottom);
+  #|     let delta = 0;
+  #|     if (bottom - top <= vh - 2 * margin) {
+  #|       if (top < margin) delta = top - margin;
+  #|       else if (bottom > vh - margin) delta = bottom - (vh - margin);
+  #|     } else if (s.bottom > vh - margin) {
+  #|       delta = s.bottom - (vh - margin);
+  #|     } else if (s.top < margin) {
+  #|       delta = s.top - margin;
+  #|     }
+  #|     if (delta !== 0) window.scrollBy(0, delta);
+  #|   };
+  #|   window.__gsCalibrationScrollUnion = scrollUnion;
+  #|   if (!window.__gsCalibrationUnionBound) {
+  #|     window.__gsCalibrationUnionBound = true;
+  #|     document.addEventListener('focusin', event => {
+  #|       const target = event.target;
+  #|       if (!target || target.id !== 'card-width') return;
+  #|       const later = () => {
+  #|         if (document.activeElement === target) {
+  #|           window.__gsCalibrationScrollUnion?.();
+  #|         }
+  #|       };
+  #|       requestAnimationFrame(() => requestAnimationFrame(later));
+  #|       setTimeout(later, 0);
+  #|     });
   #|   }
-  #|   const c = card.getBoundingClientRect();
-  #|   const s = slider.getBoundingClientRect();
-  #|   const top = Math.min(c.top, s.top);
-  #|   const bottom = Math.max(c.bottom, s.bottom);
-  #|   let delta = 0;
-  #|   if (bottom - top <= vh - 2 * margin) {
-  #|     if (top < margin) delta = top - margin;
-  #|     else if (bottom > vh - margin) delta = bottom - (vh - margin);
-  #|   } else if (s.bottom > vh - margin) {
-  #|     delta = s.bottom - (vh - margin);
-  #|   } else if (s.top < margin) {
-  #|     delta = s.top - margin;
+  #|   if (focus) {
+  #|     slider.focus({preventScroll: true});
+  #|     scrollUnion();
+  #|   } else if (document.activeElement === slider) {
+  #|     requestAnimationFrame(scrollUnion);
   #|   }
-  #|   if (delta !== 0) window.scrollBy(0, delta);
   #| }
+
+///|
+fn focus_calibration_slider() -> Unit {
+  calibration_scroll_union(true)
+}
+
+///|
+/// Scroll only, and only when the slider still owns focus after native focus
+/// scrolling or a calibration re-render. Never moves focus or edits state.
+fn keep_calibration_slider_in_view() -> Unit {
+  calibration_scroll_union(false)
+}
 
 ///|
 extern "js" fn focus_display_gate() =
@@ -88,6 +125,15 @@ extern "js" fn focus_history_after_exit() =
   #| }
 
 ///|
+fn display_buffer_gate(c : Calibration) -> (Int32, Int32)? {
+  match c.display {
+    Some(d) if d.usable() && (d.pixels_x < 512 || d.pixels_y < 512) =>
+      Some((d.pixels_x, d.pixels_y))
+    _ => None
+  }
+}
+
+///|
 fn calibration_view(
   c : Calibration,
   emit : @cmd.Emit[CalibrationMsg],
@@ -100,11 +146,7 @@ fn calibration_view(
   let invalid = c.distance != "" && distance_mm(c.distance) is None
   let usable = c.display is Some(d) && d.usable()
   let buffer_gate : (Int32, Int32)? = if training_page {
-    match c.display {
-      Some(d) if d.usable() && (d.pixels_x < 512 || d.pixels_y < 512) =>
-        Some((d.pixels_x, d.pixels_y))
-      _ => None
-    }
+    display_buffer_gate(c)
   } else {
     None
   }
@@ -115,12 +157,7 @@ fn calibration_view(
     "绘图区域不可用，请调整窗口大小或退出后重试。"
   } else if c.confirmed is Some(inputs) {
     let pixels = @double.round(inputs.card_pixels * 1000) / 1000
-    let confirmed = "输入已确认 · \{inputs.card_mm} mm 对应 \{pixels} 缓冲像素，视距 \{inputs.distance_mm} mm。"
-    if display_insufficient {
-      confirmed + " 显示条件不足，无法开始训练。"
-    } else {
-      confirmed
-    }
+    "输入已确认 · \{inputs.card_mm} mm 对应 \{pixels} 缓冲像素，视距 \{inputs.distance_mm} mm。"
   } else if c.notice == "" {
     "仅本次全屏有效。确认前请检查卡片两端已对齐，视距单位为毫米。"
   } else {
@@ -282,7 +319,7 @@ fn calibration_view(
             class=if c.confirmed is Some(_) && !display_insufficient {
               "success"
             } else if display_insufficient && c.confirmed is Some(_) {
-              "notice"
+              "guidance"
             } else if usable && c.notice == "" {
               "guidance"
             } else {

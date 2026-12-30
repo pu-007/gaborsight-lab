@@ -67,6 +67,21 @@ def assert_in_viewport(rect, width, height, label):
     assert rect['left'] >= -0.5 and rect['right'] <= width + 0.5, (label, rect)
 
 
+def wait_calibration_union(page, width, height):
+    page.wait_for_function(
+        """([width, height]) => {
+            const card = document.querySelector('#card')?.getBoundingClientRect();
+            const slider = document.querySelector('#card-width')?.getBoundingClientRect();
+            if (!card || !slider) return false;
+            const inside = r => r.top >= -0.5 && r.bottom <= height + 0.5 &&
+                r.left >= -0.5 && r.right <= width + 0.5;
+            return inside(card) && inside(slider);
+        }""",
+        arg=[width, height],
+        timeout=2000,
+    )
+
+
 def shot(page, dest, name, full_page=False):
     if dest is not None:
         dest.mkdir(parents=True, exist_ok=True)
@@ -212,7 +227,15 @@ def check_gate_390(browser, origin, dest):
         assert_in_viewport(rect, 390, 844, '390 display gate')
         assert rect['outlineWidth'] >= 2, rect
         assert focus_visible(page, '#display-gate')
-        expect(page.locator('#result')).to_contain_text('显示条件不足')
+        expect(page.locator('#result')).to_contain_text('输入已确认')
+        assert '显示条件不足' not in page.locator('#result').inner_text()
+        expect(page.locator('#result')).to_have_class('guidance')
+        expect(page.locator('#trial-phase')).to_have_text('无法开始训练')
+        assert page.locator('#trial-status').inner_text().strip() == ''
+        assert page.evaluate(
+            "() => (document.body.innerText.match(/显示条件不足/g) || []).length"
+        ) == 1
+        assert '等待练习' not in page.evaluate('() => document.body.innerText')
         expect(page.locator('#trial-practice')).to_be_disabled()
         assert page.locator('#trial-start').count() == 0
         assert page.evaluate('() => Object.keys(localStorage).length') == 0
@@ -282,6 +305,54 @@ def check_dpr2_390(browser, origin, dest):
         expect(page.locator('#session-result')).to_contain_text('阈值估计')
         expect(page.locator('#export-json')).to_be_enabled()
         assert page.evaluate('key => localStorage.getItem(key)', key) == raw
+        # 390 trend table keeps the group/condition caption outside the scroller,
+        # numeric values unbroken, and supports keyboard horizontal scrolling.
+        page.goto(origin + '/?view=history')
+        expect(page.locator('#history-trend')).to_be_visible()
+        page.locator('#trend-data summary').click()
+        expect(page.locator('#trend-table')).to_be_visible()
+        expect(page.locator('#trend-table-caption')).to_contain_text('校准')
+        assert page.evaluate("""() => {
+            const caption = document.getElementById('trend-table-caption');
+            const wrap = document.querySelector('.history-table-wrap-scroll');
+            const table = document.getElementById('trend-table');
+            if (!caption || !wrap || !table) return false;
+            if (caption.closest('.history-table-wrap')) return false;
+            if (wrap.contains(caption)) return false;
+            if (!wrap.contains(table)) return false;
+            if (wrap.getAttribute('tabindex') !== '0') return false;
+            if (wrap.getAttribute('role') !== 'group') return false;
+            if (wrap.getAttribute('aria-describedby') !== 'trend-table-hint') return false;
+            if (table.getAttribute('aria-labelledby') !== 'trend-table-caption') return false;
+            const nums = [...table.querySelectorAll('td.history-table-num')];
+            return nums.length > 0 && nums.every(td =>
+                getComputedStyle(td).whiteSpace === 'nowrap') &&
+                wrap.scrollWidth > wrap.clientWidth + 10;
+        }""")
+        hint = page.locator('#trend-table-hint')
+        expect(hint).to_be_visible()
+        expect(hint).to_contain_text('横向滚动')
+        expect(hint).to_contain_text('Home / End')
+        wrap = page.locator('.history-table-wrap-scroll')
+        wrap.focus()
+        page.wait_for_function(
+            "() => document.activeElement?.classList.contains("
+            "'history-table-wrap-scroll')")
+        page.keyboard.press('End')
+        page.wait_for_function(
+            "() => { const w = document.querySelector('.history-table-wrap-scroll'); "
+            "return Math.abs(w.scrollLeft - (w.scrollWidth - w.clientWidth)) <= 2; }")
+        page.keyboard.press('Home')
+        page.wait_for_function(
+            "() => document.querySelector('.history-table-wrap-scroll')"
+            ".scrollLeft <= 2")
+        page.keyboard.press('ArrowRight')
+        page.wait_for_function(
+            "() => document.querySelector('.history-table-wrap-scroll')"
+            ".scrollLeft > 0")
+        expect(page.locator('#trend-chart')).to_have_attribute(
+            'data-single', 'true')
+        shot(page, dest, '390-dpr2-history-trend-table.png', full_page=True)
         assert not errors, errors
     finally:
         context.close()
@@ -311,17 +382,26 @@ def check_720_calibration_and_exit(browser, origin, dest):
         assert abs(card['width'] - 400) < 0.51, card
         assert card['transform'] in ('none', 'matrix(1, 0, 0, 1, 0, 0)'), card
         shot(page, dest, '720-calibration-focus.png')
+        # Tab to distance and Shift+Tab back: the native focus scroll must not
+        # leave the card above the fold, while focus stays on the slider.
+        page.keyboard.press('Tab')
+        expect(page.locator('#distance')).to_be_focused()
+        page.keyboard.press('Shift+Tab')
+        expect(slider).to_be_focused()
         page.keyboard.press('ArrowLeft')
         expect(slider).to_have_value('399')
         page.wait_for_function(
             "() => Math.abs(document.querySelector('#card')"
             ".getBoundingClientRect().width - "
             "Number(document.querySelector('#card-width').value)) < 0.51")
+        wait_calibration_union(page, 720, 450)
         card = box(page, '#card')
         slider_box = box(page, '#card-width')
         assert_in_viewport(card, 720, 450, '720 adjusted card')
         assert_in_viewport(slider_box, 720, 450, '720 adjusted slider')
         assert abs(card['width'] - 399) < 0.51, card
+        assert card['transform'] in ('none', 'matrix(1, 0, 0, 1, 0, 0)'), card
+        expect(slider).to_be_focused()
         shot(page, dest, '720-calibration-adjust.png')
         # Invalid distance is rejected without losing the draft.
         page.keyboard.press('Tab')
@@ -345,6 +425,49 @@ def check_720_calibration_and_exit(browser, origin, dest):
         assert_in_viewport(result_box, 720, 450, '720 confirmed result')
         assert_in_viewport(next_box, 720, 450, '720 confirmed next action')
         shot(page, dest, '720-confirmed.png')
+        # Confirm leaves focus on #confirm; two Shift+Tabs return to the slider
+        # and adjusting must keep both the card and slider on screen.
+        page.keyboard.press('Shift+Tab')
+        page.keyboard.press('Shift+Tab')
+        expect(slider).to_be_focused()
+        page.keyboard.press('ArrowLeft')
+        expect(slider).to_have_value('398')
+        page.wait_for_function(
+            "() => Math.abs(document.querySelector('#card')"
+            ".getBoundingClientRect().width - "
+            "Number(document.querySelector('#card-width').value)) < 0.51")
+        wait_calibration_union(page, 720, 450)
+        card = box(page, '#card')
+        slider_box = box(page, '#card-width')
+        assert_in_viewport(card, 720, 450, '720 submitted adjusted card')
+        assert_in_viewport(slider_box, 720, 450, '720 submitted adjusted slider')
+        assert abs(card['width'] - 398) < 0.51, card
+        assert card['transform'] in ('none', 'matrix(1, 0, 0, 1, 0, 0)'), card
+        expect(slider).to_be_focused()
+        expect(page.locator('#result')).to_contain_text('卡宽已更改')
+        expect(page.locator('#trial-phase')).to_have_text('等待校准')
+        assert page.locator('#trial-practice').count() == 0
+        shot(page, dest, '720-submitted-change.png')
+        page.keyboard.press('ArrowRight')
+        expect(slider).to_have_value('399')
+        page.wait_for_function(
+            "() => Math.abs(document.querySelector('#card')"
+            ".getBoundingClientRect().width - "
+            "Number(document.querySelector('#card-width').value)) < 0.51")
+        wait_calibration_union(page, 720, 450)
+        assert_in_viewport(box(page, '#card'), 720, 450, '720 reconfirm card')
+        assert_in_viewport(
+            box(page, '#card-width'), 720, 450, '720 reconfirm slider')
+        expect(slider).to_be_focused()
+        # Reconfirm the same 500 mm distance before practice.
+        page.keyboard.press('Tab')
+        expect(page.locator('#distance')).to_be_focused()
+        page.keyboard.press('Tab')
+        expect(page.locator('#confirm')).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(page.locator('#result')).to_contain_text(
+            '798 缓冲像素，视距 500 mm')
+        expect(page.locator('#trial-practice')).to_be_enabled()
         practice(page, spec)
         expect(page.locator('#trial-start')).to_be_focused()
         shot(page, dest, '720-practice-complete.png')
@@ -398,6 +521,124 @@ def check_720_calibration_and_exit(browser, origin, dest):
         page.evaluate('() => document.exitFullscreen()')
         page.wait_for_function('!document.fullscreenElement')
         expect(page.locator('#enter')).to_be_focused()
+    finally:
+        context.close()
+
+
+def check_triplet_task_cards(browser, origin, dest):
+    errors = []
+    specs = modes()
+    context = browser.new_context(
+        viewport={'width': 390, 'height': 844},
+        screen={'width': 390, 'height': 844},
+        device_scale_factor=1,
+    )
+    page = context.new_page()
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    page.on('console',
+            lambda msg: errors.append(msg.text)
+            if msg.type == 'error' else None)
+    try:
+        # Contrast demo: explicit demo stop rule, collapsed settings entry
+        # showing 3σ (0.6°) from the configuration without binary tail noise.
+        page.goto(origin + specs['triplet-contrast-demo']['url'])
+        expect(page.locator('.training-task-card')).to_be_visible()
+        card = page.locator('.training-task-card')
+        expect(card).to_contain_text('演示协议 · 最多 4 题')
+        demo_settings = card.locator('.training-demo-config')
+        assert demo_settings.count() == 1
+        demo_details = demo_settings.locator('details')
+        assert not demo_details.evaluate('el => el.open')
+        expect(demo_settings.locator('summary')).to_have_text('本次设置')
+        demo_settings.locator('summary').click()
+        assert demo_details.evaluate('el => el.open')
+        expanded = card.inner_text()
+        assert '3σ（0.6°）' in expanded, expanded
+        assert '0.6000000000000001' not in expanded
+        assert '演示协议' in expanded
+        shot(page, dest, '390-triplet-contrast-demo.png', full_page=True)
+
+        # Switch panel grouped by protocol with short visible labels while
+        # preserving complete accessible link names.
+        nav = page.locator('nav.training-entry')
+        nav.locator('details.training-switch-details > summary').click()
+        assert nav.locator('details.training-switch-details').evaluate(
+            'el => el.open')
+        titles = nav.locator('.training-switch-group > strong').evaluate_all(
+            'els => els.map(el => el.textContent)')
+        assert titles == [
+            '入口', '单图检测', '清晰图像', '中心对比度',
+            '侧翼间距（探索性）', '无侧翼对照', '移图实验', '拥挤实验',
+        ], titles
+        center_group = nav.locator('.training-switch-group').nth(3)
+        assert center_group.locator('a').evaluate_all(
+            'els => els.map(el => el.textContent)') == [
+                '演示 4 题 · 当前', '完整实验', '实验配置']
+        expect(nav.get_by_role(
+            'link', name='三图 · 固定间距测中心对比度 · 当前', exact=True
+        )).to_have_count(1)
+        expect(nav.get_by_role(
+            'link', name='三图实验 · 固定间距测中心对比度', exact=True
+        )).to_have_count(1)
+        shot(page, dest, '390-triplet-switch-grouped.png', full_page=True)
+
+        # Contrast full: actual configured stop rule and condition copy.
+        page.goto(origin + specs['triplet-contrast-full']['url'])
+        expect(page.locator('.training-task-card')).to_be_visible()
+        card = page.locator('.training-task-card')
+        expect(card).to_contain_text(
+            '完整协议 · 每个会话最多 12 次有效作答或达到 2 次反转')
+        block = page.locator('#config-summary-block')
+        expect(block).to_be_visible()
+        assert not block.locator('details').evaluate('el => el.open')
+        block.locator('summary').click()
+        expanded = block.inner_text()
+        assert '3σ（0.6°）' in expanded, expanded
+        assert '0.6000000000000001' not in expanded
+        edit_link = page.locator('.training-config-edit')
+        expect(edit_link).to_have_text('查看或编辑实验配置')
+        assert edit_link.bounding_box()['height'] >= 44
+        shot(page, dest, '390-triplet-contrast-full.png', full_page=True)
+
+        # Spacing full: exploratory 2–4λ overlap and phase caveat always visible.
+        page.goto(origin + specs['triplet-spacing-full']['url'])
+        expect(page.locator('.training-task-card')).to_be_visible()
+        card = page.locator('.training-task-card')
+        expect(card).to_contain_text(
+            '完整协议 · 每个会话最多 12 次有效作答或达到 2 次反转')
+        text = card.inner_text()
+        for needle in ('探索性', '2–4λ', '载波相位', '0.5λ'):
+            assert needle in text, (needle, text)
+        spacing_block = page.locator('#config-summary-block')
+        spacing_block.locator('summary').click()
+        spacing_text = spacing_block.inner_text()
+        assert '探索性' in spacing_text and '2–4λ' in spacing_text
+        shot(page, dest, '390-triplet-spacing-full.png', full_page=True)
+
+        # Spacing demo carries the same always-visible exploratory caveat.
+        page.goto(origin + specs['triplet-spacing-demo']['url'])
+        expect(page.locator('.training-task-card')).to_be_visible()
+        card = page.locator('.training-task-card')
+        expect(card).to_contain_text('演示协议 · 最多 4 题')
+        text = card.inner_text()
+        assert '探索性' in text and '2–4λ' in text and '载波相位' in text
+        assert card.locator('.training-demo-config').count() == 1
+        assert not errors, errors
+    finally:
+        context.close()
+    # Desktop independent configuration action target height is at least 32px.
+    context = browser.new_context(
+        viewport={'width': 1440, 'height': 900},
+        screen={'width': 1440, 'height': 900},
+        device_scale_factor=1,
+    )
+    page = context.new_page()
+    try:
+        page.goto(origin + specs['triplet-contrast-full']['url'])
+        expect(page.locator('.training-task-card')).to_be_visible()
+        edit_link = page.locator('.training-config-edit')
+        expect(edit_link).to_be_visible()
+        assert edit_link.bounding_box()['height'] >= 32
     finally:
         context.close()
 
@@ -516,6 +757,7 @@ def main():
         check_fresh_routes(browser, origin, dest)
         check_gate_390(browser, origin, dest)
         check_dpr2_390(browser, origin, dest)
+        check_triplet_task_cards(browser, origin, dest)
         check_720_calibration_and_exit(browser, origin, dest)
         check_invalid_and_zero_valid(browser, origin, dest)
         spec = modes()['single-a']

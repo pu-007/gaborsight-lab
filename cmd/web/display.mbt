@@ -257,6 +257,8 @@ fn calibration_update(
       @cmd.custom_cmd(kind=AfterRender, _ => focus_calibration_slider())
     Restart if next.active =>
       @cmd.custom_cmd(kind=AfterRender, _ => focus_calibration_slider())
+    Adjust(_) if state.active && next.active =>
+      @cmd.custom_cmd(kind=AfterRender, _ => keep_calibration_slider_in_view())
     _ => @cmd.none
   }
   if state.active && !next.active {

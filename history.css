@@ -1129,3 +1129,60 @@ body:has(.history-page) {
     justify-content: flex-start;
   }
 }
+
+/* P6.2 trend table: keep the group/condition caption and scroll hint outside
+ * the horizontal scroller, and stop numeric/status values from splitting. */
+.history-table-caption-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gs-space-1) var(--gs-space-3);
+  margin: var(--gs-space-3) 0 var(--gs-space-1);
+  padding: 0 var(--gs-space-1);
+}
+
+.history-table-caption {
+  color: var(--history-ink);
+  font-size: var(--gs-text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.history-table-caption-meta {
+  color: var(--history-muted);
+  font-size: var(--gs-text-xs);
+  white-space: nowrap;
+}
+
+.history-table-hint {
+  margin: var(--gs-space-1) 0 var(--gs-space-2);
+  padding: var(--gs-space-2) var(--gs-space-3);
+  border: 1px solid var(--history-line);
+  border-radius: var(--gs-radius);
+  background: var(--history-surface-2);
+  color: var(--history-muted);
+  font-size: var(--gs-text-xs);
+  line-height: 1.55;
+}
+
+.history-table-wrap-scroll {
+  overscroll-behavior-x: contain;
+}
+
+.history-trend-table th,
+.history-trend-table td {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.history-trend-table td.history-table-num {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-trend-table td.history-table-note {
+  white-space: normal;
+  min-width: 9rem;
+  overflow-wrap: anywhere;
+}
