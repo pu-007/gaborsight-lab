@@ -56,6 +56,49 @@ extern "js" fn install_home_nav_behavior() =
   #|       setTimeout(() => focusHeading(id), 0);
   #|     }
   #|   }, true);
+  #|   document.addEventListener('focusin', event => {
+  #|     const m = menu();
+  #|     if (!m || !m.hasAttribute('open')) return;
+  #|     const target = event.target;
+  #|     if (target && m.contains(target)) return;
+  #|     closeMenu(false);
+  #|   });
+  #|   const placeTripletDetails = () => {
+  #|     const grid = document.querySelector('.gs-mode-grid');
+  #|     if (!grid) return;
+  #|     const details = grid.querySelector('.gs-triplet-details');
+  #|     const clear = grid.querySelector('.gs-card-clear');
+  #|     if (!details || !clear) return;
+  #|     const narrow = window.matchMedia('(max-width: 1099px)').matches;
+  #|     const misplaced = narrow
+  #|       ? details.nextElementSibling !== clear
+  #|       : details.previousElementSibling !== clear;
+  #|     if (!misplaced) return;
+  #|     const active = document.activeElement;
+  #|     const keep = active && details.contains(active) ? active : null;
+  #|     if (narrow) grid.insertBefore(details, clear);
+  #|     else grid.insertBefore(details, clear.nextSibling);
+  #|     if (keep && document.activeElement !== keep) {
+  #|       try { keep.focus({ preventScroll: true }); } catch (_) { keep.focus(); }
+  #|     }
+  #|   };
+  #|   const layoutQuery = window.matchMedia
+  #|     ? window.matchMedia('(max-width: 1099px)') : null;
+  #|   if (layoutQuery) {
+  #|     if (layoutQuery.addEventListener) layoutQuery.addEventListener('change', placeTripletDetails);
+  #|     else if (layoutQuery.addListener) layoutQuery.addListener(placeTripletDetails);
+  #|   }
+  #|   const gridObserver = new MutationObserver(() => {
+  #|     if (document.querySelector('.gs-mode-grid')) placeTripletDetails();
+  #|   });
+  #|   gridObserver.observe(document.documentElement, { childList: true, subtree: true });
+  #|   const initOrder = () => { placeTripletDetails(); };
+  #|   if (document.readyState === 'complete') initOrder();
+  #|   else {
+  #|     document.addEventListener('DOMContentLoaded', initOrder);
+  #|     window.addEventListener('load', initOrder);
+  #|     setTimeout(initOrder, 0);
+  #|   }
   #|   const onReady = () => {
   #|     if (location.hash && location.hash.length > 1) setTimeout(focusHash, 0);
   #|   };

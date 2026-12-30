@@ -5,7 +5,11 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 from browser import headless_browser
-from calibration import check_calibration, check_immediate_escape
+from calibration import (
+    check_calibration,
+    check_entry_context,
+    check_immediate_escape,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "_build" / "visual"
@@ -48,5 +52,6 @@ with headless_browser() as browser:
                         "device_scale_factor": 1, "headless": True, "errors": errors}
             (OUTPUT / f"{width}.json").write_text(json.dumps(metadata, indent=2))
             context.close()
+    check_entry_context(browser)
     check_calibration(browser)
 check_immediate_escape()
