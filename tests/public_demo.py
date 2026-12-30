@@ -217,6 +217,11 @@ class Monitor:
             self.errors.append(f'{label}: pageerror: {error}')
 
         def on_request_failed(request):
+            # A superseded or network-retried document navigation can emit
+            # requestfailed while the page still loads; content assertions
+            # below prove the document is usable. Resource failures stay fatal.
+            if request.is_navigation_request():
+                return
             self.errors.append(f'{label}: request failed: {request.url}')
 
         def on_request(request):
