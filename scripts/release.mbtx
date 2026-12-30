@@ -440,7 +440,8 @@ async fn check_package(
         | "README.md"
         | "moon.mod"
         | "index.html"
-        | "lab.css") ||
+        | "lab.css"
+        | "history.css") ||
         file.has_prefix("cmd/web/") ||
         file.has_prefix("docs/") ||
         file.has_prefix("scripts/") ||
@@ -451,9 +452,9 @@ async fn check_package(
   }
   for
     file in [
-      "moon.mod", "README.md", "LICENSE", "index.html", "lab.css", "AGENTS.md", "AGENT.md",
-      "cmd/web/moon.pkg", "cmd/web/main.mbt", "docs/release.md", "scripts/release.mbtx",
-      "tests/preview.py",
+      "moon.mod", "README.md", "LICENSE", "index.html", "lab.css", "history.css",
+      "AGENTS.md", "AGENT.md", "cmd/web/moon.pkg", "cmd/web/main.mbt", "docs/release.md",
+      "scripts/release.mbtx", "tests/preview.py",
     ] {
     guard entries.contains(file) else {
       raise ReleaseError("Candidate ZIP is missing \{file}.")
