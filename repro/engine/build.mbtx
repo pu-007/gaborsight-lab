@@ -29,6 +29,55 @@ let version = "0.6.1"
 let digest = "d6a63f908ab72ed85bbd9bf7fa32321c81e66c66c8a26d11174b011db6d270ed"
 
 ///|
+let instructions =
+  #|# Linux/WSL · moon 0.1.20261218 / moonc v1.0.0-rc3 · C compiler, sha256sum, unzip, diff
+  #|export MOON_WORK=off
+  #|moon update
+  #|moonx repro/engine/build.mbtx
+
+///|
+/// The reference must load even if a browser backend fails. Keep the
+/// adapter's small offline label table in sync with the Native executable,
+/// without duplicating pixels or requiring a fifth runtime file.
+fn check_adapter(source : String, cases : Json) -> Unit raise {
+  guard cases is Array(frames) && frames.length() == 12 else {
+    fail("Expected 12 Native frames")
+  }
+  let labels = frames.mapi((index, frame) => {
+    guard frame
+      is {
+        "id": String(id),
+        "width": 96,
+        "height": 96,
+        "params": {
+          "orientationDeg": orientation,
+          "frequencyCpd": frequency,
+          "contrast": contrast,
+          "phaseDeg": phase,
+          "ppd": ppd,
+          ..
+        },
+        ..
+      } &&
+      id == "gabor-\{index}" else {
+      fail("Invalid Native frame at index \{index}")
+    }
+    let label : Json = [id, orientation, frequency, contrast, phase, ppd]
+    label
+  })
+  guard source.split_once("const labels = ") is Some((_, table)) &&
+    table.split_once(";") is Some((json, _)) &&
+    @json.parse(json) == Json::array(labels) else {
+    fail(
+      "Adapter labels differ from the MoonBit presets: \{Json::array(labels).stringify()}",
+    )
+  }
+  guard source.contains(instructions) else {
+    fail("Adapter command differs from the Native rebuild instructions")
+  }
+}
+
+///|
 async fn command(program : String, args : Array[String]) -> String {
   let result = @process.run(
     program,
@@ -97,11 +146,12 @@ fn main {
   let cases = @json.parse(
     command(build + "/native/release/build/cmd/reference/reference.exe", []),
   )
+  check_adapter(@fs.read_text("repro/engine.js"), cases)
   let reference : Json = {
     "schema": 1,
     "scienceVersion": version,
     "scienceSha256": digest,
-    "command": "moonx repro/engine/build.mbtx",
+    "command": instructions,
     "cases": cases,
   }
   @fs.mkdir(output, recursive=true, allow_existing=true)
