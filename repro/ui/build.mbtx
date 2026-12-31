@@ -1,0 +1,22 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+}
+----
+
+///|
+/// Run from the Lab root. Only the compiled module belongs in the site.
+fn main {
+  ignore(
+    @process.run(
+      "moon",
+      ["-C", "repro/ui", "build", "--target", "js", "--release", "--deny-warn"],
+      extra_env={ "MOON_WORK": "off" },
+      accepted_exit_code=code => code == 0,
+    ),
+  )
+  let source = "repro/ui/_build/js/release/build/gaborsight-repro-ui.js"
+  @fs.mkdir("_build/repro-ui", recursive=true, allow_existing=true)
+  @fs.write_binary("_build/repro-ui/app.js", @fs.read_binary(source))
+}

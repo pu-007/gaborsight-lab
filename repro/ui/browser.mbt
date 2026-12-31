@@ -1,0 +1,67 @@
+///|
+/// Browser module and JSON transport. Keep paths relative to the deployed module.
+extern "js" fn fetch_inputs(
+  done : (String, String) -> Unit,
+  failed : (String) -> Unit,
+) -> Unit =
+  #| async (done, failed) => {
+  #|   let resource = "engine.js";
+  #|   try {
+  #|     const {loadReference} = await import("./engine.js");
+  #|     resource = "native.json";
+  #|     const reference = await loadReference();
+  #|     resource = "version.json";
+  #|     const response = await fetch(new URL("../version.json", import.meta.url));
+  #|     if (!response.ok) throw new Error();
+  #|     done(JSON.stringify(reference), await response.text());
+  #|   } catch { failed(resource); }
+  #| }
+
+///|
+/// Snapshot the typed array before the backend can reuse its frame buffer.
+extern "js" fn compute_frame(
+  backend : String,
+  id : String,
+  done : (Bytes, Double) -> Unit,
+  failed : (String, String) -> Unit,
+) -> Unit =
+  #| async (backend, id, done, failed) => {
+  #|   try {
+  #|     const {runBackend} = await import("./engine.js");
+  #|     const {pixels, elapsedMs} = await runBackend(backend, id);
+  #|     if (!(pixels instanceof Uint8Array)) return failed("INVALID_OUTPUT", "");
+  #|     done(pixels.slice(), typeof elapsedMs === "number" ? elapsedMs : NaN);
+  #|   } catch (error) { failed(String(error?.code || ""), String(error?.message || "")); }
+  #| }
+
+///|
+/// Expand gray8 to opaque RGBA only at the Canvas boundary.
+extern "js" fn draw_gray(
+  id : String,
+  width : Int32,
+  height : Int32,
+  bytes : Bytes,
+) -> Unit =
+  #| (id, width, height, bytes) => {
+  #|   const canvas = document.getElementById(id);
+  #|   canvas.width = width;
+  #|   canvas.height = height;
+  #|   const context = canvas.getContext("2d");
+  #|   const image = context.createImageData(width, height);
+  #|   for (let i = 0; i < bytes.length; i++) {
+  #|     const p = i * 4;
+  #|     image.data[p] = image.data[p+1] = image.data[p+2] = bytes[i];
+  #|     image.data[p+3] = 255;
+  #|   }
+  #|   context.putImageData(image, 0, 0);
+  #| }
+
+///|
+extern "js" fn save_report(name : String, content : String) -> Unit =
+  #| (name, content) => {
+  #|   const link = document.createElement("a");
+  #|   link.href = URL.createObjectURL(new Blob([content], {type:"application/json"}));
+  #|   link.download = name;
+  #|   link.click();
+  #|   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  #| }

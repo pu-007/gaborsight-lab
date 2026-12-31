@@ -8,7 +8,6 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../ui-tokens.css">
   <link rel="stylesheet" href="./repro.css">
-  <script type="module" src="./app.js"></script>
 </head>
 <body>
   <header>
@@ -30,102 +29,24 @@
       <a href="../">返回 Lab <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
-  <main class="wrap">
-    <div class="heading">
-      <div>
-        <h1>Gabor 跨平台复现</h1>
-        <p>用同一组参数生成条纹图，看看浏览器与 Native 的计算结果相差多少。</p>
-      </div>
-      <button id="download" disabled>
-        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M10 2v11m-5-5 5 5 5-5M2 13v5h16v-5"/>
-        </svg>
-        下载 JSON
-      </button>
-    </div>
-    <p id="failure" role="alert" hidden></p>
-    <noscript>请开启 JavaScript 后刷新，加载参考图并运行浏览器后端。</noscript>
-    <section aria-label="逐像素对照">
-      <div class="controls">
-        <fieldset id="backends" disabled>
-          <legend>本机后端</legend>
-          <div class="segments">
-            <label><input type="radio" name="backend" value="js" checked><span>JS</span></label>
-            <label><input type="radio" name="backend" value="wasm"><span>Wasm</span></label>
-            <label><input type="radio" name="backend" value="wasm-gc"><span>Wasm GC</span></label>
-          </div>
-        </fieldset>
-        <label>方向 θ<select id="orientation" disabled></select></label>
-        <label>频率 (cpd)<select id="frequency" disabled></select></label>
-        <label>对比度<select id="contrast" disabled></select></label>
-      </div>
-      <div class="board">
-        <div class="images">
-          <figure>
-            <figcaption>Native 参考 <small>构建时生成</small></figcaption>
-            <div class="frame">
-              <canvas id="native" aria-label="构建时由 Native 生成的灰度参考图" hidden></canvas>
-              <span>加载中</span>
-            </div>
-          </figure>
-          <figure>
-            <figcaption><span><span id="backend-label">JS</span> 实算</span> <small>本机浏览器</small></figcaption>
-            <div class="frame">
-              <canvas id="actual" aria-label="当前后端在本机生成的灰度图" hidden></canvas>
-              <span>待计算</span>
-            </div>
-          </figure>
-          <figure>
-            <figcaption>绝对差异 <small>越亮差异越大</small></figcaption>
-            <div class="frame">
-              <canvas id="diff" aria-label="对应像素灰度差的绝对值放大 32 倍，黑色表示一致" hidden></canvas>
-              <span>待比较</span>
-            </div>
-          </figure>
-        </div>
-        <div class="reading">
-          <p id="summary" role="status" aria-atomic="true">正在加载 Native 参考…</p>
-          <p class="legend">绝对差 × 32 <span>0</span><i aria-hidden="true"></i>≥ 8 灰阶</p>
-        </div>
-      </div>
-      <div class="notes">
-        <p>θ 是明暗变化的方向，从水平向右逆时针计。0° 为竖纹，90° 为横纹。</p>
-        <p id="parameters"></p>
-      </div>
-    </section>
-    <section aria-labelledby="results-title">
+  <div id="app">
+    <main class="wrap">
       <div class="heading">
-        <h2 id="results-title">三端与 Native 的差异</h2>
-        <button id="rerun" disabled>重新计算</button>
+        <h1>Gabor 跨平台复现</h1>
+        <button id="download" disabled>下载 JSON</button>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">本机后端</th>
-            <th scope="col">差异像素 <small>个</small></th>
-            <th scope="col">最大误差 <small>灰阶</small></th>
-            <th scope="col">RMSE <small>灰阶</small></th>
-            <th scope="col">耗时 <small>ms</small></th>
-          </tr>
-        </thead>
-        <tbody id="results"></tbody>
-      </table>
-      <p class="help">误差按原始 8 位灰度值（0–255）计算。RMSE 是全部像素的均方根误差。耗时为预热后单次生成和读取像素的用时。</p>
-      <p class="help">像素一致只说明计算结果相同，屏幕亮度和发光时序仍需实测。</p>
-    </section>
-    <details id="steps">
-      <summary>如何复现这次比较？</summary>
-      <ol>
-        <li>下载 JSON，保存所选样本、Native 参考、三端输出或运行状态及误差指标。当前输入为
-          <code id="input">等待读取样本</code>
-        </li>
-        <li>准备 MoonBit RC3 和 C 编译器。在同版本的 GaborSight Lab 仓库根目录运行下列命令，生成 <code>_build/repro/native.json</code>。
-          <code id="command">等待读取参考命令</code>
-        </li>
-        <li>按样本 ID <code id="case-id">—</code> 找到对应输出。灰度字节按行排列，从左到右、从上到下逐个比较。差异图中黑色表示相同，差 8 灰阶及以上显示为白色。</li>
-      </ol>
-      <p id="source"></p>
-    </details>
-  </main>
+      <p id="summary" role="status">正在加载图板…</p>
+      <p id="failure" role="alert" hidden>启动脚本加载失败，请检查网络后刷新页面。<a href="./">刷新重试</a></p>
+      <noscript>请开启 JavaScript 后刷新。</noscript>
+    </main>
+  </div>
+  <script type="module">
+    import("./app.js").catch(() => {
+      const summary = document.getElementById("summary");
+      summary.dataset.status = "error";
+      summary.textContent = "图板未启动";
+      document.getElementById("failure").hidden = false;
+    });
+  </script>
 </body>
 </html>
