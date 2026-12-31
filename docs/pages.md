@@ -18,6 +18,7 @@
   运行 `moon fmt --check`、发布脚本与站点脚本测试、`moon check --deny-warn`、
   `moon build`、JS 单元测试、`tests/preview.py`、`tests/quality_all.py --groups quick`
   （smoke + a11y）。运行 `moonx repro/engine/build.mbtx` 生成参考图和三端产物，
+  运行 `moonx repro/ui/build.mbtx` 编译 MoonBit + Rabbita 页面，
   用 `moonx scripts/build-site.mbtx --with-repro --output _site --commit "$GITHUB_SHA"` 组装站点。
   本地验证复现页、画廊、完整 `tests/public_demo.py`、视觉审计和静态白名单后再上传
   Pages artifact。构建失败不会上传或部署，也不会覆盖现有站点。
@@ -90,9 +91,11 @@ JS/CSS、刷新、浏览器前进/后退、直接打开深链接、JSON/CSV 下�
 
 ### 构建跨平台复现页
 
-[Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/)随 `main` 站点提供。请从 Git 检出对应的站点提交，已发布的 Mooncakes Lab 0.6.1 源码包只支持原有 Lab 流程。Lab 和独立引擎都使用 Mooncakes Science 0.6.1，构建时核对注册表来源、ZIP 摘要与解包内容。
+[Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/)随 `main` 站点提供。复跑下载样本时，按 JSON 顶层的 `labCommit` 从 Git 检出 Lab 的完整提交。复跑当前站点时，取 [version.json](https://pu-007.github.io/gaborsight-lab/version.json) 的 `commit`。已发布的 Mooncakes Lab 0.6.1 源码包只支持原有 Lab 流程。Lab 和独立引擎都使用 Mooncakes Science 0.6.1，构建时核对注册表来源、ZIP 摘要与解包内容。
 
-在 Linux 或 WSL 的仓库根目录运行。使用 `moon 0.1.20261218`、`moonc v1.0.0-rc3`、C 编译器、Node.js、GNU coreutils、`unzip`、`diff`，以及装有 Playwright 1.66.0 和配套 Linux Chromium 的 Python 3 环境。浏览器测试使用隔离的无头进程和回环 HTTP。
+在 Linux 或 WSL 的干净检出根目录运行。使用 `moon 0.1.20261218`、`moonc v1.0.0-rc3`、C 编译器、Node.js、GNU coreutils（含 `sha256sum`）、`unzip`、`diff`，以及装有 Playwright 1.66.0 和配套 Linux Chromium Headless Shell 的 Python 3.10+ 环境。浏览器测试使用隔离的无头进程和回环 HTTP。
+
+空缓存需先联网运行 `moon update` 更新索引。只重建 Native 参考和三个后端时，设置 `MOON_WORK=off`、更新索引后即可执行下载文件中的 `moonx repro/engine/build.mbtx`。完整构建还会按[注册表构建步骤](testing.md#注册表构建与五模式验收)联网核验来源戳，并将 `_build/repro-ui/app.js` 组装为站点的 `repro/app.js`。
 
 ```sh
 export MOON_WORK=off
@@ -104,12 +107,15 @@ moon build
 moonx repro/engine/build.mbtx
 moon -C repro/engine test --target all --deny-warn --frozen
 moonx repro/engine/browser.mbtx
+moonx repro/ui/build.mbtx
+moon -C repro/ui test --target js --deny-warn --frozen
 moonx scripts/build-site.mbtx --with-repro --output _site
 moonx scripts/build-site.mbtx --with-repro --verify _site
 python -B tests/build_site_allowlist.py --site _site --with-repro
 moonx tests/repro-site.mbtx _site _build/repro-visual
 python -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/
-python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --with-repro
+python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --with-repro \
+  --expect-commit "$(git rev-parse HEAD)"
 python -m http.server 4178 --bind 127.0.0.1 --directory _site
 ```
 
@@ -117,7 +123,7 @@ python -m http.server 4178 --bind 127.0.0.1 --directory _site
 
 Native 在构建时把 12 组 96×96 灰度图写入 `_build/repro/native.json`。浏览器在本机运行 JS、Wasm 和 Wasm GC。选择「下载 JSON」，按 `input.id` 对照同一参考样本。每个成功后端的 `results` 像素与 `reference.pixels` 按行一一相减，统计非零项、最大绝对值和全部 9,216 个差值的均方根。仅画面中的差异图放大 32 倍。后端不支持或计算失败时，下载保留状态与原因。
 
-`tests/repro-site.mbtx` 在 `_build/repro-visual/` 保存截图和合成下载，独立复算三个指标，并测试非零误差、快速切换、资源故障和重试。复现页不启动训练。像素比较不测量屏幕亮度或发光时序。
+`tests/repro-site.mbtx` 在 `_build/repro-visual/` 保存截图和合成下载，核对站点提交，独立复算三个指标，并测试参数错配、非零误差、入口模块 404、快速切换、重算期间禁用下载和故障重试。复现页不启动训练。像素比较不测量屏幕亮度或发光时序。
 
 ### 默认 Lab 与画廊构建
 
@@ -125,6 +131,7 @@ Native 在构建时把 12 组 96×96 灰度图写入 `_build/repro/native.json`�
 Lab 仓库根执行：
 
 ```sh
+export MOON_WORK=off
 moon update
 moon check --deny-warn
 moon build
@@ -137,7 +144,7 @@ python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \
   --screenshots /tmp/gs-public-shots
 python -B tests/home_browser.py --output /tmp/gs-home-shots
 python -B tests/ui_controls.py "$PWD" /tmp/gs-ui-controls
-python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke
+python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke --with-repro
 ```
 
 `tests/gallery_site.py` 在 `/gaborsight-lab/gallery/` 子路径验证 17 个带 SHA-256 清单的固定提交资产、深浅色/窄屏/200% 视口、灯箱焦点与返回 Lab；`tests/home_browser.py` 验证首页七种视口/深色、预览切换/交换、键盘焦点与导航；`tests/ui_controls.py` 验证设计 token、按钮/表单/焦点、对比度与测量区域隔离。

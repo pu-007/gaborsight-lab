@@ -37,7 +37,7 @@ GaborSight 是基于 MoonBit 的跨平台视觉心理物理学实验工具链。
 
 在 CSV 中筛选 `status` 为 `valid` 的行，对照 `contrast_before`、`contrast_after` 和 `transition_reversal`，再与 JSON 的 `result` 核对。
 
-独立复算脚本使用浏览器下载的合成样本。会话 a 特意中断并重试一次，因此有 8 行、7 次有效作答，阈值与图中相同。会话 b 全部无效，阈值为 `null`，原因为 `no_valid_responses`。复跑前请按[注册表构建步骤](docs/testing.md#注册表构建与五模式验收)设置独立临时目录 `TMPDIR`，再执行[单图下载与复算](docs/testing.md#复跑与下载复算)。
+独立复算脚本使用浏览器下载的合成样本。会话 a 特意中断并重试一次，因此有 8 行、7 次有效作答，阈值与图中相同。会话 b 全部无效，`b.json` 的 `result.threshold` 为 `null`，`b.csv` 的 `threshold` 留空，两者的 `threshold_reason` 都是 `no_valid_responses`。按[单图复跑与下载复算](docs/testing.md#复跑与下载复算)设置 `MOON_WORK=off` 和私有临时目录 `TMPDIR`，联网核验 Science 来源后再复算。
 
 </details>
 
@@ -59,7 +59,7 @@ GaborSight 是基于 MoonBit 的跨平台视觉心理物理学实验工具链。
 
 ## 实验配置、历史中心与本地备份
 
-「历史记录」按协议、配置、单位和校准条件区分趋势，缺失阈值保留原因。非默认配置会保存独立快照。0.1.0 至 0.6.0 各版已有的会话保留原键，可只读查看和导出。[历史中心](docs/history.md) · [旧会话兼容范围](docs/backup-and-restore.md#兼容范围)
+「历史记录」按协议、配置、单位和校准条件区分趋势，缺失阈值保留原因。非默认配置会保存独立快照。早期固定源码的单图记录及 0.2.0 至 0.6.0 适用协议的会话保留原键，可只读查看和导出。[历史中心](docs/history.md) · [旧会话兼容范围](docs/backup-and-restore.md#兼容范围)
 
 换设备或清除浏览器数据前，打开「备份与恢复」，选「备份本地记录」。导入会先预览并校验 JSON，确认后写入独立的只读历史。未完成的导入记录无法接着作答。重复导入同一记录会跳过已有项，写入失败时尝试回滚。[备份与恢复](docs/backup-and-restore.md)
 
@@ -77,6 +77,7 @@ cd gaborsight-lab
 在仓库根目录构建并启动本地服务。
 
 ```sh
+export MOON_WORK=off
 moon update
 moon tree
 moon check --deny-warn

@@ -5,7 +5,7 @@
 ## 做一次实验
 
 - **先看懂画面**　[预览操作对照](training.md#预览操作对照)说明两个时段里条纹的位置。[全屏校准图解](training.md#全屏校准图解)演示如何对齐实体卡、填写视距。
-- **完成单图**　[键盘操作](training.md#单图键盘操作)包括开始、重试和下载。[复算示例](testing.md#复跑与下载复算)用两组真实下载的合成记录解释阈值和缺失原因。
+- **完成单图**　[键盘操作](training.md#单图键盘操作)包括开始、重试和下载。按[单图复跑与下载复算](testing.md#复跑与下载复算)设置注册表与临时目录，核对两组合成记录的阈值和缺失原因。
 - **更换任务**　从[五种模式](training.md#五种训练模式与长期记录)选择要辨别的特征。查看[三图侧向掩蔽](three-target.md)和[清晰图像](clear-image.md)的四题演示与完整实验，或在[实验配置](experiment-configuration.md)里调整参数。
 - **保存记录**　用[历史中心](history.md)查看尝试和趋势。换设备前先读[备份与恢复](backup-and-restore.md)，了解旧版兼容范围、导入预览和只读限制。
 
@@ -13,7 +13,7 @@
 
 [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/)展示刺激图版、实验截图与阶梯轨迹。每项素材都有[固定来源与摘要](visual-gallery.md#素材来源授权固定提交与摘要)。早期预览截图可按[下方步骤](#复现预览截图)重建。
 
-打开 [Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/)，从 12 组参数中选一组，比较三种浏览器后端与 Native 的灰度值。页面随主线站点提供。下载 JSON 后可按[构建与复验步骤](pages.md#构建跨平台复现页)独立核对差异。
+打开 [Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/)，从 12 组参数中选一组，比较三种浏览器后端与 Native 的灰度值。页面随主线站点提供。下载 JSON 后，按 `labCommit` 定位对应的 Lab 源码，再按[构建与复验步骤](pages.md#构建跨平台复现页)独立核对差异。
 
 Lab 0.6.1 使用已发布的 Science 0.6.1。查[版本变更](changelog.md)了解数据兼容性，查[在线 Demo 说明](pages.md)核对部署版本和本地存储边界。Workspace 的[路线图](https://github.com/pu-007/gaborsight-workspace/blob/main/ROADMAP.md)列出已验证的能力与后续规划。
 

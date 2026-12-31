@@ -40,7 +40,7 @@ jobs:
           moon check --deny-warn
           moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
-      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx tests/repro-site.mbtx repro/engine/build.mbtx
+      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx tests/repro-site.mbtx repro/engine/build.mbtx repro/ui/build.mbtx
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon test scripts/build-site.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
@@ -62,6 +62,11 @@ jobs:
         run: moonx repro/engine/build.mbtx
       - run: moon -C repro/engine fmt --check
       - run: moon -C repro/engine test --target all --deny-warn --frozen
+      - name: Build and test the Rabbita reproduction page
+        run: |
+          moon -C repro/ui fmt --check
+          moonx repro/ui/build.mbtx
+          moon -C repro/ui test --target js --deny-warn --frozen
       - name: Build public static site
         run: moonx scripts/build-site.mbtx --with-repro --output _site --commit "$GITHUB_SHA"
       - name: Repro artifact controls and local Chromium backends
@@ -100,7 +105,9 @@ jobs:
           test -f _site/gallery/index.html
           test -f _site/gallery/assets/manifest.json
           test -f _site/repro/index.html
+          test -f _site/repro/app.js
           test ! -e _site/repro/engine
+          test ! -e _site/repro/ui
       - name: Verify actual built artifact before upload
         run: |
           moonx scripts/build-site.mbtx --with-repro --verify _site

@@ -253,14 +253,11 @@ fn manifest_entries(manifest_text : String) -> Array[ManifestAsset] raise {
 }
 
 ///|
-let repro_entry_files : Array[String] = [
-  "repro/index.html", "repro/repro.css", "repro/app.js", "repro/engine.js",
-]
-
-///|
-/// Only browser assets from the independent engine build enter Pages.
-let repro_runtime_files : Array[String] = [
-  "repro/native.json", "repro/gabor.js", "repro/gabor.wasm", "repro/gabor-gc.wasm",
+/// Each flat input directory contributes only these basenames to repro/.
+let repro_inputs : Array[(String, Array[String])] = [
+  ("repro", ["index.html", "repro.css", "engine.js"]),
+  ("_build/repro-ui", ["app.js"]),
+  ("_build/repro", ["native.json", "gabor.js", "gabor.wasm", "gabor-gc.wasm"]),
 ]
 
 ///|
@@ -279,8 +276,11 @@ fn expected_site_files(with_repro : Bool) -> Array[String] {
     expected.push(file)
   }
   if with_repro {
-    expected.append(repro_entry_files)
-    expected.append(repro_runtime_files)
+    for (_, files) in repro_inputs {
+      for name in files {
+        expected.push("repro/" + name)
+      }
+    }
   }
   expected.sort()
   expected
@@ -524,18 +524,18 @@ fn check_public_text(name : String, text : String) -> Unit raise {
 }
 
 ///|
-/// Check both flat input directories before replacing the previous site.
-/// The nested MoonBit project is never traversed or copied.
+/// Check every flat input before replacing the previous site.
+/// Never traverse the two nested MoonBit projects.
 async fn check_repro_inputs(dir : String, expected : Array[String]) -> Unit {
-  guard @fs.kind(dir, follow_symlink=false) is Directory else {
-    fail("Expected a directory: \{dir}")
+  guard @fs.exists(dir) && @fs.kind(dir, follow_symlink=false) is Directory else {
+    fail("Missing or invalid repro input directory: \{dir}")
   }
   let actual = []
   for name in @fs.readdir(dir) {
     let path = "\{dir}/\{name}"
     match @fs.kind(path, follow_symlink=false) {
-      Directory if path == "repro/engine" => continue
-      Regular => actual.push("repro/" + name)
+      Directory if path == "repro/engine" || path == "repro/ui" => continue
+      Regular => actual.push(name)
       _ => fail("Unexpected repro input: \{path}")
     }
   }
@@ -550,11 +550,9 @@ async fn check_repro_inputs(dir : String, expected : Array[String]) -> Unit {
 
 ///|
 /// Record the exact input bytes in version.json and recheck them on upload.
-async fn repro_hashes(root : String, runtime_root : String) -> Json {
+async fn repro_hashes(files : Array[(String, String)]) -> Json {
   let hashes : Map[String, Json] = Map([])
-  for file in repro_entry_files + repro_runtime_files {
-    let dir = if repro_entry_files.contains(file) { root } else { runtime_root }
-    let path = "\{dir}/\{file}"
+  for (path, file) in files {
     let bytes = @fs.read_binary(path)
     guard !bytes.is_empty() else { fail("Empty repro asset: \{file}") }
     if file.has_suffix(".wasm") {
@@ -599,9 +597,36 @@ fn check_repro_reference(
     } &&
     native_version == version &&
     native_sha == sha &&
-    !command.is_empty() &&
-    !cases.is_empty() else {
+    command == "moonx repro/engine/build.mbtx" &&
+    cases.length() == 12 else {
     fail("Invalid Native reference or Science registry identity mismatch")
+  }
+  // Independent public preset contract. A mislabeled frame must not be
+  // endorsed by hashing it, even when its pixels agree with the backend.
+  for index, sample in cases {
+    guard sample
+      is {
+        "id": String(id),
+        "width": 96,
+        "height": 96,
+        "params": {
+          "orientationDeg": Number(direction, ..),
+          "frequencyCpd": Number(frequency, ..),
+          "contrast": Number(contrast, ..),
+          "phaseDeg": 0,
+          "ppd": 32,
+          ..
+        },
+        "pixels": Array(pixels),
+        ..
+      } &&
+      id == "gabor-\{index}" &&
+      direction == [0.0, 45.0, 90.0][index / 4] &&
+      frequency == [2.0, 4.0][index / 2 % 2] &&
+      contrast == [0.4, 0.8][index % 2] &&
+      pixels.length() == 96 * 96 else {
+      fail("Native preset mismatch at gabor-\{index}")
+    }
   }
 }
 
@@ -635,6 +660,9 @@ async fn verify_site(output : String, with_repro : Bool) -> Unit {
     fail("Repro navigation differs from the requested site profile")
   }
   if with_repro {
+    let files = expected
+      .filter(file => file.has_prefix("repro/"))
+      .map(file => ("\{output}/\{file}", file))
     let info = @json.parse(
       @fs.read_text("\{output}/version.json"),
       reject_duplicate_keys=true,
@@ -647,7 +675,7 @@ async fn verify_site(output : String, with_repro : Bool) -> Unit {
         "repro_sha256": hashes,
         ..
       } &&
-      hashes == repro_hashes(output, output) else {
+      hashes == repro_hashes(files) else {
       fail("Repro SHA-256 mismatch in version.json")
     }
     check_repro_reference(
@@ -847,20 +875,20 @@ async fn main {
     guard @fs.exists(source) else { fail("Missing required file: \{source}") }
   }
   if with_repro {
-    check_repro_inputs("repro", repro_entry_files)
-    check_repro_inputs("_build/repro", repro_runtime_files)
+    let files = []
+    for (dir, names) in repro_inputs {
+      check_repro_inputs(dir, names)
+      for name in names {
+        files.push(("\{dir}/\{name}", "repro/" + name))
+      }
+    }
     check_repro_reference(
       @fs.read_text("_build/repro/native.json"),
       science_version,
       science_sha256,
     )
-    info["repro_sha256"] = repro_hashes(".", "_build")
-    for file in repro_entry_files {
-      copy_sources.push((file, file))
-    }
-    for file in repro_runtime_files {
-      copy_sources.push(("_build/" + file, file))
-    }
+    info["repro_sha256"] = repro_hashes(files)
+    copy_sources.append(files)
   }
   let expected = expected_site_files(with_repro)
   for index in 1..<expected.length() {

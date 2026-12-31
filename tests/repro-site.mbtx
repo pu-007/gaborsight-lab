@@ -2,6 +2,8 @@
 import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
+  "moonbitlang/core/crypto/sha256",
+  "moonbitlang/core/encoding/hex",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 }
@@ -45,24 +47,37 @@ async fn negative_controls(site : String) -> Unit {
         "lab.css", "ui-tokens.css", "gallery", "scripts/build-site.mbtx", "cmd/web/science_stamp.mbt",
         "docs/licenses/Apache-2.0.txt", ".mooncakes/pu-007/gaborsight-science/LICENSE",
         "_build/js/debug/build/cmd/web/web.js", "_build/repro", "repro/index.html",
-        "repro/app.js", "repro/engine.js", "repro/repro.css", root,
+        "_build/repro-ui", "repro/engine.js", "repro/repro.css", root,
       ],
       accepted_exit_code=code => code == 0,
     ),
   )
-  @fs.mkdir("\{root}/repro/engine")
-  @fs.write_text("\{root}/repro/engine/probe.mbt", "// source only")
+  for project in ["engine", "ui"] {
+    @fs.mkdir("\{root}/repro/\{project}")
+    @fs.write_text("\{root}/repro/\{project}/probe.mbt", "// source only")
+  }
   let build = ["--commit", "fixture", "--output", "site"]
   site_command(root, build)
+  @fs.rename("\{root}/_build/repro-ui", "\{root}/held-ui")
+  site_command(
+    root,
+    build,
+    reject="Missing or invalid repro input directory: _build/repro-ui",
+  )
+  @fs.rename("\{root}/held-ui", "\{root}/_build/repro-ui")
   for
     path in [
-      "repro/extra.css", "_build/repro/debug.map", "_build/repro/.hidden",
+      "repro/extra.css", "repro/app.js", "_build/repro-ui/app.js.map", "_build/repro-ui/.hidden",
+      "_build/repro/debug.map", "_build/repro/.hidden",
     ] {
     @fs.write_text("\{root}/\{path}", "unexpected")
     site_command(root, build, reject="unexpected:")
     @fs.remove("\{root}/\{path}")
   }
-  for path in ["repro/app.js", "_build/repro/gabor-gc.wasm"] {
+  for
+    path in [
+      "repro/engine.js", "_build/repro-ui/app.js", "_build/repro/gabor-gc.wasm",
+    ] {
     @fs.rename("\{root}/\{path}", "\{root}/held")
     site_command(root, build, reject="missing:")
     @fs.symlink(target="\{root}/held", "\{root}/\{path}")
@@ -79,9 +94,29 @@ async fn negative_controls(site : String) -> Unit {
   )
   site_command(root, build, reject="Invalid repro asset reference")
   @fs.write_text(index, original)
+  let valid_reference = @fs.read_text(reference)
+  let wrong_label = @json.parse(valid_reference)
+  guard wrong_label is { "cases": Array(samples), .. } &&
+    samples[0] is { "params": Object(wrong_params), .. } else {
+    fail("Missing first preset")
+  }
+  let mutations : Array[(String, Json)] = [
+    ("phaseDeg", 90),
+    ("ppd", 64),
+    ("orientationDeg", 45),
+    ("frequencyCpd", 4),
+    ("contrast", 0.8),
+  ]
+  for (key, value) in mutations {
+    let original = wrong_params[key]
+    wrong_params[key] = value
+    @fs.write_text(reference, wrong_label.stringify())
+    site_command(root, build, reject="Native preset mismatch at gabor-0")
+    wrong_params[key] = original
+  }
   @fs.write_text(
     reference,
-    @fs.read_text(reference).replace(old="scienceSha256", new="wrongSha"),
+    valid_reference.replace(old="scienceSha256", new="wrongSha"),
   )
   site_command(root, build, reject="Science registry identity mismatch")
   site_command(root, ["--verify", "site"])
@@ -99,11 +134,31 @@ async fn negative_controls(site : String) -> Unit {
   @fs.write_text("\{artifact}/repro/probe.mbt", "// source")
   site_command(root, verify, reject="repro/probe.mbt")
   @fs.remove("\{artifact}/repro/probe.mbt")
-  @fs.mkdir("\{artifact}/repro/engine")
-  site_command(root, verify, reject="empty directory: repro/engine")
-  @fs.remove("\{artifact}/repro/engine")
+  for project in ["engine", "ui"] {
+    @fs.mkdir("\{artifact}/repro/\{project}")
+    site_command(root, verify, reject="empty directory: repro/\{project}")
+    @fs.remove("\{artifact}/repro/\{project}")
+  }
   @fs.write_binary(wasm, b"\x00", append=true)
   site_command(root, verify, reject="Repro SHA-256 mismatch")
+  // Even an internally consistent manifest must not certify a wrong label.
+  let version = "\{root}/site/version.json"
+  let info = @json.parse(@fs.read_text(version))
+  guard info is { "repro_sha256": Object(hashes), .. } else {
+    fail("Missing repro hashes")
+  }
+  wrong_params["phaseDeg"] = 90
+  let frame = "\{root}/site/repro/native.json"
+  @fs.write_text(frame, wrong_label.stringify())
+  hashes["repro/native.json"] = Json::string(
+    @hex.encode(@sha256.sum256(@fs.read_binary(frame))).to_lower(),
+  )
+  @fs.write_text(version, info.stringify())
+  site_command(
+    root,
+    ["--verify", "site"],
+    reject="Native preset mismatch at gabor-0",
+  )
   println("PASS repro input and artifact negative controls")
 }
 
@@ -154,6 +209,11 @@ fn verify_pixels(
 ///|
 /// The negative control shifts the first two Native bytes by 1 and 9.
 async fn verify_downloads(site : String, shots : String) -> Unit {
+  guard @json.parse(@fs.read_text("\{site}/version.json"))
+    is { "commit": String(commit), .. } &&
+    !commit.is_empty() else {
+    fail("Missing site commit")
+  }
   let native = @json.parse(@fs.read_text("\{site}/repro/native.json"))
   guard native
     is {
@@ -195,6 +255,7 @@ async fn verify_downloads(site : String, shots : String) -> Unit {
     guard report
       is {
         "schema": 1,
+        "labCommit": String(saved_commit),
         "pixelFormat": "gray8",
         "pixelOrder": "row-major",
         "command": saved_command,
@@ -211,6 +272,7 @@ async fn verify_downloads(site : String, shots : String) -> Unit {
         "results": Object(results),
         ..
       } &&
+      saved_commit == commit &&
       saved_id == id &&
       saved_params == params &&
       saved_command == command &&
@@ -236,7 +298,7 @@ async fn verify_downloads(site : String, shots : String) -> Unit {
 ///|
 /// Playwright bridge to the isolated browser and same-origin request monitor.
 let browser_check =
-  #|import json, sys
+  #|import json, re, sys
   #|from pathlib import Path
   #|from urllib.parse import urlsplit
   #|from itertools import product
@@ -249,12 +311,15 @@ let browser_check =
   #|server, base = start_local_site(site, prefix)
   #|url = base + 'repro/'
   #|native = json.loads((site / 'repro/native.json').read_text())
+  #|commit = json.loads((site / 'version.json').read_text())['commit']
   #|def save(page, name, selected, statuses):
+  #|    expect(page.locator('#download')).to_be_enabled()
   #|    with page.expect_download() as download:
   #|        page.locator('#download').press('Enter')
   #|    path = shots / (name + '.json')
   #|    download.value.save_as(path)
   #|    data = json.loads(path.read_text())
+  #|    assert data.get('labCommit') == commit, (name, data.get('labCommit'), commit)
   #|    assert download.value.suggested_filename == 'gaborsight-repro-' + data['input']['id'] + '.json'
   #|    assert data['selectedBackend'] == selected
   #|    assert {k:v['status'] for k,v in data['results'].items()} == statuses
@@ -290,6 +355,35 @@ let browser_check =
   #|
   #|ok = dict.fromkeys(['js', 'wasm', 'wasm-gc'], 'ok')
   #|
+  #|def check_startup(context):
+  #|    page = context.new_page()
+  #|    for name in ['app.js', 'engine.js']:
+  #|        page.route(url + name, lambda route: route.fulfill(status=404))
+  #|        with page.expect_response(url + name) as failed:
+  #|            page.goto(url)
+  #|        assert failed.value.status == 404
+  #|        feedback = page.locator('#failure:visible, [role=alert]:visible').first
+  #|        expect(feedback).to_contain_text(re.compile('失败|无法|错误|不可用'))
+  #|        expect(page.locator('body')).to_contain_text(re.compile('刷新|重试|重新加载'), use_inner_text=True)
+  #|        expect(page.locator('#download:enabled')).to_have_count(0)
+  #|        page.screenshot(path=shots / f'{name}-404.png')
+  #|        page.unroute(url + name)
+  #|        page.reload()
+  #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|        expect(page.locator('#download')).to_be_enabled()
+  #|    for key, wrong in [('phaseDeg',90), ('ppd',64), ('orientationDeg',45), ('frequencyCpd',4), ('contrast',0.8)]:
+  #|        data = json.loads((site / 'repro/native.json').read_text())
+  #|        data['cases'][0]['params'][key] = wrong
+  #|        page.route(url + 'native.json', lambda route: route.fulfill(json=data))
+  #|        page.reload()
+  #|        expect(page.locator('#failure:visible, [role=alert]:visible').first).to_be_visible()
+  #|        expect(page.locator('#download:enabled')).to_have_count(0)
+  #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(0)
+  #|        expect(page.locator('#actual')).to_be_hidden()
+  #|        page.unroute(url + 'native.json')
+  #|    page.close()
+  #|    print('PASS module 404 feedback, recovery and mislabeled Native presets')
+  #|
   #|def check_faults(context):
   #|    errors = []
   #|    page = context.new_page()
@@ -302,21 +396,25 @@ let browser_check =
   #|    page.route(url + 'gabor-gc.wasm', lambda route: pending.append(route))
   #|    with page.expect_request(url + 'gabor-gc.wasm'):
   #|        page.reload(wait_until='domcontentloaded')
+  #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(2)
+  #|    expect(page.locator('#download')).to_be_disabled()
   #|    page.locator('input[value=wasm-gc]').check()
   #|    page.evaluate('''() => {
   #|      for (let i = 0; i < 12; i++) {
   #|        for (const key of ['orientation','frequency','contrast']) {
   #|          const select = document.getElementById(key);
   #|          select.selectedIndex = i === 11 ? select.options.length - 1 : i % select.options.length;
-  #|          select.dispatchEvent(new Event('change'));
+  #|          select.dispatchEvent(new Event('change', {bubbles: true}));
   #|        }
   #|      }
   #|    }''')
   #|    expect(page.locator('#summary')).to_have_attribute('data-status', 'loading')
+  #|    expect(page.locator('#download')).to_be_disabled()
   #|    expect(page.locator('#actual')).to_be_hidden()
   #|    assert len(pending) == 1
   #|    pending[0].continue_()
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|    expect(page.locator('#download')).to_be_enabled()
   #|    last = save(page, 'rapid', 'wasm-gc', ok)
   #|    assert last['input']['id'] == 'gabor-11'
   #|    assert all(v['pixels'] == native['cases'][11]['pixels'] for v in last['results'].values())
@@ -329,9 +427,19 @@ let browser_check =
   #|    expect(page.locator('#diff')).to_be_hidden()
   #|    save(page, 'unavailable-file', 'wasm', dict(ok, wasm='error'))
   #|    page.unroute(url + 'gabor.wasm')
-  #|    page.locator('#rerun').press('Enter')
+  #|    # A finished download was enabled. Hold the retry until it is disabled.
+  #|    retry = []
+  #|    page.route(url + 'gabor.wasm', lambda route: retry.append(route))
+  #|    with page.expect_request(url + 'gabor.wasm'):
+  #|        page.locator('#rerun').press('Enter')
+  #|    expect(page.locator('#summary')).to_have_attribute('data-status', 'loading')
+  #|    expect(page.locator('#download')).to_be_disabled()
+  #|    assert len(retry) == 1
+  #|    retry[0].continue_()
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|    expect(page.locator('#actual')).to_be_visible()
+  #|    save(page, 'retried', 'wasm', ok)
+  #|    page.unroute(url + 'gabor.wasm')
   #|    page.route(url + 'native.json', lambda route: route.fulfill(status=404))
   #|    page.reload()
   #|    expect(page.locator('#failure')).to_be_visible()
@@ -361,8 +469,9 @@ let browser_check =
   #|        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
   #|        redirect = context.request.get(url.rstrip('/'), max_redirects=0)
   #|        assert redirect.status == 301 and redirect.headers['location'] == prefix + 'repro/'
-  #|        for missing in ['engine/build.mbtx', 'debug.map', '_build/repro/gabor.wasm', 'tests/preview.py']:
+  #|        for missing in ['ui/build.mbtx', 'engine/build.mbtx', 'app.js.map', 'debug.map', '_build/repro/gabor.wasm', 'tests/preview.py']:
   #|            assert context.request.get(url + missing).status == 404
+  #|        assert context.request.get(base + '_build/repro-ui/app.js').status == 404
   #|        assert context.request.get(base[:-len(prefix)] + '/repro/').status == 404
   #|        for width, height in [(1440, 900), (390, 844)]:
   #|            page.emulate_media(color_scheme='light')
@@ -417,6 +526,7 @@ let browser_check =
   #|        assert REPRO_FILES - {'repro/index.html'} <= loaded, loaded
   #|        monitor.assert_clean()
   #|        print('PASS keyboard, downloads and canvas readback, Chromium', browser.version)
+  #|        check_startup(context)
   #|        check_faults(context)
   #|        context.close()
   #|finally:

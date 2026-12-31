@@ -12,7 +12,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
-      - run: moon version --all
+      - run: moon version --all | tee "$RUNNER_TEMP/moon-version.txt"
+        shell: bash
       - run: moon update
       - name: Verify published Science archive and build identity
         run: |
@@ -22,14 +23,17 @@ jobs:
           moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
       - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx tests/legacy_registry.mbtx tests/modes-browser.mbtx scripts/science-stamp.mbtx
-      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx tests/repro-site.mbtx repro/engine/build.mbtx repro/engine/browser.mbtx
+      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx tests/repro-site.mbtx repro/engine/build.mbtx repro/engine/browser.mbtx repro/ui/build.mbtx
       - run: moon -C repro/engine fmt --check
+      - run: moon -C repro/ui fmt --check
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon test scripts/build-site.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
       - run: moon build
       - run: moonx repro/engine/build.mbtx
       - run: moon -C repro/engine test --target all --deny-warn --frozen
+      - run: moonx repro/ui/build.mbtx
+      - run: moon -C repro/ui test --target js --deny-warn --frozen
       - run: moonx scripts/build-site.mbtx --with-repro --output _site --commit "$GITHUB_SHA"
       - name: Verify built static site artifact
         run: moonx scripts/build-site.mbtx --with-repro --verify _site
@@ -137,5 +141,6 @@ jobs:
             _build/repro-visual/
             ${{ runner.temp }}/science-stamp.json
             ${{ runner.temp }}/moon-tree.json
+            ${{ runner.temp }}/moon-version.txt
           retention-days: 14
           if-no-files-found: error
