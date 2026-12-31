@@ -88,11 +88,19 @@ fn main {
 
 当前三图由 Mooncakes Science 0.6.1 的 `frame.generate_local_layout`、`frame.PlacedTarget`、几何和 `Spacing::degrees` 生成。`cmd/web/science_stamp.mbt` 保存经 `scripts/science-stamp.mbtx` 核验的依赖版本、解析方式和 ZIP 摘要；CI 在 `MOON_WORK=off` 下运行 `check-registry`，使用实际下载的归档生成 `stamp.json`。
 
+在 WSL Linux 的 Lab 根目录按[注册表构建](testing.md#注册表构建与五模式验收)准备环境，执行到 `moon build`。请使用包含 `f43a27c` 的 Git 检出。将下方两个路径替换为实际绝对路径。脚本先生成旧版单图下载，供三图回归检查只读兼容性。
+
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
 stamp=$(mktemp /var/tmp/gs-stamp.XXXXXX.json)
 MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
+python_bin=/absolute/path/to/python
+chromium_bin=/absolute/path/to/linux/chrome-headless-shell
 events=$(mktemp -d /var/tmp/gs-events.XXXXXX)
+legacy=$(mktemp -d /var/tmp/gsl.XXXXXX)
+git archive f43a27ca06af3fc129d0ceaa25ba3f06b16b0e3f | tar -x -C "$legacy"
+moon -C "$legacy" build
+moonx tests/single-demo.mbtx "$legacy" "$events/legacy-single" "$python_bin" "$chromium_bin"
 moonx tests/triplet-browser.mbtx "$PWD" "$events/triplet" "$python_bin" "$chromium_bin" \
   "$events/legacy-single/1440x900-dpr1/a.json" "$stamp"
 moonx tests/recompute-triplet.mbtx "$events/triplet" "$python_bin" "$stamp"

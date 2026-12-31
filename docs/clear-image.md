@@ -46,11 +46,14 @@ Vue `4f2a801` 的 `single:clear` 路径默认 30 题。参考值默认 0.4，有
 
 清晰演示在当前构建中记录 Science 0.6.1 的版本、解析方式和 ZIP 摘要；旧 0.1.0、固定源码、0.2.0、0.3.0、0.4.0、0.5.0 与 0.6.0 记录保留原键并以只读入口导出。单图和两套三图及匹配对照在同一构建中各有独立键。[Science 来源与旧会话](application.md#science-来源与旧会话)
 
+在 WSL Linux 的 Lab 根目录按[注册表构建](testing.md#注册表构建与五模式验收)准备环境，执行到 `moon build`。将下方 `CHROMIUM_PATH` 换成实际路径。`python` 使用已安装 Playwright 的解释器，`scratch` 用于保存本轮证据。
+
 ~~~sh
 export CHROMIUM_PATH=/absolute/path/to/linux/chrome-headless-shell
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
 stamp=$(mktemp /var/tmp/gs-stamp.XXXXXX.json)
 MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
+scratch=$(mktemp -d /var/tmp/gs-clear.XXXXXX)
 python -B tests/clear_demo.py "$PWD" "$scratch/clear" --stamp "$stamp"
 python -B tests/recompute_clear_demo.py \
   "$scratch/clear/1440x900-dpr1" "$scratch/clear/1920x1080-dpr2" --stamp "$stamp"
