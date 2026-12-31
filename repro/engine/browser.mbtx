@@ -38,6 +38,29 @@ let probe =
   #|    page.goto(prefix)
   #|    errors = []
   #|    page.on('pageerror', lambda error: errors.append(str(error)))
+  #|    def reject_label(fields, key, replacement):
+  #|        original = fields.get(key)
+  #|        fields[key] = replacement
+  #|        result = page.evaluate('''async () => {
+  #|            const {loadReference} = await import('./engine.js');
+  #|            try { await loadReference(); return 'accepted'; }
+  #|            catch (error) { return error.code; }
+  #|        }''')
+  #|        assert result == 'REFERENCE_MISMATCH', (key, replacement, result)
+  #|        if original is None: del fields[key]
+  #|        else: fields[key] = original
+  #|
+  #|    first = reference['cases'][0]
+  #|    for key, value in dict(phaseDeg=90, ppd=31, frequencyCpd=4,
+  #|                           orientationDeg=45, contrast=0.8, extra=0).items():
+  #|        reject_label(first['params'], key, value)
+  #|    reject_label(first, 'width', 95)
+  #|    reject_label(reference, 'command', 'invalid')
+  #|    for i, item in enumerate(reference['cases']):
+  #|        other = reference['cases'][i-1]
+  #|        reject_label(item, 'id', other['id'])
+  #|        reject_label(item, 'params', other['params'])
+  #|    print('Rejected changed labels and swapped parameters for all 12 Native cases')
   #|    check = '''async backend => {
   #|        const {loadReference, runBackend} = await import('./engine.js');
   #|        const {cases} = await loadReference();

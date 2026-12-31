@@ -2,8 +2,36 @@
 // All paths are relative to this module, including under the Pages prefix.
 const engines = new Map();
 const side = 96;
-const presetCount = 12;
 const scienceSha256 = "d6a63f908ab72ed85bbd9bf7fa32321c81e66c66c8a26d11174b011db6d270ed";
+
+// build.mbtx checks these labels against the actual MoonBit presets before
+// writing assets. Validate even when any or all backend files are offline.
+const command = `# Linux/WSL · moon 0.1.20261218 / moonc v1.0.0-rc3 · C compiler, sha256sum, unzip, diff
+export MOON_WORK=off
+moon update
+moonx repro/engine/build.mbtx`;
+
+// ID, orientation (deg), frequency (cpd), contrast, phase (deg), ppd
+const labels = [
+  ["gabor-0", 0, 2, 0.4, 0, 32],
+  ["gabor-1", 0, 2, 0.8, 0, 32],
+  ["gabor-2", 0, 4, 0.4, 0, 32],
+  ["gabor-3", 0, 4, 0.8, 0, 32],
+  ["gabor-4", 45, 2, 0.4, 0, 32],
+  ["gabor-5", 45, 2, 0.8, 0, 32],
+  ["gabor-6", 45, 4, 0.4, 0, 32],
+  ["gabor-7", 45, 4, 0.8, 0, 32],
+  ["gabor-8", 90, 2, 0.4, 0, 32],
+  ["gabor-9", 90, 2, 0.8, 0, 32],
+  ["gabor-10", 90, 4, 0.4, 0, 32],
+  ["gabor-11", 90, 4, 0.8, 0, 32]
+];
+
+function mismatch(message) {
+  const error = new Error(message);
+  error.code = "REFERENCE_MISMATCH";
+  throw error;
+}
 
 async function fetchAsset(name) {
   const response = await fetch(new URL(name, import.meta.url));
@@ -14,17 +42,22 @@ async function fetchAsset(name) {
 export async function loadReference() {
   const data = await (await fetchAsset("native.json")).json();
   if (data?.schema !== 1 || data.scienceVersion !== "0.6.1" ||
-      data.scienceSha256 !== scienceSha256 || data.command !== "moonx repro/engine/build.mbtx" ||
-      !Array.isArray(data.cases) || data.cases.length !== presetCount) {
-    throw new Error("Invalid Native reference");
+      data.scienceSha256 !== scienceSha256 || data.command !== command ||
+      !Array.isArray(data.cases) || data.cases.length !== labels.length) {
+    mismatch("Native 参考的来源、版本、命令或样本数量不符。");
   }
   for (const [index, item] of data.cases.entries()) {
-    if (item?.id !== "gabor-" + index || item.width !== side || item.height !== side ||
-        !["frequencyCpd", "orientationDeg", "contrast", "phaseDeg", "ppd"]
-          .every(key => Number.isFinite(item.params?.[key])) ||
-        !Array.isArray(item.pixels) || item.pixels.length !== item.width * item.height ||
+    const [id, orientation, frequency, contrast, phase, ppd] = labels[index];
+    const params = item?.params;
+    if (item?.id !== id || item.width !== side || item.height !== side ||
+        !params || Object.keys(params).length !== 5 || params.orientationDeg !== orientation ||
+        params.frequencyCpd !== frequency || params.contrast !== contrast ||
+        params.phaseDeg !== phase || params.ppd !== ppd) {
+      mismatch("Native 参考与预设 " + id + " 的标识、尺寸或参数不符。");
+    }
+    if (!Array.isArray(item.pixels) || item.pixels.length !== item.width * item.height ||
         !item.pixels.every(value => Number.isInteger(value) && value >= 0 && value <= 255)) {
-      throw new Error("Invalid Native case " + index);
+      mismatch("Native 参考 " + id + " 的灰度数据无效。");
     }
   }
   return data;
@@ -68,10 +101,8 @@ function ready(backend) {
 }
 
 export async function runBackend(backend, id) {
-  const index = typeof id === "string" ? Number(id.slice(6)) : NaN;
-  if (!Number.isInteger(index) || index < 0 || index >= presetCount || id !== "gabor-" + index) {
-    throw new Error("Unknown preset");
-  }
+  const index = labels.findIndex(([label]) => id === label);
+  if (index < 0) throw new Error("Unknown preset");
   const engine = await ready(backend);
   // Synchronous render and copy: another request cannot replace the active
   // frame mid-read. Timing excludes loading, warmup, comparison and display.
