@@ -95,7 +95,7 @@ JS/CSS、刷新、浏览器前进/后退、直接打开深链接、JSON/CSV 下�
 
 在 Linux 或 WSL 的干净检出根目录运行。使用 `moon 0.1.20261218`、`moonc v1.0.0-rc3`、C 编译器、Node.js、GNU coreutils（含 `sha256sum`）、`unzip`、`diff`，以及装有 Playwright 1.66.0 和配套 Linux Chromium Headless Shell 的 Python 3.10+ 环境。浏览器测试使用隔离的无头进程和回环 HTTP。
 
-空缓存需先联网运行 `moon update` 更新索引。只重建 Native 参考和三个后端时，设置 `MOON_WORK=off`、更新索引后即可执行下载文件中的 `moonx repro/engine/build.mbtx`。完整构建还会按[注册表构建步骤](testing.md#注册表构建与五模式验收)联网核验来源戳，并将 `_build/repro-ui/app.js` 组装为站点的 `repro/app.js`。
+只重建 Native 参考和三个后端时，在对应提交的仓库根目录逐行执行下载文件的 `command`。它会设置 `MOON_WORK=off`，先联网运行 `moon update` 更新空缓存的索引，再调用 `moonx repro/engine/build.mbtx`。完整构建还会按[注册表构建步骤](testing.md#注册表构建与五模式验收)联网核验来源戳，并将 `_build/repro-ui/app.js` 组装为站点的 `repro/app.js`。
 
 ```sh
 export MOON_WORK=off

@@ -298,7 +298,7 @@ async fn verify_downloads(site : String, shots : String) -> Unit {
 ///|
 /// Playwright bridge to the isolated browser and same-origin request monitor.
 let browser_check =
-  #|import json, re, sys
+  #|import base64, json, math, re, sys
   #|from pathlib import Path
   #|from urllib.parse import urlsplit
   #|from itertools import product
@@ -347,6 +347,9 @@ let browser_check =
   #|        elif target.startswith('#steps'):
   #|            page.keyboard.press('Enter')
   #|            expect(page.locator('#command')).to_have_text(native['command'])
+  #|            expect(page.locator('#lab-commit')).to_have_text(commit)
+  #|            if re.fullmatch('[0-9a-f]{40}', commit):
+  #|                expect(page.locator('#setup')).to_contain_text('git checkout --detach ' + commit)
   #|            expect(page.locator('#source')).to_contain_text(native['scienceSha256'])
   #|        else:
   #|            page.keyboard.press('ArrowDown')
@@ -354,6 +357,55 @@ let browser_check =
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|
   #|ok = dict.fromkeys(['js', 'wasm', 'wasm-gc'], 'ok')
+  #|
+  #|def check_rendering(browser):
+  #|    points = [(14,14,1), (40,40,4), (69,69,7), (80,80,8), (36,61,9)]
+  #|    changed = json.loads((site / 'repro/native.json').read_text())
+  #|    for x, y, delta in points:
+  #|        changed['cases'][0]['pixels'][96*y+x] += delta
+  #|    for width, height, dpr in [(390,844,1), (720,450,2), (1440,900,1), (1920,1080,2)]:
+  #|        page = browser.new_page(viewport=dict(width=width,height=height), device_scale_factor=dpr,
+  #|                                has_touch=width == 390, service_workers='block')
+  #|        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
+  #|        page.route(url + 'native.json', lambda r: r.fulfill(json=changed))
+  #|        page.goto(url)
+  #|        expect(page.locator('#results tr[data-different=true]')).to_have_count(3)
+  #|        for theme in ['light', 'dark']:
+  #|            page.emulate_media(color_scheme=theme)
+  #|            active = page.locator('input:checked + span')
+  #|            colors = 'el => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]'
+  #|            page.mouse.move(0, 0)
+  #|            normal = active.evaluate(colors)
+  #|            radio = page.locator('input[value=wasm]' if theme == 'light' else 'input[value=wasm-gc]')
+  #|            if width == 390:
+  #|                radio.tap()
+  #|            else:
+  #|                radio.click()
+  #|                radio.hover()
+  #|            expect(radio).to_be_checked()
+  #|            assert active.evaluate(colors) == normal, (width,theme,normal,active.evaluate(colors))
+  #|            page.screenshot(path=shots / f'selected-{width}-{theme}.png')
+  #|        # Read the composited screenshot. Canvas readback alone misses CSS interpolation.
+  #|        png = page.locator('#diff').screenshot(path=shots / f'peaks-{width}.png')
+  #|        peaks = page.evaluate('''async ([png, points]) => {
+  #|          const image = new Image();
+  #|          image.src = 'data:image/png;base64,' + png;
+  #|          await image.decode();
+  #|          const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+  #|          ctx.drawImage(image, 0, 0);
+  #|          return points.map(([x,y]) => {
+  #|            const left = Math.round((x+0.5) * image.width / 96) - 2;
+  #|            const top = Math.round((y+0.5) * image.height / 96) - 2;
+  #|            return Math.max(...ctx.getImageData(left, top, 5, 5).data.filter((_, i) => i%4 === 0));
+  #|          });
+  #|        }''', [base64.b64encode(png).decode(),points])
+  #|        assert peaks == [32,128,224,255,255], (width,peaks)
+  #|        report = save(page, f'peaks-{width}', 'wasm-gc', ok)
+  #|        for result in report['results'].values():
+  #|            assert result['differentPixels'] == 5 and result['maxError'] == 9
+  #|            assert result['rmse'] == math.sqrt(211/9216)
+  #|        print('PASS selected colors and screenshot peaks',width,dpr,peaks)
+  #|        page.close()
   #|
   #|def check_startup(context):
   #|    page = context.new_page()
@@ -365,10 +417,10 @@ let browser_check =
   #|        feedback = page.locator('#failure:visible, [role=alert]:visible').first
   #|        expect(feedback).to_contain_text(re.compile('失败|无法|错误|不可用'))
   #|        expect(page.locator('body')).to_contain_text(re.compile('刷新|重试|重新加载'), use_inner_text=True)
-  #|        expect(page.locator('#download:enabled')).to_have_count(0)
+  #|        expect(page.locator('#download')).to_be_disabled()
   #|        page.screenshot(path=shots / f'{name}-404.png')
   #|        page.unroute(url + name)
-  #|        page.reload()
+  #|        page.locator('#failure a').click()
   #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|        expect(page.locator('#download')).to_be_enabled()
   #|    for key, wrong in [('phaseDeg',90), ('ppd',64), ('orientationDeg',45), ('frequencyCpd',4), ('contrast',0.8)]:
@@ -377,7 +429,7 @@ let browser_check =
   #|        page.route(url + 'native.json', lambda route: route.fulfill(json=data))
   #|        page.reload()
   #|        expect(page.locator('#failure:visible, [role=alert]:visible').first).to_be_visible()
-  #|        expect(page.locator('#download:enabled')).to_have_count(0)
+  #|        expect(page.locator('#download')).to_be_disabled()
   #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(0)
   #|        expect(page.locator('#actual')).to_be_hidden()
   #|        page.unroute(url + 'native.json')
@@ -529,6 +581,7 @@ let browser_check =
   #|        check_startup(context)
   #|        check_faults(context)
   #|        context.close()
+  #|        check_rendering(browser)
   #|finally:
   #|    server.shutdown()
   #|    server.server_close()

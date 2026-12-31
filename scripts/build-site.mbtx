@@ -562,13 +562,7 @@ async fn repro_hashes(files : Array[(String, String)]) -> Json {
     } else {
       let text = @fs.read_text(path)
       check_public_text(file, text)
-      // The instructions show the local output filename, never a resource URL.
-      let references = if file == "repro/index.html" {
-        text.replace(old="<code>_build/repro/native.json</code>", new="")
-      } else {
-        text
-      }
-      guard !references.contains("_build/") &&
+      guard !text.contains("_build/") &&
         !text.contains("src=\"/") &&
         !text.contains("href=\"/") else {
         fail("Invalid repro asset reference: \{file}")
@@ -597,7 +591,14 @@ fn check_repro_reference(
     } &&
     native_version == version &&
     native_sha == sha &&
-    command == "moonx repro/engine/build.mbtx" &&
+    command.split("\n").collect()
+    is [
+      tools,
+      "export MOON_WORK=off",
+      "moon update",
+      "moonx repro/engine/build.mbtx",
+    ] &&
+    tools.has_prefix("# Linux/WSL ") &&
     cases.length() == 12 else {
     fail("Invalid Native reference or Science registry identity mismatch")
   }

@@ -315,7 +315,7 @@ fn steps(panel : Panel) -> @rabbita.Html {
         ),
         @html.code(
           id="setup",
-          "git clone https://github.com/pu-007/gaborsight-lab.git\ncd gaborsight-lab\n\{checkout}export MOON_WORK=off\nmoon update",
+          "git clone https://github.com/pu-007/gaborsight-lab.git\ncd gaborsight-lab\n\{checkout}",
         ),
         @html.code(id="command", reference.command),
       ]),
