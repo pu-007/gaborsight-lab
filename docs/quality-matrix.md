@@ -139,15 +139,18 @@
 
 ## 六、命令入口、耗时和 CI 评估
 
-全部命令在 WSL/Linux 根目录执行；`stamp` 用 `MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"` 生成。统一入口 `tests/quality_all.py` 支持分组、并行和汇总：
+在 WSL Linux 的 Lab 根目录按[注册表构建](testing.md#注册表构建与五模式验收)准备环境，执行到 `moon build`。为 `python3` 安装 Playwright，使用配套的 Linux 无头 Chromium，或用 `CHROMIUM_PATH` 指定 Linux Chromium 路径。使用 `--webp-out` 另需 Pillow。联网生成来源戳后，在同一终端选择要运行的分组。
 
 ```sh
+export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+stamp=$(mktemp /var/tmp/gs-stamp.XXXXXX.json)
+MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
 python3 -B tests/quality_all.py "$PWD" _build/quality/quick \
-  --stamp /path/science-stamp.json --groups quick --parallel 2
+  --stamp "$stamp" --groups quick --parallel 2
 python3 -B tests/quality_all.py "$PWD" _build/quality/cross \
-  --stamp /path/science-stamp.json --groups cross-mode
+  --stamp "$stamp" --groups cross-mode
 python3 -B tests/quality_all.py "$PWD" _build/quality/rest \
-  --stamp /path/science-stamp.json --groups resilience,tabs --parallel 2
+  --stamp "$stamp" --groups resilience,tabs --parallel 2
 python3 -B tests/quality_all.py "$PWD" _build/quality/visual \
   --groups visual --webp-out _build/quality/webp
 ```
