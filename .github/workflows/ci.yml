@@ -22,26 +22,29 @@ jobs:
           moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
       - run: moon fmt --check tests/single-demo.mbtx tests/recompute-single-demo.mbtx tests/triplet-browser.mbtx tests/recompute-triplet.mbtx tests/science-upgrade.mbtx tests/legacy_registry.mbtx tests/modes-browser.mbtx scripts/science-stamp.mbtx
-      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx
+      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx tests/repro-site.mbtx repro/engine/build.mbtx
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon test scripts/build-site.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
       - run: moon build
-      - run: moonx scripts/build-site.mbtx --output _site --commit "$GITHUB_SHA"
+      - run: moonx repro/engine/build.mbtx
+      - run: moonx scripts/build-site.mbtx --with-repro --output _site --commit "$GITHUB_SHA"
       - name: Verify built static site artifact
-        run: moonx scripts/build-site.mbtx --verify _site
+        run: moonx scripts/build-site.mbtx --with-repro --verify _site
       - run: moon test --deny-warn
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Static site allowlist, artifact verification and negative controls
-        run: python -B tests/build_site_allowlist.py --site _site
+        run: python -B tests/build_site_allowlist.py --site _site --with-repro
       - run: python -m pip install playwright==1.66.0
       - run: python -m playwright install --with-deps chromium
+      - name: Repro artifact controls and local Chromium backends
+        run: moonx tests/repro-site.mbtx _site _build/repro-visual
       - name: Independent visual audit gate (distinct from quality_visual.py)
         run: python -B tests/visual_audit_gate.py "$PWD/_site" "$PWD/_build/visual-audit"
       - name: Public static-site subpath smoke
-        run: python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --smoke --expect-commit "$GITHUB_SHA"
+        run: python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --with-repro --smoke --expect-commit "$GITHUB_SHA"
       - run: python tests/preview.py
       - name: Single-target training and download replay
         run: |
@@ -128,6 +131,7 @@ jobs:
             _build/full-modes-visual/
             _build/full-mode-edges-visual/
             _build/visual-audit/
+            _build/repro-visual/
             ${{ runner.temp }}/science-stamp.json
             ${{ runner.temp }}/moon-tree.json
           retention-days: 14

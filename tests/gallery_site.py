@@ -733,7 +733,7 @@ def check_gallery_interactions(page, gallery_url: str):
         raise GalleryFailure(f"anchor targets missing: {missing_fragments}")
 
 
-def check_links(page, gallery_url: str, origin: str, prefix: str, monitor: Monitor):
+def check_links(page, gallery_url: str, origin: str, prefix: str, with_repro: bool):
     links = page.evaluate(
         """() => Array.from(document.querySelectorAll('a[href]')).map(a => ({
           href: a.getAttribute('href'),
@@ -760,8 +760,9 @@ def check_links(page, gallery_url: str, origin: str, prefix: str, monitor: Monit
             continue
         if link["target"] == "_blank" and "noopener" not in link["rel"]:
             raise GalleryFailure(f"local _blank link without noopener: {href}")
-    missing = LAB_ROUTES - lab_links
-    unexpected = lab_links - LAB_ROUTES
+    expected = LAB_ROUTES | ({"../repro/"} if with_repro else set())
+    missing = expected - lab_links
+    unexpected = lab_links - expected
     if missing:
         raise GalleryFailure(f"expected Lab links missing from gallery: {sorted(missing)}")
     if unexpected:
@@ -1914,7 +1915,8 @@ def main() -> int:
                     verify_lightbox_caption_sync(page, args.screenshots)
                     monitor.assert_clean()
                     check_links(
-                        page, origin + gallery_url, origin, prefix, monitor
+                        page, origin + gallery_url, origin, prefix,
+                        (site / "repro/index.html").is_file(),
                     )
                     report["checks"]["interactions_and_links"] = {
                         "requests": len(monitor.requests),

@@ -1,4 +1,4 @@
-# Mooncakes source distribution. Pages has a separate 33-file inventory.
+# Mooncakes source distribution. The optional Pages repro/ project stays excluded.
 *
 !/moon.mod
 !/README.md
@@ -86,6 +86,7 @@
 !/tests/
 !/tests/*.py
 !/tests/*.mbtx
+/tests/repro-site.mbtx
 !/tests/single-demo/
 !/tests/single-demo/entry.mbt.in
 !/tests/fixtures/

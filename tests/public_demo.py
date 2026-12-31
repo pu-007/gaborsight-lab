@@ -12,6 +12,7 @@ Usage:
 """
 import argparse
 import contextlib
+import hashlib
 import json
 import mimetypes
 import re
@@ -72,6 +73,11 @@ ALLOWED_FILES = {
     'gallery/assets/gabor/science-gabor-2cpd-0deg.png',
     'gallery/assets/gabor/science-gabor-2p5cpd-30deg.png',
     'gallery/assets/gabor/science-gabor-4cpd-90deg.png',
+}
+
+REPRO_FILES = {
+    'repro/index.html', 'repro/repro.css', 'repro/app.js', 'repro/engine.js',
+    'repro/native.json', 'repro/gabor.js', 'repro/gabor.wasm', 'repro/gabor-gc.wasm',
 }
 
 HOME_ENTRY_HREFS = [
@@ -240,9 +246,10 @@ def site_url(args):
 class Monitor:
     """Collect console/page/request failures and enforce same-origin GETs."""
 
-    def __init__(self, origin, prefix):
+    def __init__(self, origin, prefix, with_repro=False):
         self.origin = origin
         self.prefix = prefix
+        self.allowed_files = ALLOWED_FILES | (REPRO_FILES if with_repro else set())
         self.errors = []
         self.requests = []
         self.responses = []
@@ -297,6 +304,8 @@ class Monitor:
                 self.errors.append(f'{label}: CSS MIME is {ctype} for {url}')
             if path.endswith('.html') and 'text/html' not in ctype:
                 self.errors.append(f'{label}: HTML MIME is {ctype} for {url}')
+            if path.endswith('.wasm') and ctype.split(';')[0] != 'application/wasm':
+                self.errors.append(f'{label}: Wasm MIME is {ctype} for {url}')
 
         page.on('console', on_console)
         page.on('pageerror', on_page_error)
@@ -314,16 +323,16 @@ class Monitor:
                 self.prefix) else None
             if relative is None:
                 raise SiteFailure(f'request outside subpath: {url}')
-            if relative == '':
-                relative = 'index.html'
-            assert relative in ALLOWED_FILES, (relative, url)
+            if relative in ('', 'gallery/', 'repro/'):
+                relative += 'index.html'
+            assert relative in self.allowed_files, (relative, url)
             query = parts.query.lower()
             for forbidden in ('gabor-sight', 'threshold', 'calibration',
                               'response_ms'):
                 assert forbidden not in query, (forbidden, url)
 
 
-def assert_site_files(base, public):
+def assert_site_files(base, public, with_repro):
     headers, index = fetch_text(base)
     assert 'text/html' in headers.get('Content-Type', ''), headers
     assert 'GaborSight Lab' in index
@@ -367,6 +376,19 @@ def assert_site_files(base, public):
     assert f'scienceVersion: "{SCIENCE_VERSION}"' in build_info
     assert f'scienceSha256: "{SCIENCE_SHA}"' in build_info
     assert f'commit: "{commit}"' in build_info
+    if with_repro:
+        assert 'repro: "./repro/"' in build_info
+        assert set(info['repro_sha256']) == REPRO_FILES
+        for name in sorted(REPRO_FILES):
+            status, headers, body = fetch(base + name)
+            assert status == 200 and body, name
+            assert hashlib.sha256(body).hexdigest() == info['repro_sha256'][name], name
+            if name.endswith('.wasm'):
+                assert headers['Content-Type'].split(';')[0] == 'application/wasm', name
+            if name == 'repro/native.json':
+                reference = json.loads(body)
+                assert reference['scienceVersion'] == SCIENCE_VERSION
+                assert reference['scienceSha256'] == SCIENCE_SHA
     return info, index, build_info
 
 
@@ -413,6 +435,8 @@ def assert_home(page, info, label='home'):
     assert page.locator('.gs-mode-card .gs-btn-primary').count() == 5
     expect(page.locator('.gs-site-header .gs-nav-desktop')).to_have_count(1)
     expect(page.locator('.gs-site-header .gs-nav-menu')).to_have_count(1)
+    expect(page.locator('.gs-explore a[href="./repro/"]')).to_have_count(
+        int('repro_sha256' in info))
     hrefs = set(page.evaluate(
         "() => Array.from(document.querySelectorAll('a[href]'))"
         ".map(a => a.getAttribute('href'))"))
@@ -1005,6 +1029,7 @@ def main():
     parser.add_argument('--screenshots', type=Path)
     parser.add_argument('--expect-commit')
     parser.add_argument('--smoke', action='store_true')
+    parser.add_argument('--with-repro', action='store_true')
     args = parser.parse_args()
     shots_dir = args.screenshots
     if shots_dir is not None:
@@ -1012,7 +1037,7 @@ def main():
     with site_url(args) as (base, public):
         parsed = urlsplit(base)
         monitor = Monitor(f'{parsed.scheme}://{parsed.netloc}', parsed.path)
-        info, _, _ = assert_site_files(base, public)
+        info, _, _ = assert_site_files(base, public, args.with_repro)
         if args.expect_commit is not None:
             assert info['commit'] == args.expect_commit, (
                 info['commit'], args.expect_commit)

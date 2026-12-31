@@ -1,0 +1,186 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Run the real builder in a private copy. Failure must name the injected defect.
+async fn site_command(
+  root : String,
+  args : Array[String],
+  reject? : String,
+) -> Unit {
+  let result = @process.run(
+    "moonx",
+    ["scripts/build-site.mbtx", "--with-repro", ..args],
+    cwd=root,
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  let log = result.stdout_text() + result.stderr_text()
+  match reject {
+    None => if result.exit_code != 0 { fail(log) }
+    Some(reason) =>
+      if result.exit_code == 0 || !log.contains(reason) {
+        fail("Expected rejection for \{reason}, got \{log}")
+      }
+  }
+}
+
+///|
+/// Copy only the inputs needed to build the site. Never modify the real output.
+async fn negative_controls(site : String) -> Unit {
+  let root = @fs.tmpdir(prefix="gs-repro-")
+  defer @fs.remove(root, recursive=true)
+  ignore(
+    @process.run(
+      "cp",
+      [
+        "-R", "--parents", "moon.mod", "index.html", "LICENSE", "home.css", "history.css",
+        "lab.css", "ui-tokens.css", "gallery", "scripts/build-site.mbtx", "cmd/web/science_stamp.mbt",
+        "docs/licenses/Apache-2.0.txt", ".mooncakes/pu-007/gaborsight-science/LICENSE",
+        "_build/js/debug/build/cmd/web/web.js", "_build/repro", "repro/index.html",
+        "repro/app.js", "repro/engine.js", "repro/repro.css", root,
+      ],
+      accepted_exit_code=code => code == 0,
+    ),
+  )
+  @fs.mkdir("\{root}/repro/engine")
+  @fs.write_text("\{root}/repro/engine/probe.mbt", "// source only")
+  let build = ["--commit", "fixture", "--output", "site"]
+  site_command(root, build)
+  for
+    path in [
+      "repro/extra.css", "_build/repro/debug.map", "_build/repro/.hidden",
+    ] {
+    @fs.write_text("\{root}/\{path}", "unexpected")
+    site_command(root, build, reject="unexpected:")
+    @fs.remove("\{root}/\{path}")
+  }
+  for path in ["repro/app.js", "_build/repro/gabor-gc.wasm"] {
+    @fs.rename("\{root}/\{path}", "\{root}/held")
+    site_command(root, build, reject="missing:")
+    @fs.symlink(target="\{root}/held", "\{root}/\{path}")
+    site_command(root, build, reject="Unexpected repro input")
+    @fs.remove("\{root}/\{path}")
+    @fs.rename("\{root}/held", "\{root}/\{path}")
+  }
+  let reference = "\{root}/_build/repro/native.json"
+  @fs.write_text(
+    reference,
+    @fs.read_text(reference).replace(old="scienceSha256", new="wrongSha"),
+  )
+  site_command(root, build, reject="Science registry identity mismatch")
+  site_command(root, ["--verify", "site"])
+  let artifact = "\{root}/artifact"
+  ignore(
+    @process.run("cp", ["-R", "--", site, artifact], accepted_exit_code=code => {
+      code == 0
+    }),
+  )
+  let verify = ["--verify", "artifact"]
+  let wasm = "\{artifact}/repro/gabor.wasm"
+  @fs.rename(wasm, "\{artifact}/repro/debug.wasm")
+  site_command(root, verify, reject="repro/debug.wasm")
+  @fs.rename("\{artifact}/repro/debug.wasm", wasm)
+  @fs.write_text("\{artifact}/repro/probe.mbt", "// source")
+  site_command(root, verify, reject="repro/probe.mbt")
+  @fs.remove("\{artifact}/repro/probe.mbt")
+  @fs.mkdir("\{artifact}/repro/engine")
+  site_command(root, verify, reject="empty directory: repro/engine")
+  @fs.remove("\{artifact}/repro/engine")
+  @fs.write_binary(wasm, b"\x00", append=true)
+  site_command(root, verify, reject="Repro SHA-256 mismatch")
+  println("PASS repro input and artifact negative controls")
+}
+
+///|
+/// Playwright bridge to the isolated browser and same-origin request monitor.
+let browser_check =
+  #|import json, sys
+  #|from pathlib import Path
+  #|from urllib.parse import urlsplit
+  #|from playwright.sync_api import expect
+  #|sys.path.insert(0, str(Path('tests').resolve()))
+  #|from public_demo import Monitor, REPRO_FILES, assert_site_files, headless_browser, start_local_site
+  #|site, shots = map(Path, sys.argv[1:])
+  #|shots.mkdir(parents=True, exist_ok=True)
+  #|prefix = '/gaborsight-lab/'
+  #|server, base = start_local_site(site, prefix)
+  #|try:
+  #|    assert_site_files(base, False, True)
+  #|    with headless_browser() as browser:
+  #|        context = browser.new_context(service_workers='block')
+  #|        page = context.new_page()
+  #|        monitor = Monitor(base[:-len(prefix)], prefix, with_repro=True)
+  #|        monitor.attach(page, 'repro')
+  #|        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+  #|        for width, height in [(1440, 900), (390, 844)]:
+  #|            page.set_viewport_size(dict(width=width, height=height))
+  #|            for start, href, label in [('', './repro/', 'home'), ('gallery/', '../repro/', 'gallery')]:
+  #|                page.goto(base + start)
+  #|                link = page.locator('a[href="' + href + '"]')
+  #|                expect(link).to_be_visible()
+  #|                link.focus()
+  #|                page.keyboard.press('Shift+Tab')
+  #|                page.keyboard.press('Tab')
+  #|                expect(link).to_be_focused()
+  #|                assert link.evaluate("el => el.matches(':focus-visible')")
+  #|                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  #|                page.screenshot(path=shots / f'{label}-{width}.png')
+  #|                page.keyboard.press('Enter')
+  #|                expect(page).to_have_url(base + 'repro/')
+  #|                page.wait_for_load_state('networkidle')
+  #|                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  #|                assert page.evaluate('!document.fullscreenElement && localStorage.length === 0')
+  #|                monitor.assert_clean()
+  #|            page.screenshot(path=shots / f'repro-{width}.png', full_page=True)
+  #|        rows = page.evaluate('''async () => {
+  #|          const engine = await import('./engine.js');
+  #|          const ref = await (await fetch('./native.json')).json();
+  #|          const loaded = await engine.loadReference();
+  #|          if (ref.command !== loaded.command || ref.cases.length !== loaded.cases.length) throw Error('reference');
+  #|          const rows = [];
+  #|          for (const item of ref.cases) {
+  #|            if (!item.id || !item.width || !item.height || item.pixels.length !== item.width * item.height ||
+  #|                !item.pixels.every(p => Number.isInteger(p) && p >= 0 && p <= 255)) throw Error(item.id);
+  #|            for (const backend of ['js', 'wasm', 'wasm-gc']) {
+  #|              const got = await engine.runBackend(backend, item.id);
+  #|              if (!(got.pixels instanceof Uint8Array) || got.pixels.length !== item.pixels.length ||
+  #|                  !Number.isFinite(got.elapsedMs) || got.elapsedMs < 0) throw Error(item.id + ' ' + backend);
+  #|              const maxDelta = got.pixels.reduce((m, p, i) => Math.max(m, Math.abs(p - item.pixels[i])), 0);
+  #|              rows.push({id:item.id, params:item.params, backend, maxDelta, count:item.pixels.length});
+  #|            }
+  #|          }
+  #|          return rows;
+  #|        }''')
+  #|        (shots / 'comparison.json').write_text(json.dumps({'chromium':browser.version, 'rows':rows}, indent=2))
+  #|        for key in ('orientationDeg', 'frequencyCpd', 'contrast'):
+  #|            assert len({row['params'][key] for row in rows}) >= 2, key
+  #|        assert all(row['maxDelta'] == 0 for row in rows), rows
+  #|        loaded = {urlsplit(url).path[len(prefix):] for _, url, _ in monitor.responses}
+  #|        assert REPRO_FILES - {'repro/index.html'} <= loaded, loaded
+  #|        monitor.assert_clean()
+  #|        print('PASS browser backend comparisons', len(rows), 'Chromium', browser.version)
+  #|        context.close()
+  #|finally:
+  #|    server.shutdown()
+  #|    server.server_close()
+
+///|
+fn main {
+  guard @env.args() is [_, site, shots] else {
+    fail("Usage: moonx tests/repro-site.mbtx SITE SCREENSHOTS")
+  }
+  site_command(".", ["--verify", site])
+  negative_controls(site)
+  ignore(
+    @process.run("python", ["-B", "-I", "-c", browser_check, site, shots], accepted_exit_code=code => {
+      code == 0
+    }),
+  )
+}

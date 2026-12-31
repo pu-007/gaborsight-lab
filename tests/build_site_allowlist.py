@@ -117,15 +117,16 @@ def combined(result):
     return (result.stdout + '\n' + result.stderr).strip()
 
 
-def run_verify(site, moonx):
+def run_verify(site, moonx, with_repro=False):
     return subprocess.run(
-        [moonx, str(REPO / 'scripts/build-site.mbtx'), '--verify', str(site)],
+        [moonx, str(REPO / 'scripts/build-site.mbtx'), '--verify', str(site)]
+        + (['--with-repro'] if with_repro else []),
         cwd=REPO, text=True, capture_output=True, timeout=180,
         env={**os.environ, 'NO_COLOR': '1'})
 
 
-def expect_verify_failure(site, moonx, needles, label):
-    result = run_verify(site, moonx)
+def expect_verify_failure(site, moonx, needles, label, with_repro=False):
+    result = run_verify(site, moonx, with_repro)
     if result.returncode == 0:
         raise AssertionError(
             f'{label}: --verify unexpectedly succeeded:\n{combined(result)}')
@@ -368,12 +369,12 @@ def run_cases(moonx):
         return passed
 
 
-def verify_real_site(site, moonx):
+def verify_real_site(site, moonx, with_repro):
     site = site.resolve()
     if not site.is_dir():
         raise AssertionError(f'static site directory does not exist: {site}')
     passed = []
-    result = run_verify(site, moonx)
+    result = run_verify(site, moonx, with_repro)
     if result.returncode != 0:
         raise AssertionError(
             f'real site verification failed:\n{combined(result)}')
@@ -384,7 +385,7 @@ def verify_real_site(site, moonx):
         expect_verify_failure(
             renamed, moonx,
             ['csf-synthetic-renamed.svg', 'csf-synthetic.svg', 'allowlist'],
-            'real site renamed asset + manifest path without HTML update')
+            'real site renamed asset + manifest path without HTML update', with_repro)
         passed.append(
             'real site negative control rejected rename + manifest path '
             'without HTML update')
@@ -399,7 +400,7 @@ def verify_real_site(site, moonx):
         expect_verify_failure(
             tampered, moonx,
             ['sha256 mismatch', 'csf-synthetic.svg'],
-            'real site same-size tampered asset')
+            'real site same-size tampered asset', with_repro)
         passed.append('real site negative control rejected tampered hash')
     return passed
 
@@ -407,13 +408,14 @@ def verify_real_site(site, moonx):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--moonx', default='moonx')
+    parser.add_argument('--with-repro', action='store_true')
     parser.add_argument('--site', type=Path,
                         help='verify this built site directory and run '
                              'artifact negative controls on private copies')
     args = parser.parse_args()
     passed = run_cases(args.moonx)
     if args.site is not None:
-        passed += verify_real_site(args.site, args.moonx)
+        passed += verify_real_site(args.site, args.moonx, args.with_repro)
     for item in passed:
         print(f'PASS {item}')
     print(f'build-site allowlist checks: {len(passed)}/{len(passed)} passed')

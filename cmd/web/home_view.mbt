@@ -807,20 +807,33 @@ fn home_explore() -> @rabbita.Html {
         @html.small(class="gs-kicker", "项目探索"),
         @html.h2("继续探索 GaborSight"),
       ]),
-      @html.div(class="gs-explore-grid", [
-        home_explore_item(
-          home_science_url, "Science 科学计算库", "刺激生成、阶梯会话、模拟观察者与心理物理拟合的 MoonBit 库。",
-          "SCIENCE",
-        ),
-        home_explore_item(
-          home_gallery_href, "视觉科学画廊", "Gabor 刺激图版、界面视觉语言与项目图形素材。",
-          "GALLERY",
-        ),
-        home_explore_item(
-          home_story_url, "项目故事与开发过程", "项目演进、设计取舍、失败样本与可复验的工程记录。",
-          "STORY",
-        ),
-      ]),
+      @html.div(
+        class="gs-explore-grid",
+        [
+          home_explore_item(
+            home_science_url, "Science 科学计算库", "刺激生成、阶梯会话、模拟观察者与心理物理拟合的 MoonBit 库。",
+            "SCIENCE",
+          ),
+          home_explore_item(
+            home_gallery_href, "视觉科学画廊", "Gabor 刺激图版、界面视觉语言与项目图形素材。",
+            "GALLERY",
+          ),
+          ..if build_info_field("repro") == "./repro/" {
+            [
+              home_explore_item(
+                "./repro/", "跨平台复现", "在浏览器中生成 Gabor 图像，逐像素对照 Native 结果。",
+                "REPRO",
+              ),
+            ]
+          } else {
+            []
+          },
+          home_explore_item(
+            home_story_url, "项目故事与开发过程", "项目演进、设计取舍、失败样本与可复验的工程记录。",
+            "STORY",
+          ),
+        ],
+      ),
     ],
   )
 }

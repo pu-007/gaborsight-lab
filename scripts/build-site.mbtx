@@ -253,7 +253,21 @@ fn manifest_entries(manifest_text : String) -> Array[ManifestAsset] raise {
 }
 
 ///|
-fn expected_site_files() -> Array[String] {
+let repro_entry_files : Array[String] = [
+  "repro/index.html", "repro/repro.css", "repro/app.js", "repro/engine.js",
+]
+
+///|
+/// Only browser assets from the independent engine build enter Pages.
+let repro_runtime_files : Array[String] = [
+  "repro/native.json", "repro/gabor.js", "repro/gabor.wasm", "repro/gabor-gc.wasm",
+]
+
+///|
+let repro_link = "<a class=\"button ghost\" href=\"../repro/\">跨平台复现 Gabor <span aria-hidden=\"true\">↗</span></a>"
+
+///|
+fn expected_site_files(with_repro : Bool) -> Array[String] {
   let expected : Array[String] = []
   for file in base_site_files {
     expected.push(file)
@@ -263,6 +277,10 @@ fn expected_site_files() -> Array[String] {
   }
   for file in gallery_asset_files {
     expected.push(file)
+  }
+  if with_repro {
+    expected.append(repro_entry_files)
+    expected.append(repro_runtime_files)
   }
   expected.sort()
   expected
@@ -364,10 +382,15 @@ async fn list_files(dir : String, prefix : String) -> Array[String] {
     let path = "\{dir}/\{name}"
     let relative = if prefix.is_empty() { name } else { "\{prefix}/\{name}" }
     match @fs.kind(path, follow_symlink=false) {
-      Directory =>
+      Directory => {
+        let before = output.length()
         for nested in list_files(path, relative) {
           output.push(nested)
         }
+        guard before != output.length() else {
+          fail("Static site contains an empty directory: \{relative}")
+        }
+      }
       Regular => output.push(relative)
       _ => fail("Static site contains a non-regular entry: \{relative}")
     }
@@ -386,6 +409,7 @@ struct BuildArgs {
   output : String
   commit : String
   verify_only : String?
+  with_repro : Bool
 }
 
 ///|
@@ -393,9 +417,14 @@ fn parse_args(args : ArrayView[String]) -> BuildArgs raise {
   let mut output = "_site"
   let mut commit = ""
   let mut verify_only : String? = None
+  let mut with_repro = false
   let mut index = 0
   while index < args.length() {
     match args[index] {
+      "--with-repro" => {
+        with_repro = true
+        index += 1
+      }
       "--output" => {
         guard index + 1 < args.length() else {
           fail("--output requires a directory.")
@@ -419,11 +448,11 @@ fn parse_args(args : ArrayView[String]) -> BuildArgs raise {
       }
       _ =>
         fail(
-          "Usage: moonx scripts/build-site.mbtx [--output DIR] [--commit SHA] [--verify DIR]",
+          "Usage: moonx scripts/build-site.mbtx [--with-repro] [--output DIR] [--commit SHA] [--verify DIR]",
         )
     }
   }
-  { output, commit, verify_only, }
+  { output, commit, verify_only, with_repro, }
 }
 
 ///|
@@ -495,10 +524,86 @@ fn check_public_text(name : String, text : String) -> Unit raise {
 }
 
 ///|
+/// Check both flat input directories before replacing the previous site.
+/// The nested MoonBit project is never traversed or copied.
+async fn check_repro_inputs(dir : String, expected : Array[String]) -> Unit {
+  guard @fs.kind(dir, follow_symlink=false) is Directory else {
+    fail("Expected a directory: \{dir}")
+  }
+  let actual = []
+  for name in @fs.readdir(dir) {
+    let path = "\{dir}/\{name}"
+    match @fs.kind(path, follow_symlink=false) {
+      Directory if path == "repro/engine" => continue
+      Regular => actual.push("repro/" + name)
+      _ => fail("Unexpected repro input: \{path}")
+    }
+  }
+  let missing = names_missing(actual, expected)
+  let extra = names_missing(expected, actual)
+  guard missing.is_empty() && extra.is_empty() else {
+    fail(
+      "Repro allowlist mismatch in \{dir}. missing: \{missing.join(", ")}; unexpected: \{extra.join(", ")}",
+    )
+  }
+}
+
+///|
+/// Record the exact input bytes in version.json and recheck them on upload.
+async fn repro_hashes(root : String, runtime_root : String) -> Json {
+  let hashes : Map[String, Json] = Map([])
+  for file in repro_entry_files + repro_runtime_files {
+    let dir = if repro_entry_files.contains(file) { root } else { runtime_root }
+    let path = "\{dir}/\{file}"
+    let bytes = @fs.read_binary(path)
+    guard !bytes.is_empty() else { fail("Empty repro asset: \{file}") }
+    if file.has_suffix(".wasm") {
+      guard bytes.has_prefix(b"\x00asm\x01\x00\x00\x00") else {
+        fail("Invalid WebAssembly header: \{file}")
+      }
+    } else {
+      let text = @fs.read_text(path)
+      check_public_text(file, text)
+      guard !text.contains("_build/") &&
+        !text.contains("src=\"/") &&
+        !text.contains("href=\"/") else {
+        fail("Invalid repro asset reference: \{file}")
+      }
+    }
+    hashes[file] = Json::string(sha256_hex(bytes))
+  }
+  Json::object(hashes)
+}
+
+///|
+fn check_repro_reference(
+  text : String,
+  version : String,
+  sha : String,
+) -> Unit raise {
+  let reference = @json.parse(text, reject_duplicate_keys=true)
+  guard reference
+    is {
+      "schema": 1,
+      "scienceVersion": String(native_version),
+      "scienceSha256": String(native_sha),
+      "command": String(command),
+      "cases": Array(cases),
+      ..
+    } &&
+    native_version == version &&
+    native_sha == sha &&
+    !command.is_empty() &&
+    !cases.is_empty() else {
+    fail("Invalid Native reference or Science registry identity mismatch")
+  }
+}
+
+///|
 /// Verify the actual to-be-uploaded directory: independent path allowlist,
 /// manifest path agreement, per-item bytes/SHA-256, local reference integrity
 /// and manifest-asset reachability. Never counts files alone.
-async fn verify_site(output : String) -> Unit {
+async fn verify_site(output : String, with_repro : Bool) -> Unit {
   guard @fs.exists(output) &&
     @fs.kind(output, follow_symlink=false) is Directory else {
     fail("Static site output directory does not exist: \{output}")
@@ -508,15 +613,43 @@ async fn verify_site(output : String) -> Unit {
   }
   let actual = list_files(output, "")
   actual.sort()
-  let expected = expected_site_files()
+  let expected = expected_site_files(with_repro)
   guard actual == expected else {
     let missing = names_missing(actual, expected)
     let unexpected = names_missing(expected, actual)
     fail(
-      "Built static site differs from the independent 33-file allowlist. missing: [\{missing.join(", ")}]; unexpected: [\{unexpected.join(", ")}]",
+      "Built static site differs from the independent \{expected.length()}-file allowlist. missing: [\{missing.join(", ")}]; unexpected: [\{unexpected.join(", ")}]",
     )
   }
   let manifest_text = @fs.read_text("\{output}/gallery/assets/manifest.json")
+  let gallery = @fs.read_text("\{output}/gallery/index.html")
+  let build_info = @fs.read_text("\{output}/build-info.js")
+  guard gallery.contains(repro_link) == with_repro &&
+    build_info.contains("repro: \"./repro/\"") == with_repro else {
+    fail("Repro navigation differs from the requested site profile")
+  }
+  if with_repro {
+    let info = @json.parse(
+      @fs.read_text("\{output}/version.json"),
+      reject_duplicate_keys=true,
+    )
+    guard info
+      is {
+        "science_source": "registry",
+        "science_version": String(version),
+        "science_sha256": String(sha),
+        "repro_sha256": hashes,
+        ..
+      } &&
+      hashes == repro_hashes(output, output) else {
+      fail("Repro SHA-256 mismatch in version.json")
+    }
+    check_repro_reference(
+      @fs.read_text("\{output}/repro/native.json"),
+      version,
+      sha,
+    )
+  }
   let entries = manifest_entries(manifest_text)
   let manifest_paths = entries.map(entry => entry.path)
   manifest_paths.sort()
@@ -602,11 +735,12 @@ async fn verify_site(output : String) -> Unit {
 ///|
 async fn main {
   let build_args = parse_args(@env.args()[1:])
+  let with_repro = build_args.with_repro
   match build_args.verify_only {
     Some(directory) => {
-      verify_site(directory)
+      verify_site(directory, with_repro)
       println(
-        "Verified \{directory}: \{expected_site_files().length()} files, manifest hashes, references and reachability.",
+        "Verified \{directory}: \{expected_site_files(with_repro).length()} files, manifest hashes, references and reachability.",
       )
       return
     }
@@ -635,7 +769,7 @@ async fn main {
   let index_html = rewrite_index(index_source)
   let web_js = strip_sourcemap(@fs.read_text(built_js))
   guard web_js.length() > 0 else { fail("Compiled Lab entry is empty.") }
-  let info : Json = {
+  let info : Map[String, Json] = {
     "app": "GaborSight Lab",
     "lab_version": lab_version,
     "science_version": science_version,
@@ -646,12 +780,14 @@ async fn main {
     "docs": docs_url,
     "kind": "github-pages-static",
   }
+  let repro_path = if with_repro { "./repro/" } else { "" }
   let build_info =
     $|/* Generated by scripts/build-site.mbtx for the public static site. */
     $|globalThis.GABORSIGHT_BUILD_INFO = Object.freeze({
     $|  labVersion: \{Json::string(lab_version).stringify()},
     $|  scienceVersion: \{Json::string(science_version).stringify()},
     $|  scienceSha256: \{Json::string(science_sha256).stringify()},
+    $|  repro: \{Json::string(repro_path).stringify()},
     $|  commit: \{Json::string(commit).stringify()},
     $|  repository: \{Json::string(repository).stringify()},
     $|  docs: \{Json::string(docs_url).stringify()}
@@ -704,7 +840,23 @@ async fn main {
   for (source, _) in copy_sources {
     guard @fs.exists(source) else { fail("Missing required file: \{source}") }
   }
-  let expected = expected_site_files()
+  if with_repro {
+    check_repro_inputs("repro", repro_entry_files)
+    check_repro_inputs("_build/repro", repro_runtime_files)
+    check_repro_reference(
+      @fs.read_text("_build/repro/native.json"),
+      science_version,
+      science_sha256,
+    )
+    info["repro_sha256"] = repro_hashes(".", "_build")
+    for file in repro_entry_files {
+      copy_sources.push((file, file))
+    }
+    for file in repro_runtime_files {
+      copy_sources.push(("_build/" + file, file))
+    }
+  }
+  let expected = expected_site_files(with_repro)
   for index in 1..<expected.length() {
     guard expected[index - 1] != expected[index] else {
       fail("Duplicate static site allowlist entry: \{expected[index]}")
@@ -714,6 +866,7 @@ async fn main {
     @fs.remove(output, recursive=true)
   }
   @fs.mkdir(output)
+  errdefer @fs.remove(output, recursive=true)
   for file in expected {
     match file.rev_split_once("/") {
       Some((parent, _)) => {
@@ -728,13 +881,23 @@ async fn main {
   @fs.write_text("\{output}/index.html", index_html)
   @fs.write_text("\{output}/build-info.js", build_info)
   @fs.write_text("\{output}/web.js", web_js)
-  @fs.write_text("\{output}/version.json", info.stringify(indent=2) + "\n")
+  @fs.write_text(
+    "\{output}/version.json",
+    Json::object(info).stringify(indent=2) + "\n",
+  )
   @fs.write_text("\{output}/THIRD-PARTY.md", third_party)
   for (source, target) in copy_sources {
     copy_file(source, "\{output}/\{target}")
   }
   for file in expected_gallery {
-    copy_file(file, "\{output}/\{file}")
+    if with_repro && file == "gallery/index.html" {
+      @fs.write_text(
+        "\{output}/\{file}",
+        @fs.read_text(file).replace(old="<!-- repro-link -->", new=repro_link),
+      )
+    } else {
+      copy_file(file, "\{output}/\{file}")
+    }
   }
   let actual = list_files(output, "")
   let actual_sorted = actual.copy()..sort()
@@ -761,8 +924,7 @@ async fn main {
       check_public_text(file, @fs.read_text("\{output}/\{file}"))
     }
   }
-  errdefer @fs.remove(output, recursive=true)
-  verify_site(output)
+  verify_site(output, with_repro)
   let mut bytes : Int64 = 0
   for file in actual {
     bytes += @fs.file_size("\{output}/\{file}")
@@ -826,7 +988,22 @@ test "controlled gallery allowlist from manifest" {
   assert_eq(base_site_files.length(), 12)
   assert_eq(gallery_entry_files.length(), 4)
   assert_eq(gallery_asset_files.length(), 17)
-  assert_eq(expected_site_files().length(), 33)
+  assert_eq(expected_site_files(false).length(), 33)
+}
+
+///|
+test "repro opt-in adds only the eight reviewed assets to the base site" {
+  let base = expected_site_files(false)
+  let full = expected_site_files(true)
+  assert_eq(full.length(), 41)
+  assert_eq(names_missing(full, base), [])
+  assert_eq(
+    names_missing(base, full),
+    [
+      "repro/app.js", "repro/engine.js", "repro/gabor-gc.wasm", "repro/gabor.js",
+      "repro/gabor.wasm", "repro/index.html", "repro/native.json", "repro/repro.css",
+    ]..sort(),
+  )
 }
 
 ///|

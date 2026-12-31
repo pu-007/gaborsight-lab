@@ -40,7 +40,7 @@ jobs:
           moon check --deny-warn
           moonx scripts/science-stamp.mbtx check-registry "$PWD" "$RUNNER_TEMP/science-stamp.json"
       - run: moon fmt --check
-      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx
+      - run: moon fmt --check scripts/release.mbtx scripts/build-site.mbtx tests/repro-site.mbtx repro/engine/build.mbtx
       - run: moon test scripts/release.mbtx --target wasm --deny-warn
       - run: moon test scripts/build-site.mbtx --target wasm --deny-warn
       - run: moon check --deny-warn
@@ -58,8 +58,12 @@ jobs:
           export CHROMIUM_PATH="$chromium"
           python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-pages" \
             --stamp "$RUNNER_TEMP/science-stamp.json" --groups quick
+      - name: Build Native reference and browser backends
+        run: moonx repro/engine/build.mbtx
       - name: Build public static site
-        run: moonx scripts/build-site.mbtx --output _site --commit "$GITHUB_SHA"
+        run: moonx scripts/build-site.mbtx --with-repro --output _site --commit "$GITHUB_SHA"
+      - name: Repro artifact controls and local Chromium backends
+        run: moonx tests/repro-site.mbtx _site _build/repro-visual
       - name: Verify visual gallery under the Pages subpath
         run: |
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
@@ -70,7 +74,7 @@ jobs:
         run: |
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
           export CHROMIUM_PATH="$chromium"
-          python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \
+          python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --with-repro \
             --expect-commit "$GITHUB_SHA"
       - name: Independent visual audit gate (distinct from quality_visual.py)
         run: |
@@ -91,10 +95,12 @@ jobs:
           test -f _site/LICENSE
           test -f _site/gallery/index.html
           test -f _site/gallery/assets/manifest.json
+          test -f _site/repro/index.html
+          test ! -e _site/repro/engine
       - name: Verify actual built artifact before upload
         run: |
-          moonx scripts/build-site.mbtx --verify _site
-          python -B tests/build_site_allowlist.py --site _site
+          moonx scripts/build-site.mbtx --with-repro --verify _site
+          python -B tests/build_site_allowlist.py --site _site --with-repro
       - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: _site
@@ -144,5 +150,5 @@ jobs:
           url="${DEPLOYED_URL:-https://pu-007.github.io/gaborsight-lab/}"
           chromium=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
           export CHROMIUM_PATH="$chromium"
-          python -B tests/public_demo.py "$url" --smoke \
+          python -B tests/public_demo.py "$url" --smoke --with-repro \
             --expect-commit "$GITHUB_SHA"
