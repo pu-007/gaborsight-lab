@@ -27,9 +27,17 @@ moon test scripts/release.mbtx --target wasm --deny-warn
 
 Lab 的 `cmd/web` 是 JS 可执行包。安装回查验证源码交付及独立构建。Lab 首发包 0.1.0 支持预览和校准。Lab 主线直接依赖 Mooncakes Science 0.6.0，并通过 `cmd/web/science_stamp.mbt` 与 `scripts/science-stamp.mbtx` 核对实际下载的来源，见[运行步骤](../README.md#本地运行)。
 
-Mooncakes 分发源码、文档和回归脚本。公开在线 Demo 的静态站点（入口、编译 JS、样式、第三方许可与版本信息）由 `scripts/build-site.mbtx` 组装并经 `.github/workflows/pages.yml` 部署，详见[在线 Demo 与 GitHub Pages](pages.md)。
+## 源码包与站点清单
+
+[.moonignore](../.moonignore) 默认排除文件，按路径选取应用源码、入口和四份样式、许可、文档插图、画廊、脚本、独立复算和合成夹具。维护约定只收录 `AGENTS.md` 正文。Git 保存历史审计截图与报告，构建目录、临时数据和本地记录留在工作区。新增文件先核对来源与用途，再暂存并运行 `moonx scripts/release.mbtx check`。
+
+脚本用 Git 索引按同一规则计算预期文件，检查实际 ZIP 的缺件、多件、重复路径和每个文件的内容。解包后运行 `python -B tests/gallery_site.py --static-only`，核对 17 项资产的固定来源、大小、摘要、页面引用及 FIG.04 复现链接与刻度。README 的 Lab 安装链接须匹配 `moon.mod` 版本。
+
+[Pages 站点](pages.md#静态站点内容)由 `scripts/build-site.mbtx` 另行生成，固定为 12 个基础文件和 21 个画廊文件。解包目录运行 `moon build` 后可用 `moonx scripts/build-site.mbtx --output _site --commit local` 和 `moonx scripts/build-site.mbtx --verify _site` 验证站点。固定图源重建和历史版本复验另需对应的 Git 对象。
 
 ## 0.6.0 发布记录
+
+[归档 README 第 64 行](https://github.com/pu-007/gaborsight-lab/blob/12fa03529962718606214f534bcd47a3a263fad4/README.md#L64)误指向 `0.5.0`。复现该版请取 [Lab 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)，校验下列注册表摘要后独立构建。
 
 - 2026-12-30 发布 `pu-007/gaborsight-lab@0.6.0`，发布源提交
   `12fa03529962718606214f534bcd47a3a263fad4`（同提交 CI

@@ -24,7 +24,7 @@ pub let backup_history_prefix = "gabor-sight:backup-history:v1:"
 pub let backup_opaque_prefix = "gabor-sight:backup-opaque:v1:"
 
 ///|
-pub let backup_app_version = "0.6.0"
+pub let backup_app_version : String = compiled_lab_version
 
 ///|
 fn backup_triplet_protocol_names() -> Array[String] {

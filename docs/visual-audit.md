@@ -2,14 +2,14 @@
 
 [文档目录](README.md) · [交互与视觉验收](testing.md) · [质量矩阵](quality-matrix.md) · [在线 Demo](https://pu-007.github.io/gaborsight-lab/)
 
-审计日期：2026-12-30。**历史基线说明：** 第一至第六节记录 P6-D 当时的只读审计对象（P5 基线 `48de18a`，即当时线上部署）；第七节记录 P6 最终集成候选（`dc51642`）同一门禁的复验结果，基线证据与最终证据分开保留。审计者只读取产品源码与样式，不修改产品代码，不删除既有质量断言。本文包含真实优先级问题、可复现截图、布局自动化门禁、各视口结果和建议的 CI 命令。**审美/信息架构判断与自动化硬性失败分开报告**；自动化门禁不要求不同功能的按钮等宽。
+审计日期：2026-12-30。**历史基线说明：** 第一至第六节记录 P6-D 当时的只读审计对象（P5 基线 `48de18a`，即当时线上部署）；第八节记录 P6 最终集成候选（`dc51642`）同一门禁的复验结果，基线证据与最终证据分开保留。审计者只读取产品源码与样式，不修改产品代码，不删除既有质量断言。本文包含真实优先级问题、可复现截图、布局自动化门禁、各视口结果和建议的 CI 命令。**审美/信息架构判断与自动化硬性失败分开报告**；自动化门禁不要求不同功能的按钮等宽。
 
 ## 一、审计对象、分支与边界
 
 - 在线基线：<https://pu-007.github.io/gaborsight-lab/>，实际读取 `version.json` / `build-info.js` 确认 Lab `0.6.0`、Science `0.6.0`（registry ZIP SHA-256 `3d93a390…64ffc`）、部署提交 `48de18a3a90efa7e776783b99bcbd5843ff641f4`。
 - 正式主线参考：`48de18a3a90efa7e776783b99bcbd5843ff641f4`。
 - 交付分支：`p6-lab-visual-qa`（独立 Lab worktree，起点同为 `48de18a3a90efa7e776783b99bcbd5843ff641f4`）。交付范围仅 `tests/visual_audit_*`、`docs/visual-audit.md`、`docs/images/visual-audit/`。
-- 其他并行工作树：审计时 Lab 仅存在 `p6-lab-home` 工作树，且其 HEAD 仍为 `48de18a`、无新增提交；`p6-lab-ui` 与 `p6-lab-gallery` 尚未出现。因此本报告只交付当前线上版本的固定基线、可复用测试与复现证据；合并后的最终候选由主对话运行同一套门禁，必要时再复验。
+- [集成复验与后续修订](#八p6-最终集成候选复验2026-12-30)记录基线之后的修复。
 - 真实环境：WSL2 Arch Linux（`Linux 6.18.58.1-microsoft-standard-WSL2`），Python 3.14.10，Playwright 1.66.1，Playwright Chromium Headless Shell 161.0.8219.4，`headless=True`。所有测试使用临时非持久化上下文，只发送页面内键盘/鼠标事件，不连接桌面浏览器或真实用户配置；合成训练数据，不触碰真实数据。
 - 在线基线截图全部从在线 URL 以 WSL 无头 Chromium 捕获（`tests/visual_audit_capture.py --base-url …`）。全视口门禁在本地以同一提交、从在线下载的同一份 `web.js`（3,425,312 字节）运行，避免 40 余次上下文重复下载 3.4 MB 脚本；二者代码与样式逐字节同一提交。在线状态与全部截图为人工实际打开查看，非仅读 DOM。
 - 边界：本文的对比度和 AX 树/DOM 检查是**自动化 DOM 审计**，不是真实读屏器（NVDA/JAWS/VoiceOver/Orca）验证；无头全屏不等同物理全屏、亮度、实际设备像素与光学时延；Windows/macOS 字体差异通过布局容差处理，未在本次实机覆盖。当前基线没有画廊页面，画廊图片/ALT/对话框关闭/返回检查已在门禁中就绪并在缺失时记录 `absent`，待 `p6-lab-gallery` 合并后启用。
@@ -41,7 +41,7 @@ P0：未发现阻断核心训练、数据保存、导出/复算或导致数据�
 
 ## 三、逐项问题与可自动化验收
 
-本节截图均位于 `docs/images/visual-audit/`（相对本页 `images/visual-audit/`），文件名为各条所见；均为在线基线 `48de18a` 实拍或由同一提交捕获后裁切，未修饰内容。
+[基线截图](https://github.com/pu-007/gaborsight-lab/tree/02cbff04b7c4024aec1ef24fbbc688f70ac1f7a0/docs/images/visual-audit)来自 `48de18a` 的页面或同提交裁切。原始 [DOM 审计报告](https://github.com/pu-007/gaborsight-lab/blob/02cbff04b7c4024aec1ef24fbbc688f70ac1f7a0/tests/visual_audit_baseline_report.json)随 Git 留存。
 
 以下每项给出：截图、页面/选择器、复现尺寸、观察、影响、建议修改、可自动化验收条件。除特别注明外，尺寸为 CSS px。
 
@@ -334,24 +334,21 @@ env -u DISPLAY -u WAYLAND_DISPLAY -u WAYLAND_SOCKET -u XAUTHORITY \
 - 真实屏幕阅读器（NVDA/JAWS/VoiceOver/Orca）未运行；本报告的 AX/焦点/对比度是自动 DOM 审计，不等同读屏体验结论。
 - 无头 Chromium 全屏 API 结果不代表物理全屏、换屏、实际亮度、视角与光学时延；真实设备亮度/时延仍需外部测量。
 - Windows/macOS 浏览器字体渲染差异未逐一实机复核；门禁可容纳小量字体度量差异，但极端长文本换行仍建议在 CI Linux 与目标桌面各跑一次。
-- 其他并行分支未合并：`p6-lab-home`、`p6-lab-ui`、`p6-lab-gallery` 完成后，请在合并候选按第六节完整命令运行；画廊存在时门禁会自动启用图片 ALT/加载/对话框关闭焦点回归/返回检查，并在报告中由 `absent` 变为 `checked`。
-- 本次未修改任何产品源码/CSS、未改动现有 `tests/quality_*`、`tests/preview.py` 或公共 CI 配置；未推送 main、未部署。
-
-## 八、交付清单
+### 基线交付清单
 
 - `tests/visual_audit_gate.py`：独立视觉门禁（可 `--quick`/`--only`/`--report-only`）。
 - `tests/visual_audit_capture.py`：独立截图与指标捕获。
 - `tests/visual_audit_baseline_report.json`：基线 `48de18a` 全量门禁报告（42 硬失败 / 778 advisory，含容差、各视口检查、图表/焦点/对比度/极端/画廊状态）。
 - `docs/visual-audit.md`：本报告。
 - `docs/images/visual-audit/*.webp`：27 张可复现证据截图（见上文索引，含深色页脚裁切与旧版徽章裁切）。
-- 分支：`p6-lab-visual-qa`；基线 `48de18a3a90efa7e776783b99bcbd5843ff641f4`；实现提交 `f8d092464e1d3bd034e91fbb1f94d94121e0a901`（本行所在为报告补充提交，见分支 HEAD；仅本地提交、未推送）。
+- 分支：`p6-lab-visual-qa`；基线 `48de18a3a90efa7e776783b99bcbd5843ff641f4`；实现提交 `f8d092464e1d3bd034e91fbb1f94d94121e0a901`。
 
-## 七、P6 最终集成候选复验（2026-12-30）
+## 八、P6 最终集成候选复验（2026-12-30）
 
 P6-B（`3eb89ad`）、P6-A（`9d21e6b`）、P6-C（`a77b8dc`）与 P6-D（`d777509`）合入 Lab 主线后，主对话在相同隔离环境下对最终候选运行同一套门禁：
 
 ```sh
-CHROMIUM_PATH=/home/pu/.cache/ms-playwright/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell \
+CHROMIUM_PATH="$HOME/.cache/ms-playwright/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell" \
   python3 -B tests/visual_audit_gate.py "$PWD" /tmp/gs-final-audit
 ```
 
@@ -389,6 +386,6 @@ CHROMIUM_PATH=/home/pu/.cache/ms-playwright/chromium_headless_shell-1260/chrome-
 - `scripts/build-site.mbtx` 对真实输出目录（构建后及 `--verify DIR`）执行：独立 33 路径白名单、manifest 17 路径与独立清单一致、逐资产 bytes/SHA-256、gallery HTML/JS/CSS 的本地引用存在且每个 manifest 资产被引用可达、根入口引用完整。仅文件数相同或只改 manifest 路径都会被拒绝；源码白名单反例保持：缺 CSS/资产、额外文件、等数改名、旧输出残留。
 - CI（`ci.yml`）显式运行 `tests/build_site_allowlist.py --site _site` 与 `tests/visual_audit_gate.py "$PWD/_site" "$PWD/_build/visual-audit"`，并执行 `build-site.mbtx --verify _site`；Pages（`pages.yml`）在 `upload-pages-artifact` 之前执行同样两项产物校验和新视觉门禁，不以 `quality_all.py --groups quick` 替代。
 
-### 9.4 当前基线与预期红项
+### 9.4 旧基线与复验
 
-- 基线 `73aa49b` 尚未包含 A/B 新修复时，收紧后的 21px 独立 `查看或编辑实验配置` CTA 会在真实站点产生预期硬失败（`training-config` 独立链接）；首页配置胶囊当前 32/44px 通过硬检查，19px 胶囊由夹具证明必红。A/B 合入后由主对话在最终集成站点复跑并清除红项；本线不降低阈值、不加 `--report-only`、不修改产品源码。
+`73aa49b` 的「查看或编辑实验配置」链接高 21px，会触发 `training-config` 硬失败。首页配置入口按 32/44px 核对，夹具覆盖 19px 反例。集成后的 [02cbff0 Pages 检查](https://github.com/pu-007/gaborsight-lab/actions/runs/52889367117)已通过。

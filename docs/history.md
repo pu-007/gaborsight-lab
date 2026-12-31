@@ -2,7 +2,7 @@
 
 [文档目录](README.md) · [训练与记录要求](training.md) · [应用状态](application.md) · [验证方法](testing.md)
 
-历史中心是 Lab 的独立只读入口，地址为 `?view=history`（首页页眉有「历史中心」链接）。它汇总本浏览器中**当前检查点**、**长期归档快照**以及备份模块中**经过校验的导入只读记录**，提供按模式、协议、类型、状态和日期筛选，单次实验详情、逐题记录、阶梯变化 SVG 曲线、多次实验趋势图和条件并列对照。入口不导入、不删除、不修改训练配置；训练配置、JSON 导入与备份恢复由其他职责模块负责。隔离的未验证原件（`backup-opaque`）和损坏记录不会进入有效阈值、趋势或自动训练恢复。
+历史中心是 Lab 的独立只读入口，地址为 `?view=history`（首页页眉有「历史记录」链接）。它汇总本浏览器中**当前检查点**、**长期归档快照**以及备份模块中**经过校验的导入只读记录**，提供按模式、协议、类型、状态和日期筛选，单次实验详情、逐题记录、阶梯变化 SVG 曲线、多次实验趋势图和条件并列对照。入口不导入、不删除、不修改训练配置；训练配置、JSON 导入与备份恢复由其他职责模块负责。隔离的未验证原件（`backup-opaque`）和损坏记录不会进入有效阈值、趋势或自动训练恢复。
 
 ## 现有数据是否足够长期保存
 
@@ -165,7 +165,7 @@
 
 ## 测试与独立复核
 
-单元测试（`cmd/web/history_wbtest.mbt`，`moon test --deny-warn` 当前全包 110 项通过，其中历史中心测试 10 项）覆盖：
+单元测试（`cmd/web/history_wbtest.mbt`，`moon test --deny-warn`）覆盖：
 
 - 单条完整记录：阈值、`log10_sd`、有效/错误数、反转位置与标记、阈值线；
 - 无效尝试不推进阶梯；会话内校准变化与 `calibration_epoch` 历史事实；
@@ -186,11 +186,11 @@
 7. 截图由 `tests/history_browser.py` 写入目标目录（本次本地为 `_build/history-visual/`），人工查看了 1440 与 1920 总览、详情阶梯图、趋势、并列对照、深色、空记录和损坏索引截图；仓库图在 `docs/images/history/`。
 8. 窄屏趋势专项（`validate_narrow_trend`，390×844 DPR1 与 720×450 DPR2）：单点趋势图按容器适宽（无横向滚动，360 宽 viewBox）并在图外摘要显示精确阈值与数据表入口；多点趋势保持图内横向滚动，提供可见边缘提示、`tabindex=0` 与 Home/End/左右方向键滚动，图外摘要列出首末点与数据表入口；缺失阈值只进入未纳入清单、不补零不连点；数值表格单元不拆数字。测试同时验证无整页横向溢出与表格 `nowrap`。
 
-本回归未加入公共 CI（按协作边界避免改动公共 CI）；主对话可按需将 `python3 -B tests/history_browser.py "$PWD" "$PWD/_build/history-visual"` 加入测试步骤。测试只使用合成记录，不涉及真实用户截图。
+[Lab quality](https://github.com/pu-007/gaborsight-lab/blob/main/.github/workflows/quality.yml) 的 `history` 组运行本回归。所有输入和截图均来自隔离上下文中的合成会话。
 
 ## 复现
 
-在 WSL Linux 构建后运行（生成阶段较慢，约 1 分钟；再次运行会复用 `_build/history-visual/generated` 下已生成的真实记录）：
+在 WSL Linux 构建后运行（生成阶段较慢，约 1 分钟；再次运行会复用 `_build/history-visual/generated` 下已生成的合成记录）：
 
 ```sh
 moon build --deny-warn
@@ -199,21 +199,10 @@ python3 -B tests/history_browser.py "$PWD" "$PWD/_build/history-visual"
 
 桌面手动查看：`python3 -m http.server 4178 --bind 127.0.0.1` 后打开 `http://127.0.0.1:4178/?view=history`；若无记录则先完成一次训练，再进入历史中心。
 
-## 主对话集成步骤
-
-功能提交包含新历史模块、`history.css`、`docs/history.md`、截图与测试；集成改动单独提交，涉及：
-
-1. `cmd/web/main.mbt`：`main()` 入口开头 `if query_value("view") == "history" { return history_page() }`，页眉增加「历史中心」链接；
-2. `index.html`：加载 `history.css`；
-3. `cmd/web/trial_browser.mbt`：`session_trial_update` 在成功保存后读取当前键原文并调用 `history_archive_live(key, raw, history_now_ms())`（模块公开接口，未知键/无效记录/损坏索引返回 `false` 且不写入）；即使暂不接入该 hook，历史中心加载时也会把现有有效检查点快照进归档，但缺少实时开始/结束时间；
-4. `cmd/web/moon.pkg`：导入 `moonbit-community/rabbita/svg` 与 `moonbitlang/core/math`（功能模块自身需要）。
-
-备份/导入任务接入规范见上文持久化契约；训练配置与 JSON 导入不需要修改历史模块。
-
 ## 边界与未覆盖
 
 - 旧检查点没有绝对时间；其日期筛选与趋势时间使用归档时间并明确标注。
 - 真实实体屏幕、亮度、视距或发光时序未测量；历史只显示已保存记录。
-- 未覆盖屏幕阅读器实测、跨标签并发写入竞争、多设备同步或加密存储；本模块不负责导入、清除、备份上传或训练配置。
+- [跨标签并发](quality-matrix.md#二跨标签并发已修复的存储协调)在无头 Chromium 验证。未覆盖屏幕阅读器实测、多设备同步或加密存储；本模块不负责导入、清除、备份上传或训练配置。
 - 三图侧翼间距为探索性估计；历史趋势不能作为临床疗效或疾病改善结论。
-- 浏览器测试生成的真实记录缓存在 `_build`（不提交），历史截图是 Windows/WSL 本机日期 2026-12-29 的合成回归截图；固定记录时间使用 2026 年 11–12 月合成日期。
+- 浏览器测试生成的合成记录缓存在 `_build`（不提交），历史截图是 Windows/WSL 本机日期 2026-12-29 的合成回归截图；固定记录时间使用 2026 年 11–12 月合成日期。

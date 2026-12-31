@@ -10,20 +10,20 @@
 6. [实验配置、训练预设与参数契约](experiment-configuration.md)。
 7. [长期历史中心、趋势与归档](history.md)。
 8. [本地备份、导入与恢复](backup-and-restore.md)：格式 v1、兼容版本、预览与回滚、存储适配接口和迁移限制。
-9. [P2 质量矩阵与回归入口](quality-matrix.md)：跨模式交错、故障恢复、跨标签现状与设计建议、可访问性、多视口截图和未验证项。
+9. [P2 质量矩阵与回归入口](quality-matrix.md)：跨模式交错、故障恢复、跨标签协调与负例、可访问性、多视口截图和未验证项。
 10. [检查候选源码包、回查已发布版本或执行发布](release.md)。
 11. [版本变更与兼容性](changelog.md)：已发布 `0.6.0` 的数据迁移、已知限制与发布后主线变更。
 12. [贡献与开发入口](contributing.md)：本地验证、反例补充、数据与文档规则。
 13. [第三方来源与许可](third-party.md)：MIT、Rabbita Apache-2.0、Science 依赖与截图来源。
 14. [在线 Demo 与 GitHub Pages](pages.md)：公开静态站点、构建/部署门禁、子路径、版本来源、隐私边界与公网复验。
-15. [视觉设计系统](design-system.md)：UI token、按钮/表单/提示、历史/备份/结果页规范、深浅色模式、科学边界与静态站接线清单。
-16. [首页与实验大厅](home.md)：首页信息架构、品牌导航、五模式卡片、入口映射、视觉画廊接入位置与首页浏览器验收。
+15. [视觉设计系统](design-system.md)：UI token、按钮/表单/提示、历史/备份/结果页规范、深浅色模式、科学边界与样式加载和打包验证。
+16. [首页与实验大厅](home.md)：首页信息架构、品牌导航、五模式卡片、入口映射、视觉画廊入口与首页浏览器验收。
 17. [视觉科学画廊](visual-gallery.md)：`/gaborsight-lab/gallery/` 的固定提交素材、内容结构、品牌更新与子路径验证。
 18. [P6 独立视觉审计与布局门禁](visual-audit.md)：基线问题、复现截图、独立布局/焦点/对比度/响应式门禁与未验证边界。
 
 ## 复现预览截图
 
-下列命令从一个固定的 Git 归档重建七张预览图和一张校准图。原图来自 [375f8df](https://github.com/pu-007/gaborsight-lab/commit/375f8df)，复跑选用 [3a73545](https://github.com/pu-007/gaborsight-lab/tree/3a73545b50529c45b1e2c7ed6fe3a71bc11937a9) 的[截图脚本](preview.mbtx)，该版改用回环 HTTP 采图。运行环境需要 WSL 内的 Linux 版 MoonBit、Python 3、Fontconfig、支持 WebP 的 ImageMagick 7 和 Chromium 所需的系统库，并确保 Linux 字体目录中有 Noto Sans、DejaVu Sans Mono 和 Noto Sans CJK SC。
+新版首页及结果见[首页实拍](../README.md)，当前键盘与多视口采集步骤见[首页验证](home.md#验证)。下列命令在完整 Git 检出中，从固定的 Git 归档重建七张预览图和一张校准图。原图来自 [375f8df](https://github.com/pu-007/gaborsight-lab/commit/375f8df)，复跑选用 [3a73545](https://github.com/pu-007/gaborsight-lab/tree/3a73545b50529c45b1e2c7ed6fe3a71bc11937a9) 的[截图脚本](preview.mbtx)，该版改用回环 HTTP 采图。运行环境需要 WSL 内的 Linux 版 MoonBit、Python 3、Fontconfig、支持 WebP 的 ImageMagick 7 和 Chromium 所需的系统库，并确保 Linux 字体目录中有 Noto Sans、DejaVu Sans Mono 和 Noto Sans CJK SC。
 
 ```sh
 capture_dir=$(mktemp -d /tmp/lab-capture.XXXXXXXX)

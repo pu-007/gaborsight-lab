@@ -1,5 +1,3 @@
-@import url("ui-tokens.css");
-
 /* GaborSight Lab · history center.
  * Scoped to .history-page so preview, calibration and training views keep
  * their own layout. Colours come from ui-tokens.css in light and dark mode;

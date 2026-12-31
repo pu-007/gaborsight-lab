@@ -45,11 +45,16 @@
 
 使用 [MoonBit](https://www.moonbitlang.com/download)（已验证 `moon 0.1.20261218`、`moonc v1.0.0-rc3`）、Node.js 和 Python 3。
 
-Lab `0.6.0` 已发布。发布源 `12fa035` 的归档 README 第 64 行仍推荐 `0.5.0`，该提示已过期。请使用 [Mooncakes Lab 0.6.0 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)。[归档原文](https://github.com/pu-007/gaborsight-lab/blob/12fa03529962718606214f534bcd47a3a263fad4/README.md#L64)
+[Mooncakes 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)的版本和依赖见 [moon.mod](moon.mod)。已解压源码时，直接在含 `moon.mod` 和 `index.html` 的目录构建。要体验开发主线，先克隆仓库。
 
 ```sh
 git clone https://github.com/pu-007/gaborsight-lab.git
 cd gaborsight-lab
+```
+
+构建并启动本地服务：
+
+```sh
 moon update
 moon tree
 moon check --deny-warn
@@ -60,7 +65,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science `0.6.0` 和 Rabbita `0.18.0`；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0` 与 `0.5.0` 会话保留只读查看入口（0.3.0 之前不含移图与拥挤模式）。
 
-浏览器回归在 WSL Linux 或 Linux CI 中进行。用 Python 虚拟环境安装 `playwright==1.66.0` 和 Chromium，再运行 `python -B tests/preview.py` 与 `python -B tests/quality_all.py "$PWD" /tmp/gs-quality --stamp <stamp> --groups all --parallel 2`；也可用 `CHROMIUM_PATH` 指定 Linux Chromium 二进制文件。测试使用无头浏览器和隔离的临时配置。Linux/WSL 是构建、浏览器验证与 CI 的已验证平台；Windows 已记录 RC3 格式检查、构建和单测，macOS 未验证，不作通过声明。当前 JS 单测 **110/110**，完整方法见[测试指南](docs/testing.md)与[质量矩阵](docs/quality-matrix.md)、[贡献与验证入口](docs/contributing.md)。
+在 Linux 或 WSL 的 Python 虚拟环境中安装 `playwright==1.66.0` 和 Chromium，运行 `python -B tests/preview.py`。浏览器测试使用独立的无头上下文，`CHROMIUM_PATH` 可指定 Linux Chromium。完整复算和质量矩阵需先[核对注册表来源戳](docs/testing.md#注册表构建与五模式验收)。Windows 已验证 RC3 格式、构建和单测，macOS 待验证。[质量矩阵](docs/quality-matrix.md) · [贡献与验证入口](docs/contributing.md)
 
 ### 复现预览截图
 
@@ -100,9 +105,8 @@ python3 -m http.server 4178 --bind 127.0.0.1
 **版本与证据**
 
 - [在线 Demo](https://pu-007.github.io/gaborsight-lab/) 由 `main` 构建。实际部署提交、Lab 版本与 Science 来源戳见 [version.json](https://pu-007.github.io/gaborsight-lab/version.json)。
-- 历史验收记录见 [docs](docs/README.md) 与 Workspace。
-- [Mooncakes Lab 0.6.0](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) 于 2026-12-30 发布，发布源为 `12fa035`，注册表 ZIP SHA-256 为 `4dcd82a0…97ef5`，依赖 Science `0.6.0`。
+- [版本变更](docs/changelog.md)与[发布记录](docs/release.md)列出历史归档、校验值和验证范围。
 
 **隐私与托管边界：** 训练与校准记录只保存在当前浏览器的本地存储（localStorage），应用不会自动上传；同一 `github.io` 账号下的项目共享 origin（同源边界），本地存储不是敏感数据的安全隔离边界；静态托管服务（如 GitHub Pages）可能保留访问日志。换设备前请用本地备份导出；[在线 Demo 说明](docs/pages.md)记录部署与数据边界。
 
-[贡献](docs/contributing.md) · [版本变更](docs/changelog.md) · [实现边界](docs/application.md)
+[贡献](docs/contributing.md) · [实现边界](docs/application.md)

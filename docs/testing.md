@@ -2,7 +2,7 @@
 
 [文档目录](README.md) · [默认预览](../README.md#本地运行) · [单图训练](#复跑与下载复算)
 
-三模式使用同一试次宿主和同一首页。[三图条件与截边](three-target.md)与[清晰图像参数及归档对照](clear-image.md)有各自的刺激说明。
+五种模式使用同一试次宿主和同一首页。[三图条件与截边](three-target.md)与[清晰图像参数及归档对照](clear-image.md)有各自的刺激说明。
 
 ## 注册表构建与五模式验收
 
@@ -367,27 +367,27 @@ magick compare -metric AE "$ROOT/feedback/1x-history.png" docs/images/single-ses
 |---|---|---|---|
 | 单图、三图演示（对比度/间距/无侧翼）、清晰演示的同源切换与交叉污染 | 同一来源顺序打开五种协议，两个历史槽独立；练习不落盘；失焦、退出全屏、重校准沿用原计划；刷新后 `PageRestart`；保存失败与键盘重试；应答超时；无效应答后主动停止；会话 a 记录在其它模式操作后保持字节一致 | `tests/clear_demo.py --combined`、`recompute_clear_demo.py --combined`、CI「Clear-image and five-mode recovery browser suite」 | 五模式指演示协议；完整模式另见下两行 |
 | 移图、拥挤中心存在性、拥挤方向识别 | 三种模式各自校准、练习、7 次线性阶梯到反转停止、方向/开口序列、单时段无间隔、失败尝试与超时保留原计划、窗口失焦/重载恢复、独立键与 JSON/CSV 独立重放和 12 类篡改拒绝 | `tests/modes-browser.mbtx`、`tests/recompute_modes_demo.py`、`cmd/web/moving_crowding_wbtest.mbt` | 不覆盖实体失焦或跨标签并发 |
-| 四个完整实验（清晰、中心对比度、侧翼间距、无侧翼对照）正常路径 | 两档视口；未校准时显示「等待校准」且导出禁用；同源入口范围由配置生成；练习/正式隔离；7 次作答到 2 次反转；实际 JSON/CSV 下载；独立重放抽题、阶梯、阈值、`log10_sd`、参考/首末对比度、侧距与单位、`threshold_deg`、缺失语义、来源、全部 CSV 列；JSON/CSV 每个可复算字段单字段负例 | `tests/full_modes.py`、`tests/full_mode_reference.py`、CI「Full adaptive triplet and clear-image browser regression」 | 仅正常反转停止路径；缺失原因等失败路径由下一行覆盖 |
+| 四个完整实验（清晰、中心对比度、侧翼间距、无侧翼对照）正常路径 | 两档视口；新会话须先全屏校准，空记录无导出入口；同源入口范围由配置生成；练习/正式隔离；7 次作答到 2 次反转；实际 JSON/CSV 下载；独立重放抽题、阶梯、阈值、`log10_sd`、参考/首末对比度、侧距与单位、`threshold_deg`、缺失语义、来源、全部 CSV 列；JSON/CSV 每个可复算字段单字段负例 | `tests/full_modes.py`、`tests/full_mode_reference.py`、CI「Full adaptive triplet and clear-image browser regression」 | 仅正常反转停止路径；缺失原因等失败路径由下一行覆盖 |
 | 四个完整实验的中断、恢复、零有效、最大有效试次与重复按键 | 首次全屏退出产生无效尝试；重新打开显示「已中断」；550 mm 重校准后重试同一计划，尝试号/epoch 前进；再次退出后主动停止得到 `user_stopped`/`no_valid_responses` 和空阈值导出；连续 12 次正确得到 `ValidTrialLimit`/`insufficient_reversals`；同一应答连按两次只提交一次 | `tests/full_mode_edges.py`、`cmd/web/full_modes_wbtest.mbt`、`cmd/web/persistence_wbtest.mbt` | 仅 1440×900 DPR 1；不作为实体失焦或物理按键去抖测量 |
 | 旧版兼容与只读 | 0.1.0 打开尝试升级、0.2.0/0.3.0/0.4.0 注册表只读入口、旧三图只读导出、原始检查点字节不变、`calibration_epoch` 历史值与 `required_calibration_epoch` 运行门槛分离 | `tests/legacy_registry.mbtx`、`tests/science-upgrade.mbtx`、`cmd/web/persistence_wbtest.mbt`、`science_history_wbtest.mbt` | 完整模式没有 0.5.0 之前的历史版本 |
 | 存储损坏与矛盾检查点 | 计划、布局、校准、协议、源、阶梯转移、尝试序号/标签/选择/步长/会话配置任一矛盾会在恢复时被拒绝并暂停会话，原始 localStorage 不覆盖 | `cmd/web/full_modes_wbtest.mbt`、`persistence_wbtest.mbt`、`science_history_wbtest.mbt`、`triplet_checkpoint_wbtest.mbt`、全套独立 Python 单字段负例 | 恢复校验不证明来源未被伪造；包摘要由构建戳核对 |
 | 键盘、焦点与历史 | Tab/Enter 校准、练习、作答、退出全屏历史焦点可见、下载按钮焦点框和滚动范围、历史展开、两槽切换；未校准/异常状态的可见阶段标签 | `tests/preview.py`、`tests/clear_demo.py`、`tests/modes-browser.mbtx`、`tests/full_modes.py` | 屏幕阅读器真实朗读未验证 |
-| 跨标签并发 | 现状复现：同槽后写覆盖、旧快照回滚、已结束会话被旧页复活；异槽独立与重复保存幂等安全 | `tests/quality_tabs.py`、`quality-matrix.md#二跨标签并发最小复现根因和修复建议` | 冲突检测和存储协调待主对话整合；`--expect-fixed` 为修复后门禁，无头 Playwright 后台焦点语义需实体复核 |
+| 跨标签并发 | 拒绝同槽旧快照覆盖、回滚和复活；异槽独立，重复保存幂等，归档索引合并 | `tests/quality_tabs.py --expect-fixed`、[故障样本与修复](quality-matrix.md#二跨标签并发已修复的存储协调) | 后台焦点与多窗口操作仍需实机复核 |
 
 完整模式验证职责（应用恢复校验、导出独立复算、来源声明边界）见[应用状态](application.md#校准批次与运行门槛)；CLI 复跑步骤见[完整模式脚本](#三图与清晰图像完整实验模式)。每轮证据目录保留截图、下载 JSON/CSV 与脚本输出，CI 以 artifact 上传 `_build/full-modes-visual/`。
 
 ## P2 质量矩阵与独立回归入口
 
-跨模式、故障恢复、跨标签并发、可访问性和多视口视觉的新增覆盖、缺陷优先级、最小复现、跨标签存储设计建议和未验证项统一记录在 [P2 质量矩阵](quality-matrix.md)。独立命令入口：
+跨模式、故障恢复、跨标签并发、可访问性和多视口视觉的新增覆盖、缺陷优先级、最小复现、跨标签存储协调和未验证项统一记录在 [P2 质量矩阵](quality-matrix.md)。独立命令入口：
 
 ```sh
 python3 -B tests/quality_smoke.py "$PWD" _build/quality/smoke --stamp "$stamp"
 python3 -B tests/quality_smoke.py "$PWD" _build/quality/focused --stamp "$stamp" --modes moving-a,crowding-a,direction-a
 python3 -B tests/quality_cross_mode.py "$PWD" _build/quality/cross --stamp "$stamp"
 python3 -B tests/quality_resilience.py "$PWD" _build/quality/resilience --stamp "$stamp"
-python3 -B tests/quality_tabs.py "$PWD" _build/quality/tabs --stamp "$stamp"
+python3 -B tests/quality_tabs.py "$PWD" _build/quality/tabs --stamp "$stamp" --expect-fixed
 python3 -B tests/quality_a11y.py "$PWD" _build/quality/a11y
-python3 -B tests/quality_visual.py "$PWD" _build/quality/visual --webp-out docs/images/quality
+python3 -B tests/quality_visual.py "$PWD" _build/quality/visual --webp-out _build/quality/webp
 ```
 
 `tests/quality_all.py --list` 列出分组与估算耗时，支持 `--groups quick`、`--parallel N` 和单个分目录日志/汇总；完整矩阵与 CI 并行建议见质量矩阵第六节。`tests/quality_reference.py` 是不导入 Lab/Science 的统一 JSON/CSV 独立重放参考。所有浏览器脚本继续只使用 WSL/Linux 无头 Chromium 与临时隔离上下文。
@@ -412,7 +412,7 @@ python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \
 python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke
 ```
 
-`tests/build-site.mbtx` 的 `moon test` 覆盖 manifest/stamp 解析、入口重写和 source map
+`scripts/build-site.mbtx` 的 `moon test` 覆盖 manifest/stamp 解析、入口重写和 source map
 剥离；`tests/public_demo.py` 在 Linux 无头 Chromium 隔离上下文中同时验证本地子路径与
 公网 HTTPS：首页首次使用说明和版本页脚、五种模式与方向识别入口、单图快速体验与三图
 无侧翼对照完整实验、校准输入错误提示与键盘操作、刷新恢复、历史中心、真实 JSON/CSV
@@ -439,5 +439,5 @@ python3 -B tests/visual_audit_gate.py "$PWD" /tmp/gs-visual-audit
 - `tests/home_browser.py`：首页 1440×900 DPR1、1920×1080 DPR2、1280×720、1024×768、390×844、200% 缩放与深色模式；预览切换/交换、键盘焦点、三图协议展开、刷新/前进后退、窄屏菜单与无横向滚动。
 - `tests/ui_controls.py`：设计 token、按钮层级、表单错误就近位置、焦点可见性、深浅色文本对比度、测量区域不随主题滤镜/变换的隔离检查。
 - `tests/gallery_site.py`：`/gaborsight-lab/gallery/` 下 17 个 manifest 资产的字节/摘要校验、六种视口、灯箱焦点与返回 Lab 路由。
-- `tests/visual_audit_gate.py`：独立布局、控件碰撞、同组对齐、文字裁切/对比度、焦点轮廓、图表最小字号、长文件名极端状态、导航焦点与画廊检查。基线 `48de18a` 的失败记录在 `tests/visual_audit_baseline_report.json` 与 [审计报告](visual-audit.md)；P6 最终候选运行结果为零硬失败（剩余 advisory 保留给视觉审核讨论）。
+- `tests/visual_audit_gate.py`：独立布局、控件碰撞、同组对齐、文字裁切/对比度、焦点轮廓、图表最小字号、长文件名极端状态、导航焦点与画廊检查。基线 `48de18a` 的失败记录和 Git 原件入口见[审计报告](visual-audit.md)；P6 最终候选运行结果为零硬失败（剩余 advisory 保留给视觉审核讨论）。
 - 证据边界：以上均为自动 DOM/像素审计，不是真实屏幕阅读器或实体显示器测量；详见 [视觉审计](visual-audit.md) 与 [在线 Demo](pages.md)。

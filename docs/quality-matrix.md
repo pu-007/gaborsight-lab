@@ -8,7 +8,7 @@
 - Science `ddcf32b159a00c14213122f7a21757ea053fb902`；Workspace `aa48c42489dfd13dd1c18669d7a5c2b9ba34255e`。
 - 本机验证环境：WSL2 Linux（Arch），`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d`，Python 3 + Playwright `1.66.1`，Playwright Chromium Headless Shell（`~/.cache/ms-playwright/chromium_headless_shell-1260`），无显示服务、无桌面连接，所有浏览器上下文均为临时隔离配置。CI 使用 Ubuntu、Playwright `1.66.0` 与 Chromium Headless Shell。
 
-> **P4 更新（2026-12-30）：** 当前 Lab 主线已升级到注册表 Science `0.6.0`（ZIP SHA-256 `3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc`，362 文件）并接入 `photometry.contrast_sensitivity`。在 WSL 隔离环境重新执行十组质量矩阵分组（`smoke,backup,integration,config` 77.9s 与 `cross-mode,resilience,tabs,history,a11y,visual` 200.3s，parallel 2）、`preview.py`、`single-demo`、`modes-browser`、`triplet-browser`、`clear_demo --combined`、`full_modes`、`full_mode_edges` 及 `scripts/release.mbtx check`（本地，未上传）全部通过；本页 P2 基线 SHA、版本与耗时保留为历史记录。
+> **P4 更新（2026-12-30）：** 当时 Lab 主线升级到注册表 Science `0.6.0`（ZIP SHA-256 `3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc`，362 文件）并接入 `photometry.contrast_sensitivity`。在 WSL 隔离环境重新执行十组质量矩阵分组（`smoke,backup,integration,config` 77.9s 与 `cross-mode,resilience,tabs,history,a11y,visual` 200.3s，parallel 2）、`preview.py`、`single-demo`、`modes-browser`、`triplet-browser`、`clear_demo --combined`、`full_modes`、`full_mode_edges` 及 `scripts/release.mbtx check`（本地，未上传）全部通过；本页 P2 基线 SHA、版本与耗时保留为历史记录。
 
 > **P5 更新（2026-12-30）：** Lab 主线新增首页首次使用说明/版本页脚、`scripts/build-site.mbtx`、`tests/public_demo.py` 与 `.github/workflows/pages.yml`。在 WSL 隔离环境重新执行 `preview.py`、`quality_all.py --groups quick`（smoke 22.9s、a11y 5.9s）与 `visual`（29.6s）全部通过；本地 `/gaborsight-lab/` 子路径完整 `public_demo.py`（五模式、快速体验与完整实验、真实 JSON/CSV 下载与独立复算、历史、备份导出/只读导入、配置/自定义/错误提示、深链接、前进后退、同源跨标签冲突、独立上下文、1440×900/1920×1080 DPR2/390×844/200% 缩放与全部请求 GET 审计）通过；详见 [在线 Demo](pages.md)。
 
@@ -30,7 +30,7 @@
 | 视口变化、DPR 和缩放变化 | `calibration.py` 覆盖校准界面通过 CDP 修改视口、DPR、缓冲宽度；`preview.py` 覆盖窄屏预览 | `quality_resilience.py` 覆盖确认后 DPR 1→1.25→1 和活动作答中视口 1440×900→1200×800：校准失效阶段、作答无效 `CalibrationChanged`、同计划重试和新 epoch；`quality_visual.py` / `quality_a11y.py` 覆盖 200% 缩放等效布局 | 缩放为 CDP/视口等效，不是真实浏览器 UI 菜单缩放 |
 | 连续按键、重复点击、作答超时、有效次数和阶梯不重复计数 | 既有 modes-browser/clear_demo/full_mode_edges 覆盖部分应答重复和超时 | `quality_resilience.py`：同步双击开始/结束、作答前连续按键、提示后按正确键+错误键+正确键、完整实验超时→重校准重试同一计划→一次有效；逐项核对 `attempts`、`accepted_responses`、阶梯 `responses`、`plan_id`/`next_plan` | 新增覆盖完整实验清晰图像的上述组合；其它模式已有各自重复按键验证 |
 | 存储写入失败、不完整/损坏存储、旧版本状态、运行期与历史不一致 | 既有 `clear_demo.py` 覆盖单图 b 槽保存失败与键盘重试；`persistence_wbtest`/`full_modes_wbtest` 覆盖状态级拒绝；`legacy_registry.mbtx` 覆盖 0.2.0 只读 | `quality_resilience.py`：单图完整记录的 malformed/truncated/null/空串、错误版本/槽/协议版本、缺字段、改目标/结果/接受数/阶梯、旧包版本、跨模式键误放、旧键无注册表后缀和只读旧链接；完整模式在开始/作答/结束三处注入 `QuotaExceededError`，Pending save 不修改旧记录，重试恰好提交一次；运行中外部改写存储后页面导出旧状态、刷新后静默切换 | 恢复校验不证明来源未被伪造；包摘要由构建戳核对；见缺陷 Q-3 |
-| 跨标签并发（同槽/异槽、覆盖、回滚、重复保存、结束后旧页） | 基线未实现协调，`testing.md` 原记录为风险 | 新增 `tests/quality_tabs.py`：同一隔离上下文多标签页逐一复现同槽交错、异槽独立、旧页继续、旧快照回滚、重复保存、结束后旧页复活、全屏/焦点竞争；输出 `tabs-report.json` | 当前现状为缺陷，见第二节；`--expect-fixed` 作为修复后验收入口，当前会失败 |
+| 跨标签并发（同槽/异槽、覆盖、回滚、重复保存、结束后旧页） | 基线未实现协调，`testing.md` 原记录为风险 | 新增 `tests/quality_tabs.py`：同一隔离上下文多标签页逐一复现同槽交错、异槽独立、旧页继续、旧快照回滚、重复保存、结束后旧页复活、全屏/焦点竞争；输出 `tabs-report.json` | 基线复现 Q-1 至 Q-4，修复后以 `--expect-fixed` 回归，见第二节 |
 | 键盘、焦点、可访问性树、对比度、控件名称和状态、缩放 | `preview.py`、`calibration.py`、`clear_demo.py`、`modes-browser.mbtx`、`full_modes.py` 覆盖部分键盘路径和可见焦点 | 新增 `tests/quality_a11y.py`：Tab 顺序、Enter/Space、方向键、初始焦点、页面切换/结束焦点、历史摘要、无效控件、AX 树、对比度、200% 缩放和 390×844；保存 `a11y-report.json` | 真实屏幕阅读器（NVDA/JAWS/VoiceOver/Orca）未运行；见第四节 |
 | 多视口视觉、4K 局部刺激、缩放、全屏/退出全屏、四模式截图 | 既有 `preview.py`、`calibration.py`、`full_modes.py` 提供部分截图 | 新增 `tests/quality_visual.py`：1440×900 DPR1、1920×1080 DPR2 四模式入口/刺激/提示/结果，390×844 辅助窄屏，4K 单图局部 512×512，200% 缩放，全屏与退出；输出压缩 WebP 与 `visual-report.json` | 4K/缩放为无头模拟，不是实体显示器测量；见第五节 |
 
@@ -69,6 +69,8 @@
 
 ## 四、键盘、焦点和可访问性结果
 
+下列数字和按键顺序对应 P2 基线。当前首页使用[折叠导航和三步引导](home.md)，训练结果的焦点与导出顺序见[下载复算](testing.md#复跑与下载复算)。
+
 `tests/quality_a11y.py` 在 1440×900 DPR1、200% 缩放等效视口（720×450 CSS px、DPR2）和 390×844 下执行，结果写入 `a11y-report.json`：
 
 - **Tab 顺序**：主页 16 个可聚焦控件按 DOM 顺序（Science ↗ → 全屏校准 → 侧向掩蔽 → 交换时段顺序 → 12 个训练入口）；训练入口页包含 Science、全屏校准、返回协议预览、12 个模式链接及会话 a/b，无隐藏/不可见控件进入 Tab 顺序。主页选中协议按钮从 Tab 顺序移除（disabled）。
@@ -101,7 +103,7 @@
 
 ### 提交的压缩 WebP
 
-图片均由 `tests/quality_visual.py` 在 WSL Linux 无头 Chromium、合成校准值（401 CSS px/500 mm）、合成作答（一次有效后主动停止）下生成；PNG 原件在每次运行的证据目录 `_build/quality/visual/`。WebP 用 Pillow 以 quality=82 压缩，4K 局部刺激保留无损 WebP。图注中的「演示」指演示流程截图，不代表真实训练结果或实体显示条件。
+[Git 历史图库](https://github.com/pu-007/gaborsight-lab/tree/02cbff04b7c4024aec1ef24fbbc688f70ac1f7a0/docs/images/quality)中的图片均由 `tests/quality_visual.py` 在 WSL Linux 无头 Chromium、合成校准值（401 CSS px/500 mm）、合成作答（一次有效后主动停止）下生成；PNG 原件在每次运行的证据目录 `_build/quality/visual/`。WebP 用 Pillow 以 quality=82 压缩，4K 局部刺激保留无损 WebP。图注中的「演示」指演示流程截图，不代表真实训练结果或实体显示条件。
 
 | 文件 | 内容 | 图注 / 检查点 |
 |---|---|---|
@@ -147,7 +149,7 @@ python3 -B tests/quality_all.py "$PWD" _build/quality/cross \
 python3 -B tests/quality_all.py "$PWD" _build/quality/rest \
   --stamp /path/science-stamp.json --groups resilience,tabs --parallel 2
 python3 -B tests/quality_all.py "$PWD" _build/quality/visual \
-  --groups visual --webp-out docs/images/quality
+  --groups visual --webp-out _build/quality/webp
 ```
 
 | 分组 / 脚本 | 估计耗时（本机实测见日志） | 定位 | 并行性 |

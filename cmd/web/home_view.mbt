@@ -109,7 +109,7 @@ extern "js" fn install_home_nav_behavior() =
 ///|
 fn home_nav_links(on_home : Bool) -> Array[@rabbita.Html] {
   let modes_href = if on_home { "#modes" } else { "./#modes" }
-  let links : Array[@rabbita.Html] = [
+  [
     @html.a(href=modes_href, class="gs-nav-link", escape=true, "实验大厅"),
     @html.a(
       href="?view=history",
@@ -123,33 +123,15 @@ fn home_nav_links(on_home : Bool) -> Array[@rabbita.Html] {
       escape=true,
       "备份与恢复",
     ),
-  ]
-  if home_gallery_ready {
-    links.push(
-      @html.a(
-        href=home_gallery_href,
-        class="gs-nav-link",
-        escape=true,
-        "视觉科学画廊",
-      ),
-    )
-  } else {
-    links.push(
-      @html.span(
-        class="gs-nav-link gs-nav-pending",
-        title="视觉科学画廊整合后开放",
-        attrs=@html.Attrs::build().aria_disabled("true"),
-        "视觉科学画廊",
-      ),
-    )
-  }
-  links.push(
+    @html.a(
+      href=home_gallery_href,
+      class="gs-nav-link",
+      escape=true,
+      "视觉科学画廊",
+    ),
     @html.a(href=lab_docs_url, class="gs-nav-link", escape=true, "使用说明"),
-  )
-  links.push(
     @html.a(href=lab_repository_url, class="gs-nav-link", escape=true, "GitHub"),
-  )
-  links
+  ]
 }
 
 ///|
@@ -817,22 +799,6 @@ fn home_explore_item(
 
 ///|
 fn home_explore() -> @rabbita.Html {
-  let gallery_item = if home_gallery_ready {
-    home_explore_item(
-      home_gallery_href, "视觉科学画廊", "Gabor 刺激图版、界面视觉语言与项目图形素材。",
-      "GALLERY",
-    )
-  } else {
-    @html.div(class="gs-explore-item gs-explore-pending", [
-      @html.span(class="gs-explore-tag", "GALLERY"),
-      @html.span(class="gs-explore-title", "视觉科学画廊"),
-      @html.span(
-        class="gs-explore-desc",
-        "Gabor 刺激图版、界面视觉语言与项目图形素材。",
-      ),
-      @html.span(class="gs-explore-status", "整合后开放"),
-    ])
-  }
   @html.section(
     class="gs-explore",
     attrs=@html.Attrs::build().aria_label("项目探索"),
@@ -846,7 +812,10 @@ fn home_explore() -> @rabbita.Html {
           home_science_url, "Science 科学计算库", "刺激生成、阶梯会话、模拟观察者与心理物理拟合的 MoonBit 库。",
           "SCIENCE",
         ),
-        gallery_item,
+        home_explore_item(
+          home_gallery_href, "视觉科学画廊", "Gabor 刺激图版、界面视觉语言与项目图形素材。",
+          "GALLERY",
+        ),
         home_explore_item(
           home_story_url, "项目故事与开发过程", "项目演进、设计取舍、失败样本与可复验的工程记录。",
           "STORY",

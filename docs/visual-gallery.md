@@ -6,9 +6,7 @@
 
 `gallery/` 是一个独立的静态展示页面，位于 GitHub Pages 项目子路径 `/gaborsight-lab/gallery/` 下。它既是三仓统一品牌的展示页，也向不阅读源码的访问者解释 Gabor 刺激、Lab 视觉心理物理实验形态与已有科学图版。
 
-P6 初版在独立 Lab 分支 `p6-lab-gallery` 上完成，基线为 `48de18a3a90efa7e776783b99bcbd5843ff641f4`；P6.1 修订在独立 Lab 分支 `p61-lab-gallery-c` 上完成，基线为 `dc51642a6f02f0f83c5c0793de14243a4c234667`。两轮均未修改 `index.html` 根入口、`cmd/web/main.mbt`、`lab.css`、`home.css`、`ui-tokens.css`、`scripts/build-site.mbtx`、Pages workflow、发布脚本、Workspace 品牌工作树或原始品牌素材。
-
-P6.2 修订在独立 Lab 分支 `p62-gallery` 上从本地 `73aa49b2cb973a1695546d815756cfe5d8279db2` 开树，写入范围仅为 `gallery/`、本说明与 `tests/gallery_site.py`；未改动 Science、构建器或 CI。FIG.04 采用 Science 修订提交 `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3` 的校正图版。
+FIG.04 使用 Science `17e22c5` 的[校正图版复现命令](https://github.com/pu-007/gaborsight-science/blob/17e22c55bc4c6c2b14a7e6e4c665f49654579ce3/docs/tutorials/staircase-reliability.md#limits-version-notes-and-references)。固定图源与 Lab 运行时解析的 Science 包分别记录。
 
 ## 页面内容
 
@@ -58,13 +56,13 @@ docs/visual-gallery.md    本说明与品牌更新/Pages 接线步骤
 
 | 仓库 | 固定提交 | 许可 | 提供的素材 |
 | --- | --- | --- | --- |
-| `pu-007/gaborsight-workspace` | `fe5ce38ae3fc571dcd7c3940836025141f62fc70`（采用 wt-17 未提交返工后的最终品牌提交） | MIT；封面字体 Noto Sans/Serif/Mono 为 SIL OFL 1.1 | 3 张 2:1 品牌封面 PNG（1280×640）、3 张真实 Science 0.6.0 Gabor 图版 PNG（481×481） |
+| `pu-007/gaborsight-workspace` | `fe5ce38ae3fc571dcd7c3940836025141f62fc70` | MIT；封面字体 Noto Sans/Serif/Mono 为 SIL OFL 1.1 | 3 张 2:1 品牌封面 PNG（1280×640）、3 张真实 Science 0.6.0 Gabor 图版 PNG（481×481） |
 | `pu-007/gaborsight-science` | `17e22c55bc4c6c2b14a7e6e4c665f49654579ce3`（基于 0.6.0 发布源 `9687f4c82bc9e3dfa822293c0aaa899fa19de201`） | MIT | `contrast-pair.webp`（实验形态示例）、`weibull-curves.svg`、`csf-synthetic.svg`、`staircase-trajectory.svg`、`staircase-robustness.svg`（校正为 1–60 同映射，7,665 字节，SHA-256 `cee32f5931781e4c5874bd4ccfd6f236ad3c9a0a997f5c14af4306b5356404aa`）、`benchmark-scaling.svg`；除 FIG.04 外五项与 0.6.0 逐字节一致 |
 | `pu-007/gaborsight-lab` | `48de18a3a90efa7e776783b99bcbd5843ff641f4`（本次基线） | MIT | 5 个合成数据截图的定坐标裁切（单图帧、三图预览卡片、移图帧、拥挤帧、历史趋势） |
 
 说明：
 
-- 品牌素材以**固定 Git 对象**读取，不读取 `wt-17` 或其他工作树的未提交改动。P6 集成已将 wt-17 的四项视觉返工（`compose_svgs.py`、`workspace.svg`、`gaborsight-workspace.png`、`comparison.webp`）复制到 Workspace 主线的最终品牌提交 `fe5ce38ae3fc571dcd7c3940836025141f62fc70`，并用该提交重建 `gallery/assets` 与 `manifest.json`；`wt-17` 工作树未被修改。
+- 品牌素材以固定 Git 对象读取，`fe5ce38` 包含封面与对照图修订。更新时同步核对三张封面及三张 Gabor 图版。
 - 派生裁切只做像素裁剪与 WebP/PNG 编码（记录精确 `[left, top, right, bottom]` 框与质量），不做重采样、调色或内容修改。裁切框全部记录在 `manifest.json`。
 - Lab 截图来自仓库内已有的隔离无头 Chromium 合成数据截图，不含个人信息；`contrast-pair.webp` 是 Science `examples/contrast_pair` 的实际输出，页面上已明确标注它不是 Lab 界面截图。
 - Gabor 图版由 Science `@stimulus.Gabor` 在 481×481 网格（x、y ∈ [−1.6°, +1.6°]）采样：分别为 2 cpd / 0° / 相位 0° / σu 0.50° / σv 0.25°、4 cpd / 90° / 相位 0° / σu 0.34° / σv 0.22°、2.5 cpd / 30° / 相位 60° / σu 0.42° / σv 0.24°；背景线性光 0.5、载波名义对比度 0.40，经项目记录在案的青—板岩—琥珀色图映射与 4×4 Bayer 抖动显示。按 Science 约定，θ 是从 +x 逆时针计的空间频率向量方向，条纹与它垂直；0° 为竖纹、90° 为横纹，30° 图版中虚线包络绕原中心旋转 −30°，长轴朝右上且中心圆点不动。它们是展示图，不是已校准刺激。
@@ -74,14 +72,14 @@ docs/visual-gallery.md    本说明与品牌更新/Pages 接线步骤
 
 ## 品牌资产更新方式
 
-以后更新品牌提交时，在 Lab 仓库根（Linux/WSL 或带有 Python 3 + Pillow 的环境）执行：
+更新品牌提交时，将 `WORKSPACE_SHA` 设为新的 40 位提交号，在 Lab 仓库根使用 Python 3 和 Pillow 执行：
 
 ```sh
 # 用最终品牌提交重新提取 3 张封面与 3 张 Gabor 图版，并重建 manifest
 # --workspace-repo 指向 Workspace 仓库（普通检出或主工作树），脚本只读 Git 对象
 python3 -B scripts/gallery-assets.py \
   --workspace-repo ../gaborsight-workspace \
-  --workspace-commit <新的40位SHA>
+  --workspace-commit "$WORKSPACE_SHA"
 
 # 校验当前 gallery/assets 与固定提交完全一致（不会写入文件）
 python3 -B scripts/gallery-assets.py --check
@@ -89,23 +87,9 @@ python3 -B scripts/gallery-assets.py --check
 
 脚本默认采用清单中的三个固定提交。普通 Workspace 目录中可直接运行 `--check`。独立检出可用 `--workspace-repo`、`--science-repo`、`--lab-repo` 指向包含相应 Git 对象的仓库。更新图源时同步核对脚本默认值、清单、页面复现链接与文档。
 
-## GitHub Pages 打包接线（P6 集成已落实）
+## GitHub Pages 打包与核验
 
-P6 主对话集成已经完成最小接线，下列内容保留为维护说明：
-
-1. **`scripts/build-site.mbtx`**：已把 `ui-tokens.css` 与 `gallery/` 递归复制到 `{output}/gallery/`，`expected` 白名单改为 12 个基础文件加 21 个画廊文件（共 33 个），并对 `gallery/` 下文本/JSON 资产运行 `check_public_text`。
-2. **`tests/public_demo.py`**：`ALLOWED_FILES` 已加入 `ui-tokens.css`、`gallery/index.html`、`gallery/gallery.css`、`gallery/gallery.js`、`gallery/assets/manifest.json` 及 17 个 `gallery/assets/**` 路径；`assert_site_files` 同时检查关键画廊文件可获取。
-3. **`.github/workflows/pages.yml`**：`build` job 在 `Build public static site` 之后运行 `python -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/ --screenshots "$RUNNER_TEMP/gallery-shots"`，并在 static inventory 检查 `_site/gallery/index.html` 与 `_site/gallery/assets/manifest.json`。
-4. **导航入口**：首页 `cmd/web/home_catalog.mbt` 的 `home_gallery_ready` 已设为 `true`，顶部导航与项目探索中的「视觉画廊」链接到 `./gallery/`；在 `/gaborsight-lab/` 子路径下解析为 `/gaborsight-lab/gallery/`。
-5. **本地联验**：
-   ```sh
-   moon build
-   moonx scripts/build-site.mbtx --output _site --commit local
-   CHROMIUM_PATH="$HOME/.cache/ms-playwright/chromium_headless_shell-1260/chrome-headless-shell-linux64/chrome-headless-shell" \
-     python3 -B tests/gallery_site.py --site _site \
-       --prefix /gaborsight-lab/ --screenshots /tmp/gs-gallery-shots
-   ```
-   也可不传 `--site`，脚本会在已有 `_site` 或 `moon build` 产物时自动在临时目录构建静态站点。
+[站点构建器](pages.md#静态站点内容)只复制指定入口、清单和 17 项资产。`tests/gallery_site.py --site _site` 检查源码与实际站点的画廊，再从站点副本启动本地服务。仅检查源码包的图源、摘要、引用和 FIG.04 时运行 `python3 -B tests/gallery_site.py --static-only`。
 
 ## 本地验证与验收
 
@@ -141,4 +125,4 @@ CHROMIUM_PATH="$HOME/.cache/ms-playwright/chromium_headless_shell-1260/chrome-he
 - 截图位于测试运行目录，包含六个视口的 `-{full,hero,gabor,gabor-30deg,experiments,identity,figures}.png`、`mobile-hero-to-gabor.png`、`lightbox-open-1440x900-dpr1.png`、`lightbox-fig4-{desktop,mobile,zoom200}-{fit,actual,actual-top,actual-right,actual-bottom,switch,caption-switch,reopen,align,links}.png` 与 `report.json`。所有 1440/1920/390/720 视口的 `overflow=0`、裁切元素=0、触摸目标不足=0。
 - P6 初版已实际查看截图并修正反向行网格列宽、移动端导航、44 px 按钮、第三张图版相位说明与 ALT。P6.1 再次实际查看桌面、390 窄屏与 720×450 的 Hero、Gabor 30°、实验、品牌与图版截图，核对科学章节先于封面、主标题仅中文、30° 虚线椭圆长轴朝右上且中心不动、卡片查看提示移出图像、灯箱工具栏独立及原尺寸滚动到四角与脚注链接。修订后重新运行上述全部验证通过。
 - P6.2 在 WSL2 Linux（`6.18.58.1-microsoft-standard-WSL2`）、`moon 0.1.20261207` / `moonc v1.0.0-rc2+ca74ebe6d`、Python 3.14.10、Playwright 1.66.1、Chromium Headless Shell `161.0.8219.4` 上重跑 `moon fmt --check`、`moon check --deny-warn`、`moon build`、`moon test --deny-warn`（105/105）、`scripts/build-site.mbtx`（33 文件）、带显式 `--science-commit 17e22c55bc4c6c2b14a7e6e4c665f49654579ce3` 的资产校验、以及 `tests/gallery_site.py`（含 390/720×450 DPR2 原尺寸 FIG.04 键盘横滚、底部右下角、切图/重开/顶对齐重置、焦点与链接可见性、小屏适宽高度、FIG.04 刻度坐标断言）。另以私有审计脚本在三档各实跑 6 图灯箱与 10 个入口，共 30/30 HTTP 200、参数与页面文案匹配、可后退返回画廊；并实际查看 17 项素材（3 Gabor、5 实验、3 品牌、6 图版）及三档灯箱/入口截图。
-- **未验证范围**：真实屏幕亮度、时序、视距或临床/人类被试测量（页面明确不做此类声明）；GitHub Pages 公网部署与验证结果以主对话最终交付记录为准。
+- **未验证范围**：真实屏幕亮度、时序、视距或临床/人类被试测量（页面明确不做此类声明）；公网部署提交见 [version.json](https://pu-007.github.io/gaborsight-lab/version.json)。

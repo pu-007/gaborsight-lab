@@ -28,13 +28,13 @@ python tests/preview.py
 浏览器与质量组从仓库根运行（使用隔离的临时配置和合成数据）：
 
 ```sh
-export CHROMIUM_PATH=/absolute/path/to/linux/chrome-headless-shell
+export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
+MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$TMPDIR/stamp.json"
 python -B tests/quality_all.py "$PWD" "$PWD/_build/quality-all" \
-  --stamp /path/to/science-stamp.json --groups all
+  --stamp "$TMPDIR/stamp.json" --groups all
 ```
 
-来源戳由 `MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" stamp.json`
-生成。跨标签、故障恢复、历史、备份和质量矩阵的覆盖范围见
+跨标签、故障恢复、历史、备份和质量矩阵的覆盖范围见
 [quality-matrix.md](quality-matrix.md)；新反例优先加到对应脚本，而不是只改说明。
 
 改到首页、版本页脚或公开静态站点时，另运行站点构建与子路径回归：

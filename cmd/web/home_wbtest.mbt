@@ -38,9 +38,9 @@ fn home_test_entries() -> Array[HomeEntry] {
     ),
     home_entry("备份与恢复", "?mode=backup"),
   ]
-  for rows in home_triplet_protocol_rows() {
-    for entry in rows {
-      entries.push(entry)
+  for group in home_triplet_protocol_groups() {
+    for entry in [group.demo, group.full, group.config] {
+      entries.push(home_entry(group.title + "：" + entry.label, entry.href))
     }
   }
   entries

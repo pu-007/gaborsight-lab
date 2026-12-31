@@ -403,6 +403,43 @@ async fn check_local() -> Unit {
 }
 
 ///|
+fn readme_matches(text : String, version : String) -> Bool {
+  let links = text
+    .split("https://mooncakes.io/docs/\{module_name}@")
+    .drop(1)
+    .collect()
+  !links.is_empty() && links.iter().all(link => link.has_prefix("\{version})"))
+}
+
+///|
+fn check_inventory(
+  expected : Array[String],
+  entries : Array[String],
+) -> Unit raise ReleaseError {
+  if expected.copy()..sort() != entries.copy()..sort() {
+    raise ReleaseError(
+      "ZIP differs from the tracked .moonignore selection (missing, unexpected or duplicate path).",
+    )
+  }
+}
+
+///|
+async fn package_files() -> Array[String] {
+  // Both check and publish run from the repository root. The latter packages
+  // a fresh git archive of the checked commit, which has no Git index itself.
+  let tracked = command("List tracked files", "git", ["ls-files", "-z"]).stdout_text()
+  let ignored = command("Apply source package rules", "git", [
+    "ls-files", "-z", "--cached", "--ignored", "--exclude-from=.moonignore",
+  ]).stdout_text()
+  let excluded = ignored.split("\u0000").collect()
+  tracked
+  .split("\u0000")
+  .filter(path => !path.is_empty() && !excluded.contains(path))
+  .map(path => path.to_owned())
+  .collect()
+}
+
+///|
 async fn check_package(
   source : String,
   version : String,
@@ -418,58 +455,51 @@ async fn check_package(
   )
   let archive = "\{target}/publish/pu-007-gaborsight-lab-\{version}.zip"
   ignore(command("Test candidate ZIP integrity", "unzip", ["-tq", archive]))
-  let listing = command("List candidate ZIP contents", "unzip", ["-Z1", archive])
-    .stdout_text()
-    .trim()
-  let entries = listing.split("\n").map(line => line.to_owned()).collect()
-  for file in entries {
-    guard file
-      .split("/")
-      .all(part => {
-        !part.is_empty() &&
-        !part.has_prefix(".") &&
-        part != "_build" &&
-        part != "__pycache__"
-      }) &&
-      !file.contains("\\") &&
-      (
-        file
-        is ("AGENTS.md"
-        | "AGENT.md"
-        | "LICENSE"
-        | "README.md"
-        | "moon.mod"
-        | "index.html"
-        | "lab.css"
-        | "history.css"
-        | "home.css"
-        | "ui-tokens.css") ||
-        file.has_prefix("cmd/web/") ||
-        file.has_prefix("docs/") ||
-        file.has_prefix("gallery/") ||
-        file.has_prefix("scripts/") ||
-        file.has_prefix("tests/")
-      ) else {
-      raise ReleaseError("Candidate ZIP contains an unexpected path.")
-    }
+  let listing = command("List candidate ZIP contents", "unzip", ["-Z1", archive]).stdout_text()
+  guard listing.strip_suffix("\n") is Some(paths) else {
+    raise ReleaseError("Cannot read candidate ZIP listing.")
   }
+  let entries = paths.split("\n").map(line => line.to_owned()).collect()
+  check_inventory(package_files(), entries)
   for
     file in [
-      "moon.mod", "README.md", "LICENSE", "index.html", "lab.css", "history.css",
-      "home.css", "ui-tokens.css", "gallery/index.html", "docs/design-system.md",
-      "docs/visual-gallery.md", "AGENTS.md", "AGENT.md", "cmd/web/moon.pkg", "cmd/web/main.mbt",
-      "docs/release.md", "scripts/release.mbtx", "tests/preview.py",
+      ".moonignore", "moon.mod", "README.md", "LICENSE", "AGENTS.md", "index.html",
+      "lab.css", "history.css", "home.css", "ui-tokens.css", "cmd/web/moon.pkg",
+      "cmd/web/main.mbt", "cmd/web/home_view.mbt", "cmd/web/science_stamp.mbt", "docs/images/readme-home-1440.webp",
+      "docs/images/readme-result-1440.webp", "docs/licenses/Apache-2.0.txt", "docs/release.md",
+      "docs/design-system.md", "docs/visual-gallery.md", "scripts/release.mbtx",
+      "scripts/build-site.mbtx", "scripts/gallery-assets.py", "scripts/science-stamp.mbtx",
+      "tests/preview.py", "tests/gallery_site.py", "gallery/index.html", "gallery/gallery.css",
+      "gallery/gallery.js", "gallery/assets/manifest.json",
     ] {
     guard entries.contains(file) else {
       raise ReleaseError("Candidate ZIP is missing \{file}.")
     }
-    let packaged = command("Read candidate ZIP entry", "unzip", [
-      "-p", archive, file,
-    ])
-    guard packaged.stdout_binary() == @fs.read_binary("\{source}/\{file}") else {
+  }
+  guard readme_matches(@fs.read_text("\{source}/README.md"), version) else {
+    raise ReleaseError("README Mooncakes Lab links must match moon.mod.")
+  }
+  let unpacked = "\{scratch}/unpacked"
+  ignore(
+    command("Extract checked ZIP", "unzip", ["-q", archive, "-d", unpacked]),
+  )
+  for file in entries {
+    let original = "\{source}/\{file}"
+    let packaged = "\{unpacked}/\{file}"
+    guard @fs.kind(original, follow_symlink=false) is Regular &&
+      @fs.kind(packaged, follow_symlink=false) is Regular &&
+      @fs.read_binary(packaged) == @fs.read_binary(original) else {
       raise ReleaseError("Candidate ZIP differs from the source at \{file}.")
     }
   }
+  ignore(
+    command(
+      "Validate packaged gallery and FIG.04",
+      "python",
+      ["-B", "tests/gallery_site.py", "--static-only"],
+      cwd=unpacked,
+    ),
+  )
   guard @fs.read_text("\{source}/LICENSE").has_prefix("MIT License") &&
     @fs.read_text("\{source}/moon.mod")
     .split("\n")
@@ -728,6 +758,47 @@ fn main {
 
 ///|
 let sample_sha = "0123456789abcdef0123456789abcdef01234567"
+
+///|
+test "source ZIP requires the reviewed inventory exactly once" {
+  let expected = [
+    "index.html", "home.css", "gallery/gallery.js", "gallery/assets/figures/staircase-robustness.svg",
+    "tests/fixtures/science-020/single.json",
+  ]
+  check_inventory(expected, expected.rev())
+  for
+    extra in [
+      "tests/fixtures/backup/personal.json", "tests/__pycache__/old.pyc", "docs/local-debug.log",
+      "gallery/assets/notes.txt", "tests/scratch.py", "_site/web.js", "home.css",
+    ] {
+    let result = Ok(check_inventory(expected, expected.copy()..push(extra))) catch {
+      error => Err(error)
+    }
+    assert_true(result is Err(_))
+  }
+  for missing in expected {
+    let result = Ok(
+      check_inventory(expected, expected.filter(path => path != missing)),
+    ) catch {
+      error => Err(error)
+    }
+    assert_true(result is Err(_))
+  }
+}
+
+///|
+test "package README directs installations to its own version" {
+  let link = "https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0"
+  assert_true(readme_matches("[Lab](\{link})", "0.6.0"))
+  assert_false(readme_matches("[Lab](\{link})", "0.6.1"))
+  assert_false(
+    readme_matches(
+      "[Lab](\{link}) [old](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.5.0)",
+      "0.6.0",
+    ),
+  )
+  assert_false(readme_matches("[Lab](\{link}1)", "0.6.0"))
+}
 
 ///|
 test "parser requires an exact invocation and explicit confirmation" {

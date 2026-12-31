@@ -170,14 +170,13 @@ def assert_no_horizontal_overflow(page, label):
 
 def check_css_sources(root):
     tokens = (root / 'ui-tokens.css').read_text(encoding='utf-8')
-    lab = (root / 'lab.css').read_text(encoding='utf-8')
-    history = (root / 'history.css').read_text(encoding='utf-8')
-    for name, text in (('ui-tokens.css', tokens), ('lab.css', lab),
-                       ('history.css', history)):
-        assert '@font-face' not in text, name
+    index = (root / 'index.html').read_text(encoding='utf-8')
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)"', index) == [
+        'ui-tokens.css', 'lab.css', 'history.css', 'home.css']
+    for name in ('ui-tokens.css', 'lab.css', 'history.css', 'home.css'):
+        text = (root / name).read_text(encoding='utf-8')
+        assert '@import' not in text and '@font-face' not in text, name
         assert 'http://' not in text and 'https://' not in text, name
-    assert '@import url("ui-tokens.css")' in lab
-    assert '@import url("ui-tokens.css")' in history
     for token in ('--gs-paper', '--gs-surface', '--gs-ink', '--gs-muted',
                   '--gs-primary', '--gs-border', '--gs-accent',
                   '--gs-radius', '--gs-focus'):

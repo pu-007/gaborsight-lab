@@ -1,6 +1,6 @@
 /* GaborSight Lab · home page and shared brand navigation.
    All home styling is scoped under .gs-home; navigation under .gs-site-header.
-   Public design tokens come from optional ui-tokens.css with local fallbacks.
+   Public design tokens come from ui-tokens.css with local fallbacks.
    The shared header defines paired foreground/background variables for every
    interactive state and never re-themes the pinned measurement area. */
 
@@ -179,14 +179,6 @@ html:has(main.gs-home) {
   background: var(--header-active-bg);
   border-color: var(--header-active-bg);
   color: var(--header-active-fg);
-}
-
-.gs-site-header .gs-nav-pending,
-.gs-site-header .gs-nav-pending:hover {
-  color: var(--header-muted);
-  background: transparent;
-  border: 1px dashed var(--header-border);
-  cursor: default;
 }
 
 .gs-header-action {
@@ -1291,22 +1283,6 @@ html:has(main.gs-home) {
   right: 0;
   color: var(--home-primary);
   font-size: 0.9rem;
-}
-
-.gs-home .gs-explore-pending {
-  border-top-style: dashed;
-  cursor: default;
-}
-
-.gs-home .gs-explore-status {
-  align-self: flex-start;
-  margin-top: 0.15rem;
-  padding: 0.12rem 0.45rem;
-  border: 1px solid var(--home-border);
-  border-radius: 4px;
-  color: var(--home-muted);
-  font-size: 0.72rem;
-  line-height: 1.4;
 }
 
 /* Footer within the home page */

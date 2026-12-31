@@ -2,17 +2,11 @@
 
 [文档目录](README.md) · [应用状态](application.md) · [历史中心](history.md) · [备份与恢复](backup-and-restore.md) · [测试入口](testing.md)
 
-本页说明 P6-B 建立的全局视觉基础：色板、字体层级、间距、按钮与表单控件、提示和状态、深色模式，以及配置、历史、备份和训练结果页的统一规则。首页结构与导航内容由独立的首页工作流维护；本层提供它也会复用的 token 和基础控件样式。
-
-设计目标是**专业、精致、简洁的科学实验工具**：清晰的层级、稳定的控件尺寸、可读的数字与单位、明确的可用/禁用状态，以及不干扰测量区域的主题切换。
+本页记录[首页](home.md)、配置、历史、备份和训练结果页共用的样式与测量区域约束。
 
 ## 1. Token 层（`ui-tokens.css`）
 
-`ui-tokens.css` 是唯一的颜色、字体、间距和圆角来源，不引用远程字体、图片或 CDN。`lab.css` 和 `history.css` 在文件首行通过相对导入使用它：
-
-```css
-@import url("ui-tokens.css");
-```
+`index.html` 按顺序加载 `ui-tokens.css`、`lab.css`、`history.css`、`home.css`。颜色、字体、间距和圆角变量只加载一次。页面使用本地字体回退。
 
 ### 1.1 约定基础变量
 
@@ -142,40 +136,19 @@
 | `#ruler` / `#card`（校准参考） | 固定网格背景、白色卡片、3px 内描边和边缘标记；无 `filter`、`opacity`、`transform`、`animation`、`transition`；`#card` 的 CSS 宽度继续严格等于校准输入的卡片宽度（测试设为 401 CSS px 验证）。 |
 | 刺激绘制 | 不触碰 Gabor 渲染、阶梯、作答时序、DPR/采样、数据结构、协议、键盘映射；样式不改变 canvas 属性或像素数据（测试检查帧背景 188、局部非背景像素 > 0、缓冲尺寸 `width×dpr`）。 |
 
-## 6. 公共接线清单（由主对话集中更新）
+## 6. 样式与打包验证
 
-本分支新增了 `ui-tokens.css`，但不修改 `index.html`、`scripts/build-site.mbtx`、`scripts/release.mbtx`、`tests/public_demo.py` 或 GitHub Actions。合并前需要完成的最小接线：
-
-1. **`scripts/build-site.mbtx`**
-   - 在 `copy_file("lab.css", ...)` / `copy_file("history.css", ...)` 旁增加 `copy_file("ui-tokens.css", "\{output}/ui-tokens.css")`。
-   - 在静态站 `expected` 文件列表中加入 `"ui-tokens.css"`（白名单从 10 个文件变为 11 个）。
-   - 在 `check_public_text` 的静态文本检查列表中加入 `"ui-tokens.css"`（确认无本机路径/sourcemap 引用）。
-2. **`scripts/release.mbtx`**
-   - 在发布包允许文件分支中加入 `| "ui-tokens.css"`（与 `lab.css` / `history.css` 同级）。
-   - 在必需文件列表中加入 `"ui-tokens.css"`，确保 Mooncakes 源码包包含该文件。
-3. **`tests/public_demo.py`**
-   - `ALLOWED_FILES` 增加 `'ui-tokens.css'`。
-   - `assert_site_files` 的静态资源抓取列表增加 `'ui-tokens.css'`。
-4. **`.github/workflows/pages.yml`**
-   - 无需改变构建命令；`build-site.mbtx` 的白名单会强制校验。可在 “Check static site inventory” 中追加 `test -f _site/ui-tokens.css` 作为显式存在性检查（可选）。
-5. **文档**
-   - `docs/pages.md` 将“输出白名单固定为 10 个文件”更新为 11 个并加入 `ui-tokens.css` 行。
-6. **`index.html`**
-   - 不需要改动：`lab.css` 与 `history.css` 已通过相对 `@import url("ui-tokens.css")` 引用同目录文件；`scripts/build-site.mbtx` 输出到 `_site/` 后路径仍成立。
-7. **本地/CI 验证入口**
-   - `python3 -B tests/ui_controls.py "$PWD" <out-dir>`（新增，覆盖设计 token、按钮/表单/备份/结果/深色/响应式与科学边界）。
-   - 既有 `tests/quality_all.py --groups quick`、`config_browser.py`、`history_browser.py`、`backup_browser.py`、`quality_visual.py` 和 `preview.py` 继续作为回归入口。
-   - 新增截图位于 `docs/images/ui/`（修改前后对照，含 1440×900、1920×1080 DPR2、390×844、200% 缩放、深浅色）。截图只用合成数据。
+`python3 -B tests/ui_controls.py "$PWD" "$PWD/_build/ui-controls"` 检查样式加载顺序、控件、明暗主题、焦点与测量区域。新增样式需同步核对[站点白名单](pages.md#静态站点内容)和[源码包清单](release.md#源码包与站点清单)。
 
 ## 7. 已知边界
 
 - 无头 Chromium 和 CDP 验证不等同于真实显示器、实体亮度、屏幕阅读器或临床效果。
-- 首页与导航的新布局由并行工作流负责；本系统为其提供 token 与基础控件样式，未修改 `main.mbt`、`home.css` 或首页专用资源。
+- 正式实验全屏时隐藏首页导航。
 - 页面截图中的字体取决于运行环境的系统字体回退；不加载远程字体。
 
 ## 8. 修改前后对照截图（`docs/images/ui/`）
 
-所有截图来自隔离无头 Linux Chromium、合成数据，修改前后使用同一组合成记录、视口和 DPR。`before` 为基线 `48de18a` 的界面，`after` 为 P6-B 分支。可直接对照以下配对：
+[Git 对照图库](https://github.com/pu-007/gaborsight-lab/tree/02cbff04b7c4024aec1ef24fbbc688f70ac1f7a0/docs/images/ui)中的截图来自隔离无头 Linux Chromium、合成数据，修改前后使用同一组合成记录、视口和 DPR。`before` 为基线 `48de18a` 的界面，`after` 为 P6-B 分支。可直接对照以下配对：
 
 | 场景 | 修改前 | 修改后 |
 | --- | --- | --- |

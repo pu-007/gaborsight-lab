@@ -14,7 +14,7 @@
 - **工作流**：`.github/workflows/pages.yml`，在 `push` 到 `main` 或手动
   `workflow_dispatch`（仅 `refs/heads/main`）时运行。
 - **构建门禁（`build` job）**：签出并确认 `HEAD` 等于触发工作流的完整 `GITHUB_SHA`；
-  核验注册表 Science `0.6.0` 来源戳（`scripts/science-stamp.mbtx check-registry`）；
+  核验注册表 Science 来源戳（`scripts/science-stamp.mbtx check-registry`）；
   运行 `moon fmt --check`、发布脚本与站点脚本测试、`moon check --deny-warn`、
   `moon build`、JS 单元测试、`tests/preview.py`、`tests/quality_all.py --groups quick`
   （smoke + a11y）、`moonx scripts/build-site.mbtx --output _site --commit "$GITHUB_SHA"`，
@@ -50,9 +50,9 @@
 | `version.json`、`build-info.js` | Lab 版本、Science 注册表版本与 ZIP 摘要、部署提交、源码与文档入口 |
 | `LICENSE`、`THIRD-PARTY.md` | MIT 许可与静态站点第三方声明 |
 | `third-party/rabbita-LICENSE.txt`、`third-party/science-LICENSE.txt` | Rabbita Apache-2.0 与 Science MIT 许可副本 |
-| `gallery/index.html`、`gallery/gallery.css`、`gallery/gallery.js`、`gallery/assets/**` | 视觉科学画廊页面、样式、脚本与带来源清单的 17 个固定提交资产（`gallery/assets/manifest.json`） |
+| `gallery/index.html`、`gallery/gallery.css`、`gallery/gallery.js`、`gallery/assets/manifest.json` 和 17 项清单资产 | 视觉科学画廊页面、样式、脚本、来源清单和固定图版 |
 
-脚本会清空并重建输出目录，校验文件列表只含上述文件，并扫描输出文本拒绝 `_build/`、
+脚本先核对独立的画廊路径白名单，再重建输出目录，核对文件集合、17 项画廊资产的大小与 SHA-256、引用和可达性，并扫描输出文本拒绝 `_build/`、
 `sourceMappingURL=`、本机用户路径（`C:\Users\`、`/mnt/c/Users/`、`/var/tmp/`、`file:///`）
 等引用。站点不上传 `.git`、`.github`、源码工作树、测试夹具、用户数据、`_build`、凭据、
 环境配置或临时文件。
@@ -64,14 +64,8 @@ JS/CSS、刷新、浏览器前进/后退、直接打开深链接、JSON/CSV 下�
 
 ## 版本来源与边界
 
-- 应用显示 Lab `0.6.0` 与 Science `0.6.0`（Mooncakes 注册表 ZIP SHA-256
-  `3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc`）；构建时
-  `scripts/science-stamp.mbtx check-registry` 失败即停止，不能以本地未发布源码替换注册表依赖。
-- Mooncakes `pu-007/gaborsight-lab@0.6.0` 的发布源是
-  `12fa03529962718606214f534bcd47a3a263fad4`（注册表 ZIP SHA-256
-  `4dcd82a0fc56d485e179f6ef66ff1c866a8366172495c83e24473d2d5dc97ef5`）。在线 Demo 由发布后的
-  `main` 构建，包含首页首次使用引导、版本页脚和静态站点打包脚本，因此**不与 Mooncakes
-  0.6.0 源码包逐字节相同**；实际部署版本以 `version.json` 的 `commit` 与页脚显示的提交为准。
+- 站点以 `moon.mod` 和 `cmd/web/science_stamp.mbt` 生成 `version.json` 和 `build-info.js`。核对部署时对照页脚、`commit` 和 Science 注册表 ZIP 摘要。构建前运行 `scripts/science-stamp.mbtx check-registry` 核对实际安装的依赖。
+- 历史源码包固定在各自发布提交。主线在 `12fa035` 后加入站点构建、首页和画廊，详见[发布记录](release.md#060-发布记录)与[变更记录](changelog.md)。
 - 页面明确说明这是实验性视觉心理物理应用，不构成医学诊断、视力检查或治疗建议，不声明
   训练有效性；建议使用桌面电脑、全屏和稳定显示环境，不适时立即停止。侧翼间距完整实验
   仍为探索性估计，短阶梯用于流程与教学。
@@ -97,7 +91,9 @@ Lab 仓库根执行：
 moon update
 moon check --deny-warn
 moon build
-moonx scripts/build-site.mbtx --output _site --commit "$(git rev-parse HEAD)"
+moonx scripts/build-site.mbtx --output _site
+moonx scripts/build-site.mbtx --verify _site
+python -B tests/build_site_allowlist.py --site _site
 python -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/ \
   --screenshots /tmp/gs-gallery-shots
 python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \

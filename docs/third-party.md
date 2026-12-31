@@ -6,7 +6,7 @@
 - **Rabbita `0.18.0`**：MoonBit Web 框架，Apache License 2.0；项目地址
   <https://github.com/moonbit-community/rabbita>，包页面
   <https://mooncakes.io/docs/moonbit-community/rabbita>。通过 Mooncakes 依赖
-  解析并在构建时使用；Mooncakes 源码包只分发本仓源码与文档，不打包第三方构建产物。
+  解析并在构建时使用；Mooncakes 源码包分发应用源码、[画廊与固定来源素材](visual-gallery.md#素材来源授权固定提交与摘要)、文档和验证脚本。
   公开 GitHub Pages 静态站点分发编译后的 JS，因此站点输出附带
   `third-party/rabbita-LICENSE.txt`（Apache-2.0 全文，源文件 `docs/licenses/Apache-2.0.txt`）
   和 `THIRD-PARTY.md` 声明。

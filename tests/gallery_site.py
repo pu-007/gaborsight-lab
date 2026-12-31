@@ -2,8 +2,8 @@
 """Static and browser verification for gallery/ under the Pages subpath.
 
 Runs in Linux or WSL with the isolated headless Chromium used by the other Lab
-browser tests. It stages the gallery inside a copy of a built Lab site (or a
-temporary site built from the current checkout) and serves it at
+browser tests. It verifies a copy of the built Lab site (or a temporary site built from
+the current checkout) and serves it at
 /gaborsight-lab/ so every relative path, lazy image, lightbox, experiment
 route and the return to Lab are exercised exactly as on GitHub Pages.
 
@@ -273,6 +273,8 @@ def staged_site(args: argparse.Namespace, repo: Path):
             source / "web.js"
         ).is_file():
             shutil.copytree(source, site)
+        elif args.site:
+            raise GalleryFailure("The requested site must contain index.html and web.js")
         else:
             built = repo / "_build/js/debug/build/cmd/web/web.js"
             if not built.is_file():
@@ -301,10 +303,9 @@ def staged_site(args: argparse.Namespace, repo: Path):
                     "build-site.mbtx failed while staging the gallery test:\n"
                     + result.stdout[-2000:]
                 )
-        gallery_target = site / "gallery"
-        if gallery_target.exists():
-            shutil.rmtree(gallery_target)
-        shutil.copytree(repo / "gallery", gallery_target)
+        # Exercise the actual build, including the links and assets users receive.
+        check_gallery_tree(site)
+        check_staircase_robustness_svg(site / "gallery")
         yield site
 
 
@@ -488,6 +489,7 @@ def load_gallery(page, url: str, monitor: Monitor):
         or not image["alt"]
     ]
     if bad:
+        monitor.assert_clean()
         raise GalleryFailure(f"images failed to load or lack alt: {bad}")
     for image in images:
         if image["declaredWidth"] and image["declaredHeight"]:
@@ -1849,10 +1851,15 @@ def check_staircase_robustness_svg(gallery: Path):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=repo_root())
-    parser.add_argument("--site", type=Path)
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--site", type=Path)
     parser.add_argument("--prefix", default=EXPECTED_GALLERY_PREFIX)
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--report", type=Path)
+    target.add_argument(
+        "--static-only", action="store_true",
+        help="Check source gallery, asset digests and FIG.04 without launching Chromium",
+    )
     args = parser.parse_args()
 
     if sys.platform != "linux":
@@ -1870,6 +1877,8 @@ def main() -> int:
     }
     print(f"static tree: ok ({len(manifest['assets'])} manifest assets)", flush=True)
     print("staircase figure: ok (1/10/60 ticks aligned with points)", flush=True)
+    if args.static_only:
+        return 0
 
     with staged_site(args, repo) as site:
         server, origin_root = start_local_site(site, prefix)
