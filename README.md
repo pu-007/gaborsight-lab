@@ -1,58 +1,80 @@
 # GaborSight Lab
 
-[在线体验](https://pu-007.github.io/gaborsight-lab/) · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [运行源码](#本地运行)
+[在线 Demo](https://pu-007.github.io/gaborsight-lab/) · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [本地运行](#本地运行) · [使用指南](docs/README.md)
 
-[![Lab CI](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml) [![Lab quality](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml) [![Lab Pages](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml) [![Mooncakes](https://img.shields.io/badge/Mooncakes-0.6.1-155d52)](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.1) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+GaborSight 是基于 MoonBit 的跨平台视觉心理物理学实验工具链。Lab 是交互式实验与教学应用，当前版本 0.6.1 使用已发布的 Science 0.6.1 计算库。
 
-用两个时段做一次视觉辨别练习，看看每次作答怎样改变下一题的难度。GaborSight Lab 用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 构建，科学计算来自 GaborSight Science。
+## 单图训练
+
+**单图快速体验**　哪一段出现了条纹？试着连续答对三题，观察下一题的条纹变化。请准备支持全屏的桌面浏览器和一张宽 85.60 mm 的标准卡。
+
+1. 在首页选「进入单图练习」。默认打开会话 a，使用「标准练习」。首页并排的两栏只示意位置，预览不计时、不采集作答。
+2. 选「全屏校准」。调节滑块，让轮廓与实体卡左右两边对齐。输入眼睛到屏幕的距离（毫米），选「确认校准输入」。
+3. 选「开始单图练习」。看完两个时段，等按键提示出现后，按 `1` 或 `2` 选择有条纹的一段。练习题不计入正式记录。
+4. 选「开始正式单图」。每题答完看反馈，按 `Enter` 继续。对比度调整方向反转 2 次或有效作答达到 12 次时，会话自动停止。
+5. 选「退出全屏查看历史与导出」。核对有效次数、停止原因和阈值或缺失原因。选「导出 JSON」保存整次会话，选「导出 CSV」逐行查看每次尝试。
+
+记录只保存在当前浏览器，换设备前请先[备份](#实验配置历史中心与本地备份)。换屏、调整缩放或移动座位后，请重新校准。[校准图解与键盘操作](docs/training.md#全屏校准图解)
+
+卡宽和视距用于几何校准。浏览器回调只记录软件时序，屏幕亮度和实际发光时间需要仪器测量。Lab 不是医疗器械，不提供诊断或疗效判断。如感不适请停止。
 
 [![GaborSight Lab 首页预览和三步练习引导](docs/images/readme-home-1440.webp)](https://pu-007.github.io/gaborsight-lab/)
 
-*首页预览和三步引导。两张截图采自 [`0db2a58`](https://github.com/pu-007/gaborsight-lab/tree/0db2a58472328058abbb7af893ebf5375ab56050)，使用隔离无头 Chromium、1440×900、DPR 1、浅色主题和合成数据。*
+*首页的「进入单图练习」打开训练页。「试用校准」只演示校准步骤。*
 
-> **第一次练习**
->
-> 1. **选任务。** 从单图练习开始，或在实验大厅选择其他模式。
-> 2. **校准并作答。** 按提示全屏校准，再判断哪个时段出现了条纹。练习题不计入正式记录。
-> 3. **看结果。** 退出全屏后查看每题变化，或下载 JSON、CSV。记录保存在当前浏览器，换设备前请先备份。
->
-> 本应用用于实验与教学，不提供诊断或疗效判断。建议使用桌面浏览器。
+### 从一次作答到阈值
+
+单图会话 a 的条纹空间频率为 2 cpd（每度视角 2 个周期）。Science 生成 Gabor 条纹和时段计划。Lab 按顺序呈现刺激，把有效作答交给 Science 更新难度。默认从对比度 0.4 开始，连对三题降到 0.2，下一题答错就回到 0.4。失焦或超时会留下无效记录，阶梯停在原处。
 
 ![GaborSight Lab 单图训练结果：2 cpd 会话有效 7 次、无效 0 次，达到反转次数停止，阈值估计 0.282843。](docs/images/readme-result-1440.webp)
 
-*单图训练合成结果。7 次有效作答后阈值估计为 0.282843，对比敏感度为 3.535534。可在结果区导出 JSON 或 CSV。*
+*合成示例中，7 次有效作答、0 次无效尝试，阈值估计为 0.282843，对比敏感度为 3.535534。两张图均取自 [`0db2a58`](https://github.com/pu-007/gaborsight-lab/tree/0db2a58472328058abbb7af893ebf5375ab56050)，使用隔离无头 Chromium、1440×900、DPR 1 和浅色主题。*
 
 <details>
 <summary>复现这组单图结果</summary>
 
-校准卡宽 401 CSS px，视距 500 mm。练习后在 2 cpd 会话中依次答对、对、对、错、对、对、对，达到 2 次反转后停止。log10 SD 为 0.212860。合成数据仅用于演示流程，不代表实体显示器测量或临床结果。
+截图使用合成输入，卡宽 401 CSS px、视距 500 mm。练习后依次答对、对、对、错、对、对、对。对比度在第 4 和第 7 次有效回答时改变调整方向。两个反转水平的几何均值给出阈值，log10 SD 为 0.212860。对比敏感度是检测阈值的倒数，不代表视力。
+
+在 CSV 中筛选 `status` 为 `valid` 的行，对照 `contrast_before`、`contrast_after` 和 `transition_reversal`，再与 JSON 的 `result` 核对。
+
+独立复算脚本使用浏览器下载的合成样本。会话 a 特意中断并重试一次，因此有 8 行、7 次有效作答，阈值与图中相同。会话 b 全部无效，阈值为 `null`，原因为 `no_valid_responses`。复跑前请按[注册表构建步骤](docs/testing.md#注册表构建与五模式验收)设置独立临时目录 `TMPDIR`，再执行[单图下载与复算](docs/testing.md#复跑与下载复算)。
 
 </details>
 
 ## 五种训练模式与协议
 
-- **单图检测**　选出出现 Gabor 的时段。可选标准练习或完整流程，也可自定义参数。
-- **三图侧向掩蔽**　选出出现中心目标的时段。固定间距测中心对比度、固定对比度调间距、无侧翼对照均提供四题演示和可配置的完整实验。间距阈值属于探索性估计。
-- **清晰图像**　选出对比度较高的 Gabor。提供四题线性演示和完整实验，可自定义逐步参数。
-- **移图**　在单个时段判断中心 Gabor 相对两侧参考的偏移方向。练习和正式会话可自定义线性阶梯。
-- **拥挤与方向识别**　判断 5×5 Tumbling E 阵列中心是否有目标，或判断中心 E 的开口方向。两种任务均可自定义线性阶梯，方向识别使用独立协议 ID、存储键和导出。
+在「实验大厅」可以从单图检测切换到以下四种模式。各协议分别保存配置、尝试和结果。[五种模式与按键](docs/training.md#五种训练模式与长期记录)
 
-**演示不是正式测量。** 四题演示保留固定规则、原协议 ID 与 `estimator_unavailable` 缺阈值语义；完整实验与配置预设使用独立协议 ID、存储键、阶梯配置和结果字段，不能与演示混算。短阶梯（标准练习）定位为流程与教学配置；完整流程也不是临床测量。
+### 三图与清晰图像的完整实验模式
 
-协议 ID、恢复、异常原因、校准几何与精度等完整细节见各手册：[训练与记录](docs/training.md) · [应用状态与恢复](docs/application.md) · [三图协议](docs/three-target.md) · [清晰图像](docs/clear-image.md) · [实验配置](docs/experiment-configuration.md) · [历史中心](docs/history.md) · [备份与恢复](docs/backup-and-restore.md)。术语与帮助入口：[使用说明](docs/README.md) 与[质量矩阵](docs/quality-matrix.md)。
+- **三图侧向掩蔽**　选出中心目标出现的时段。可固定侧翼间距调中心对比度、固定对比度调间距，或做无侧翼对照。间距变化会同时改变图案重叠和载波相位，间距结果仅作探索性估计。[三图协议](docs/three-target.md)
+- **清晰图像**　两段都有条纹，选对比度较高的一段。完整实验估计相对增量 Δ。[清晰图像协议](docs/clear-image.md)
+
+这两种模式的「四题演示」使用固定规则，不估计阈值。「完整实验」使用独立协议和自适应阶梯。配置页的「快速演示」「标准练习」「完整流程」是三种阶梯预设，有效作答上限分别为 4、12、30 次。完整实验也可能因反转不足而缺少阈值。[实验配置](docs/experiment-configuration.md#3-预设)
+
+### 移图与拥挤演示
+
+- **移图**　单个时段显示三个 Gabor，判断中心条纹相对于两侧参考的偏移方向。
+- **拥挤与方向识别**　在 5×5 E 视标阵列中，判断哪个时段的中心有 E，或在单个时段辨认中心 E 的开口方向。两种任务独立记录和导出。
+
+## 实验配置、历史中心与本地备份
+
+「历史记录」按协议、配置、单位和校准条件区分趋势，缺失阈值保留原因。非默认配置会保存独立快照。0.1.0 至 0.6.0 各版已有的会话保留原键，可只读查看和导出。[历史中心](docs/history.md) · [旧会话兼容范围](docs/backup-and-restore.md#兼容范围)
+
+换设备或清除浏览器数据前，打开「备份与恢复」，选「备份本地记录」。导入会先预览并校验 JSON，确认后写入独立的只读历史。未完成的导入记录无法接着作答。重复导入同一记录会跳过已有项，写入失败时尝试回滚。[备份与恢复](docs/backup-and-restore.md)
+
+训练与校准记录保存在当前浏览器的同源 `localStorage`，应用不会自动上传。在线站点与本地服务各有自己的记录。同一 GitHub Pages 账号下的项目共享源，请勿保存身份等敏感信息。静态托管方可能保留访问日志。[托管与数据边界](docs/pages.md#数据与隐私说明)
 
 ## 本地运行
 
-使用 [MoonBit](https://www.moonbitlang.com/download)（已验证 `moon 0.1.20261218`、`moonc v1.0.0-rc3`）、Node.js 和 Python 3。
-
-[Mooncakes 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.1)的版本和依赖见 [moon.mod](moon.mod)。已解压源码时，直接在含 `moon.mod` 和 `index.html` 的目录构建。要体验开发主线，先克隆仓库。
+准备 [MoonBit](https://www.moonbitlang.com/download)、Node.js 和 Python 3。已验证 `moon 0.1.20261218`、`moonc v1.0.0-rc3`。使用 [Lab 0.6.1 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.1)时，进入含 `moon.mod` 和 `index.html` 的目录，直接从构建步骤开始。要运行主线，先克隆仓库。
 
 ```sh
 git clone https://github.com/pu-007/gaborsight-lab.git
 cd gaborsight-lab
 ```
 
-构建并启动本地服务：
+在仓库根目录构建并启动本地服务。
 
 ```sh
 moon update
@@ -63,50 +85,20 @@ moon build
 python3 -m http.server 4178 --bind 127.0.0.1
 ```
 
-打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science `0.6.1` 和 Rabbita `0.18.0`；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.5.0` 与 `0.6.0` 会话保留只读查看入口（0.3.0 之前不含移图与拥挤模式）。
-
-在 Linux 或 WSL 的 Python 虚拟环境中安装 `playwright==1.66.0` 和 Chromium，运行 `python -B tests/preview.py`。浏览器测试使用独立的无头上下文，`CHROMIUM_PATH` 可指定 Linux Chromium。完整复算和质量矩阵需先[核对注册表来源戳](docs/testing.md#注册表构建与五模式验收)。Windows 已验证 RC3 格式、构建和单测，macOS 待验证。[质量矩阵](docs/quality-matrix.md) · [贡献与验证入口](docs/contributing.md)
+打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。依赖见 [moon.mod](moon.mod)。在线 Demo 由 `main` 构建，实际提交和 Science 来源见 [version.json](https://pu-007.github.io/gaborsight-lab/version.json)。
 
 ### 复现预览截图
 
-预览与校准截图的重建步骤见[文档入口](docs/README.md#复现预览截图)；`docs/preview.mbtx` 保留固定旧提交的配图复现，不用于当前首页布局。
-
-## 单图训练
-
-单图训练按时间顺序显示两个时段，用 `1` / `2` 选择出现 Gabor 的时段。每道题可以因失焦、迟帧、超时或页面重启留下多次尝试，只有有效回答才更新阶梯；阈值取所用反转水平的几何均值，至少需要 2 次反转，缺失时保留具体原因（如 `no_valid_responses`、`user_stopped`、`insufficient_reversals`）。当前依赖调用已发布 Science `0.6.1` 的公开 `staircase.Session` 与 `photometry.contrast_sensitivity`（仅为单图检测与三图无侧翼对照展示/导出 1/C 对比敏感度，不表示视力或临床结果）。键盘路径、中断恢复与下载复算见[单图键盘操作](docs/training.md#单图键盘操作)、[恢复记录](docs/application.md#单图恢复记录)与[复跑与下载复算](docs/testing.md#复跑与下载复算)。
-
-## 三图与清晰图像的完整实验模式
-
-首页在四题演示之外提供三图三个完整实验入口和「进入清晰图像实验」。完整实验与演示使用不同的协议 ID、存储键、导出字段和停止规则，不能混在一起统计；演示任务卡也提供折叠的「本次设置」，完整协议任务卡直接显示自身停止条件。**侧翼间距完整实验仅作探索性估计**：2–4λ 支持重叠与 0.5λ 步长的载波相位变化会混淆间距难度，不能解释为标准心理物理阈值或感受野大小。协议配置与停止条件见[三图协议](docs/three-target.md)与[清晰图像](docs/clear-image.md)；完整模式的两档无头验证、实际下载与独立复算见[完整模式测试](docs/testing.md#三图与清晰图像完整实验模式)。
-
-## 移图与拥挤演示
-
-移图在单时段呈现三个 Gabor：两个参考固定在偏移轴的垂直方向，中心视标向四个方向之一偏移；拥挤在两时段各呈现 5×5 Tumbling E 阵列，中心格仅在目标时段有 Tumbling E。方向识别使用独立 4AFC 协议、独立存储键和独立导出。三者均支持练习、会话历史、失焦/超时/重载恢复和 JSON/CSV 下载；条件、布局和帧渲染调用 Science `0.6.1` 的 `moving_gabor` 与 `crowding` 公开接口。操作映射与回归见[移图与拥挤回归](docs/testing.md#移图与拥挤回归)。
-
-## 实验配置、历史中心与本地备份
-
-从训练入口旁的「实验配置」进入配置页，可选预设或自定义实验；非默认配置在检查点保存不可变 `config_snapshot` 并使用独立存储键，不覆盖已有历史。历史中心（`?view=history`）汇总当前检查点、长期归档快照和校验过的导入只读记录，支持筛选、单次详情、阶梯轨迹、多次实验趋势与条件对照；不同配置、校准或单位不会合并到同一趋势，缺失阈值不补零。本地备份（`?mode=backup`）导出 `gabor-sight-backup` v1 文件，导入先在浏览器内校验预览，只写入只读导入命名空间，不覆盖实时训练槽位，重复导入幂等，失败可回滚。详见[实验配置](docs/experiment-configuration.md)、[历史中心](docs/history.md)与[备份与恢复](docs/backup-and-restore.md)。
+在 Linux 或 WSL 的 Python 虚拟环境中安装 `playwright==1.66.0` 和 Chromium，运行 `python -B tests/preview.py`。可用 `CHROMIUM_PATH` 指定 Linux Chromium。Windows 已验证 RC3 格式、构建和单测，macOS 待验证。[预览截图复现步骤](docs/README.md#复现预览截图)
 
 ## MoonBit 和 Rabbita 的分工
 
-| 层 | 位置 | 实现/工具 | 职责 |
-|---|---|---|---|
-| 生产应用 | `cmd/web/*.mbt` → `web.js` | MoonBit + Rabbita 0.18.0 | 配置快照、校准流程、阶段与消息状态机、练习/正式隔离、恢复、历史和导出 |
-| 科学计算 | 已发布 `pu-007/gaborsight-science@0.6.1` | MoonBit（native / JavaScript / Wasm / Wasm GC 共用源码） | 显示几何、刺激帧、试次计划、阶梯动作与阈值估计、对比敏感度 |
-| 独立参考与下载复算 | `tests/*reference.py`、`tests/recompute*.mbtx` | 独立 Python 实现与 MoonBit 脚本 | 不共享产品实现，复算实际下载的 JSON/CSV 并拒绝篡改 |
-| 浏览器回归 | `tests/*.py` | Python Playwright + Linux 无头 Chromium | 真实键盘/焦点、触屏模拟、下载、恢复与视觉检查 |
+Lab 0.6.1 用 MoonBit 和 Rabbita 0.18.0 构建浏览器应用，负责校准、按键、Canvas 呈现、保存与导出。可复用计算库 [GaborSight Science 0.6.1](https://mooncakes.io/docs/pu-007/gaborsight-science@0.6.1) 由 Mooncakes 提供，负责刺激、试次计划、阶梯和估计。Science 的同一套源码可用于原生、JavaScript、Wasm 和 Wasm GC。[实现与验证](docs/application.md#依赖和分工)
 
-同一作者的 TypeScript + Vue 初版保留在只读 [Archive](https://github.com/pu-007/gaborsight-archive)。MoonBit 枚举表达阶段，Rabbita 消息把按键、全屏变化和保存结果交给更新函数；绘制路径通过平台 FFI 调用 Canvas、全屏、帧调度和本地存储，普通页面更新不负责计算刺激。定位与分层验证见 [Workspace 决策 0003](https://github.com/pu-007/gaborsight-workspace/blob/main/docs/decisions/0003-moonbit-first.md)；历史案例见[高分屏局部绘制](https://github.com/pu-007/gaborsight-workspace/blob/main/docs/feedback/01-frame-area.md)与[问题记录](https://github.com/pu-007/gaborsight-workspace/blob/main/docs/verification/incidents.md)。
+Lab 适合用现成协议演示一题怎样影响下一题，再追溯每次尝试。需要自行编排实验流程时，可考察 PsychoPy 等成熟的通用实验设计套件。项目尚未完成同条件比较。
+
+跨后端复现页正在开发，未包含在 0.6.1 中。Workspace 汇集[复现证据](https://github.com/pu-007/gaborsight-workspace)和[长期路线](https://github.com/pu-007/gaborsight-workspace/blob/main/ROADMAP.md)。
 
 ## 用途与许可
 
-[MIT](LICENSE)。初版原创代码同样采用 MIT 许可，未复用旧应用的第三方素材。Rabbita 采用 Apache-2.0，分发构建包时应附相应许可及版权声明，详见[第三方来源与许可](docs/third-party.md)。Lab 供研究、教学与训练辅助，不是医疗器械，不提供诊断或疗效保证。
-
-**版本与证据**
-
-- [在线 Demo](https://pu-007.github.io/gaborsight-lab/) 由 `main` 构建。实际部署提交、Lab 版本与 Science 来源戳见 [version.json](https://pu-007.github.io/gaborsight-lab/version.json)。
-- [版本变更](docs/changelog.md)与[发布记录](docs/release.md)列出历史归档、校验值和验证范围。
-
-**隐私与托管边界：** 训练与校准记录只保存在当前浏览器的本地存储（localStorage），应用不会自动上传；同一 `github.io` 账号下的项目共享 origin（同源边界），本地存储不是敏感数据的安全隔离边界；静态托管服务（如 GitHub Pages）可能保留访问日志。换设备前请用本地备份导出；[在线 Demo 说明](docs/pages.md)记录部署与数据边界。
-
-[贡献](docs/contributing.md) · [实现边界](docs/application.md)
+Lab 采用 [MIT](LICENSE) 许可。分发构建包时请附 Rabbita 的 Apache-2.0 许可与版权声明。同一作者的 TypeScript + Vue 初版保存在只读 [Archive](https://github.com/pu-007/gaborsight-archive)。[第三方来源与许可](docs/third-party.md) · [画廊图源与复现](docs/visual-gallery.md#素材来源授权固定提交与摘要)

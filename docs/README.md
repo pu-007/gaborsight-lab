@@ -1,29 +1,30 @@
 # Lab 文档目录
 
-[首页与运行命令](../README.md) · [开发入口](../AGENTS.md) · [主线 CI](https://github.com/pu-007/gaborsight-lab/blob/main/.github/workflows/ci.yml)
+第一次使用，打开[在线 Demo](https://pu-007.github.io/gaborsight-lab/)，选「进入单图练习」。照着[单图训练](../README.md#单图训练)完成校准、作答和导出。也可以[在本地运行](../README.md#本地运行)。
 
-1. 打开[默认预览](../README.md#本地运行)，看[单目标、侧翼与时段交换](training.md#预览操作对照)和[全屏校准图解](training.md#全屏校准图解)。
-2. [从首页进入单图训练](../README.md#单图训练)，按[键盘流程](training.md#单图键盘操作)走完练习、正式作答、恢复和导出，再[复算下载](testing.md#复跑与下载复算)。
-3. 阅读[应用状态和适配器](application.md)与[五种模式与记录要求](training.md#五种训练模式与长期记录)。修改 [Rabbita 视图](../cmd/web/main.mbt) 或[预览状态](../cmd/web/preview.mbt)时按[交互与视觉验收](testing.md)执行。
-4. [三图两种协议及 Science 接口交接](three-target.md)。
-5. [清晰图像演示与完整实验](clear-image.md) · [注册表构建与五模式验收](testing.md#注册表构建与五模式验收) · [完整实验模式测试](testing.md#三图与清晰图像完整实验模式)。
-6. [实验配置、训练预设与参数契约](experiment-configuration.md)。
-7. [长期历史中心、趋势与归档](history.md)。
-8. [本地备份、导入与恢复](backup-and-restore.md)：格式 v1、兼容版本、预览与回滚、存储适配接口和迁移限制。
-9. [P2 质量矩阵与回归入口](quality-matrix.md)：跨模式交错、故障恢复、跨标签协调与负例、可访问性、多视口截图和未验证项。
-10. [检查候选源码包、回查已发布版本或执行发布](release.md)。
-11. [版本变更与兼容性](changelog.md)：已发布 `0.6.0` 的数据迁移、已知限制与发布后主线变更。
-12. [贡献与开发入口](contributing.md)：本地验证、反例补充、数据与文档规则。
-13. [第三方来源与许可](third-party.md)：MIT、Rabbita Apache-2.0、Science 依赖与截图来源。
-14. [在线 Demo 与 GitHub Pages](pages.md)：公开静态站点、构建/部署门禁、子路径、版本来源、隐私边界与公网复验。
-15. [视觉设计系统](design-system.md)：UI token、按钮/表单/提示、历史/备份/结果页规范、深浅色模式、科学边界与样式加载和打包验证。
-16. [首页与实验大厅](home.md)：首页信息架构、品牌导航、五模式卡片、入口映射、视觉画廊入口与首页浏览器验收。
-17. [视觉科学画廊](visual-gallery.md)：`/gaborsight-lab/gallery/` 的固定提交素材、内容结构、品牌更新与子路径验证。
-18. [P6 独立视觉审计与布局门禁](visual-audit.md)：基线问题、复现截图、独立布局/焦点/对比度/响应式门禁与未验证边界。
+## 做一次实验
+
+- **先看懂画面**　[预览操作对照](training.md#预览操作对照)说明两个时段里条纹的位置。[全屏校准图解](training.md#全屏校准图解)演示如何对齐实体卡、填写视距。
+- **完成单图**　[键盘操作](training.md#单图键盘操作)包括开始、重试和下载。[复算示例](testing.md#复跑与下载复算)用两组真实下载的合成记录解释阈值和缺失原因。
+- **更换任务**　从[五种模式](training.md#五种训练模式与长期记录)选择要辨别的特征。查看[三图侧向掩蔽](three-target.md)和[清晰图像](clear-image.md)的四题演示与完整实验，或在[实验配置](experiment-configuration.md)里调整参数。
+- **保存记录**　用[历史中心](history.md)查看尝试和趋势。换设备前先读[备份与恢复](backup-and-restore.md)，了解旧版兼容范围、导入预览和只读限制。
+
+## 看图与核对结果
+
+[视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/)展示刺激图版、实验截图与阶梯轨迹。每项素材都有[固定来源与摘要](visual-gallery.md#素材来源授权固定提交与摘要)。早期预览截图可按[下方步骤](#复现预览截图)重建。
+
+Lab 0.6.1 使用已发布的 Science 0.6.1。查[版本变更](changelog.md)了解数据兼容性，查[在线 Demo 说明](pages.md)核对部署版本和本地存储边界。Workspace 的[路线图](https://github.com/pu-007/gaborsight-workspace/blob/main/ROADMAP.md)列出已验证的能力、开发中的跨后端复现页与后续规划。
+
+## 开发与验证
+
+- 从[应用状态与恢复](application.md)了解一次尝试的生命周期。按[交互与视觉验收](testing.md)复跑，按[质量矩阵](quality-matrix.md)查找各模式的覆盖范围与已知限制。
+- [4K 画布上的局部刺激](https://github.com/pu-007/gaborsight-workspace/blob/main/docs/feedback/01-frame-area.md)记录了早期接口在 2×2 窗口仍触发整帧像素上限的案例，以及局部输出接口的复测。
+- [首页与实验大厅](home.md)记录各按钮的去向。[视觉设计系统](design-system.md)说明控件和布局规则，[视觉审计](visual-audit.md)保留历史反例与复验。
+- [贡献指南](contributing.md)列出本地验证和文档要求。[发布手册](release.md)说明源码包检查，分发前请核对[第三方来源与许可](third-party.md)。
 
 ## 复现预览截图
 
-新版首页及结果见[首页实拍](../README.md)，当前键盘与多视口采集步骤见[首页验证](home.md#验证)。下列命令在完整 Git 检出中，从固定的 Git 归档重建七张预览图和一张校准图。原图来自 [375f8df](https://github.com/pu-007/gaborsight-lab/commit/375f8df)，复跑选用 [3a73545](https://github.com/pu-007/gaborsight-lab/tree/3a73545b50529c45b1e2c7ed6fe3a71bc11937a9) 的[截图脚本](preview.mbtx)，该版改用回环 HTTP 采图。运行环境需要 WSL 内的 Linux 版 MoonBit、Python 3、Fontconfig、支持 WebP 的 ImageMagick 7 和 Chromium 所需的系统库，并确保 Linux 字体目录中有 Noto Sans、DejaVu Sans Mono 和 Noto Sans CJK SC。
+首页与单图结果见[合成会话截图](../README.md#单图训练)，当前键盘与多视口采集步骤见[首页验证](home.md#验证)。下列命令在完整 Git 检出中，从固定的 Git 归档重建七张预览图和一张校准图。原图来自 [375f8df](https://github.com/pu-007/gaborsight-lab/commit/375f8df)，复跑选用 [3a73545](https://github.com/pu-007/gaborsight-lab/tree/3a73545b50529c45b1e2c7ed6fe3a71bc11937a9) 的[截图脚本](preview.mbtx)，该版改用回环 HTTP 采图。运行环境需要 WSL 内的 Linux 版 MoonBit、Python 3、Fontconfig、支持 WebP 的 ImageMagick 7 和 Chromium 所需的系统库，并确保 Linux 字体目录中有 Noto Sans、DejaVu Sans Mono 和 Noto Sans CJK SC。
 
 ```sh
 capture_dir=$(mktemp -d /tmp/lab-capture.XXXXXXXX)
