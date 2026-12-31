@@ -198,6 +198,11 @@ def start_local_site(root, prefix):
                     self.send_error(404)
                     return
                 if target.is_dir():
+                    if not path.endswith('/'):
+                        self.send_response(301)
+                        self.send_header('Location', path + '/')
+                        self.end_headers()
+                        return
                     target = target / 'index.html'
                 if not target.is_file():
                     self.send_error(404)

@@ -17,8 +17,9 @@
   核验注册表 Science 来源戳（`scripts/science-stamp.mbtx check-registry`）；
   运行 `moon fmt --check`、发布脚本与站点脚本测试、`moon check --deny-warn`、
   `moon build`、JS 单元测试、`tests/preview.py`、`tests/quality_all.py --groups quick`
-  （smoke + a11y）、`moonx scripts/build-site.mbtx --output _site --commit "$GITHUB_SHA"`，
-  再在本地用 `/gaborsight-lab/` 前缀子路径运行完整 `tests/public_demo.py`；最后上传
+  （smoke + a11y）。运行 `moonx repro/engine/build.mbtx` 生成参考图和三端产物，
+  用 `moonx scripts/build-site.mbtx --with-repro --output _site --commit "$GITHUB_SHA"` 组装站点。
+  本地验证复现页、画廊、完整 `tests/public_demo.py`、视觉审计和静态白名单后再上传
   Pages artifact。构建失败不会上传或部署，也不会覆盖现有站点。
 - **权限与部署（`deploy` job）**：`build` job 只有 `contents: read`；`deploy` job
   只持有 `pages: write` 与 `id-token: write`，使用 `actions/configure-pages` 与
@@ -27,7 +28,7 @@
 - **并发**：工作流使用 `github-pages` 并发组（`cancel-in-progress: false`），按排队
   顺序串行部署；旧提交在构建/部署前会因主线 SHA 检查或排队顺序被拒绝，不会覆盖新站点。
 - **部署后验证（`verify-public` job）**：对实际 Pages 输出的 HTTPS 地址运行
-  `tests/public_demo.py --smoke --expect-commit "$GITHUB_SHA"`，检查首页、版本与
+  `tests/public_demo.py --smoke --with-repro --expect-commit "$GITHUB_SHA"`，检查首页、版本与
   静态资源、五个模式入口、无控制台/资源错误以及只读 GET 请求。
 - **回滚**：在 `main` 上 `git revert` 引起问题的提交并普通快进推送，工作流会重新构建
   并部署回退后的站点；不要强推或重跑旧提交的部署任务（主线 SHA 检查会拒绝）。
@@ -40,7 +41,8 @@
 ## 静态站点内容
 
 打包脚本：`scripts/build-site.mbtx`，默认输出 `_site/`（`.gitignore` 已忽略，不提交
-编译后的 JS）。输出白名单固定为 12 个基础文件加 `gallery/` 下 21 个静态文件（共 33 个）：
+编译后的 JS）。默认构建使用 12 个基础文件加 `gallery/` 下 21 个静态文件，共 33 个。
+Pages 通过 `--with-repro` 再加入以下 8 个复现文件，共 41 个。验包使用同一开关。
 
 | 文件 | 用途 |
 |---|---|
@@ -51,13 +53,15 @@
 | `LICENSE`、`THIRD-PARTY.md` | MIT 许可与静态站点第三方声明 |
 | `third-party/rabbita-LICENSE.txt`、`third-party/science-LICENSE.txt` | Rabbita Apache-2.0 与 Science MIT 许可副本 |
 | `gallery/index.html`、`gallery/gallery.css`、`gallery/gallery.js`、`gallery/assets/manifest.json` 和 17 项清单资产 | 视觉科学画廊页面、样式、脚本、来源清单和固定图版 |
+| `repro/` 下的 `index.html`、`repro.css`、`app.js`、`engine.js` | 复现页、参数选择、下载和后端适配 |
+| `repro/` 下的 `native.json`、`gabor.js`、`gabor.wasm`、`gabor-gc.wasm` | Native 参考和三个浏览器后端。完整站点的 `version.json` 用 `repro_sha256` 记录这八个文件的摘要 |
 
 脚本先核对独立的画廊路径白名单，再重建输出目录，核对文件集合、17 项画廊资产的大小与 SHA-256、引用和可达性，并扫描输出文本拒绝 `_build/`、
 `sourceMappingURL=`、本机用户路径（`C:\Users\`、`/mnt/c/Users/`、`/var/tmp/`、`file:///`）
 等引用。站点不上传 `.git`、`.github`、源码工作树、测试夹具、用户数据、`_build`、凭据、
 环境配置或临时文件。
 
-页面只使用相对资源路径，所有路由均为同一 `index.html` 加查询参数（`?mode=…`、`?view=history`、
+画廊和复现页各有独立入口。Lab 应用使用相对资源路径，通过同一 `index.html` 加查询参数切换路由（`?mode=…`、`?view=history`、
 `?mode=backup`、`?mode=single&configure=1` 等）；在 `/gaborsight-lab/` 子路径下，`index.html`、
 JS/CSS、刷新、浏览器前进/后退、直接打开深链接、JSON/CSV 下载和本地备份导入均按
 `tests/public_demo.py` 验证。
@@ -83,6 +87,39 @@ JS/CSS、刷新、浏览器前进/后退、直接打开深链接、JSON/CSV 下�
 - 未新增统计分析、第三方追踪或上传服务。
 
 ## 本地构建与复验
+
+### 构建跨平台复现页
+
+[Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/)随 `main` 站点提供。请从 Git 检出对应的站点提交，已发布的 Mooncakes Lab 0.6.1 源码包只支持原有 Lab 流程。Lab 和独立引擎都使用 Mooncakes Science 0.6.1，构建时核对注册表来源、ZIP 摘要与解包内容。
+
+在 Linux 或 WSL 的仓库根目录运行。使用 `moon 0.1.20261218`、`moonc v1.0.0-rc3`、C 编译器、Node.js、GNU coreutils、`unzip`、`diff`，以及装有 Playwright 1.66.0 和配套 Linux Chromium 的 Python 3 环境。浏览器测试使用隔离的无头进程和回环 HTTP。
+
+```sh
+export MOON_WORK=off
+export TMPDIR=$(mktemp -d /var/tmp/gs-repro.XXXXXXXX)
+moon update
+moon check --deny-warn
+moonx scripts/science-stamp.mbtx check-registry "$PWD" "$TMPDIR/science-stamp.json"
+moon build
+moonx repro/engine/build.mbtx
+moon -C repro/engine test --target all --deny-warn --frozen
+moonx repro/engine/browser.mbtx
+moonx scripts/build-site.mbtx --with-repro --output _site
+moonx scripts/build-site.mbtx --with-repro --verify _site
+python -B tests/build_site_allowlist.py --site _site --with-repro
+moonx tests/repro-site.mbtx _site _build/repro-visual
+python -B tests/gallery_site.py --site _site --prefix /gaborsight-lab/
+python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ --with-repro
+python -m http.server 4178 --bind 127.0.0.1 --directory _site
+```
+
+打开 <http://127.0.0.1:4178/repro/>。上面的浏览器测试另用项目子路径 `/gaborsight-lab/repro/` 检查跳转、资源和 `application/wasm`。普通预览和下方默认构建可独立使用，只有完整站点在首页「项目探索」和画廊首屏显示复现链接。
+
+Native 在构建时把 12 组 96×96 灰度图写入 `_build/repro/native.json`。浏览器在本机运行 JS、Wasm 和 Wasm GC。选择「下载 JSON」，按 `input.id` 对照同一参考样本。每个成功后端的 `results` 像素与 `reference.pixels` 按行一一相减，统计非零项、最大绝对值和全部 9,216 个差值的均方根。仅画面中的差异图放大 32 倍。后端不支持或计算失败时，下载保留状态与原因。
+
+`tests/repro-site.mbtx` 在 `_build/repro-visual/` 保存截图和合成下载，独立复算三个指标，并测试非零误差、快速切换、资源故障和重试。复现页不启动训练。像素比较不测量屏幕亮度或发光时序。
+
+### 默认 Lab 与画廊构建
 
 在 Linux/WSL（已安装 MoonBit RC3、Node.js、Playwright `1.66.0` 与 Linux Chromium）的
 Lab 仓库根执行：

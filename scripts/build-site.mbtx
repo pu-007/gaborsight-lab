@@ -564,7 +564,13 @@ async fn repro_hashes(root : String, runtime_root : String) -> Json {
     } else {
       let text = @fs.read_text(path)
       check_public_text(file, text)
-      guard !text.contains("_build/") &&
+      // The instructions show the local output filename, never a resource URL.
+      let references = if file == "repro/index.html" {
+        text.replace(old="<code>_build/repro/native.json</code>", new="")
+      } else {
+        text
+      }
+      guard !references.contains("_build/") &&
         !text.contains("src=\"/") &&
         !text.contains("href=\"/") else {
         fail("Invalid repro asset reference: \{file}")

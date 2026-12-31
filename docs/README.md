@@ -13,7 +13,9 @@
 
 [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/)展示刺激图版、实验截图与阶梯轨迹。每项素材都有[固定来源与摘要](visual-gallery.md#素材来源授权固定提交与摘要)。早期预览截图可按[下方步骤](#复现预览截图)重建。
 
-Lab 0.6.1 使用已发布的 Science 0.6.1。查[版本变更](changelog.md)了解数据兼容性，查[在线 Demo 说明](pages.md)核对部署版本和本地存储边界。Workspace 的[路线图](https://github.com/pu-007/gaborsight-workspace/blob/main/ROADMAP.md)列出已验证的能力、开发中的跨后端复现页与后续规划。
+打开 [Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/)，从 12 组参数中选一组，比较三种浏览器后端与 Native 的灰度值。页面随主线站点提供。下载 JSON 后可按[构建与复验步骤](pages.md#构建跨平台复现页)独立核对差异。
+
+Lab 0.6.1 使用已发布的 Science 0.6.1。查[版本变更](changelog.md)了解数据兼容性，查[在线 Demo 说明](pages.md)核对部署版本和本地存储边界。Workspace 的[路线图](https://github.com/pu-007/gaborsight-workspace/blob/main/ROADMAP.md)列出已验证的能力与后续规划。
 
 ## 开发与验证
 

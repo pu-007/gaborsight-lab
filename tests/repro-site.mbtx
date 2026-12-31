@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
 }
 ----
 
@@ -70,6 +71,14 @@ async fn negative_controls(site : String) -> Unit {
     @fs.rename("\{root}/held", "\{root}/\{path}")
   }
   let reference = "\{root}/_build/repro/native.json"
+  let index = "\{root}/repro/index.html"
+  let original = @fs.read_text(index)
+  @fs.write_text(
+    index,
+    original + "<script src=\"../_build/repro/gabor.js\"></script>",
+  )
+  site_command(root, build, reject="Invalid repro asset reference")
+  @fs.write_text(index, original)
   @fs.write_text(
     reference,
     @fs.read_text(reference).replace(old="scienceSha256", new="wrongSha"),
@@ -99,11 +108,138 @@ async fn negative_controls(site : String) -> Unit {
 }
 
 ///|
+/// Recompute the statistics from downloaded gray8 bytes, independent of app.js.
+fn verify_pixels(
+  expected : Array[Int32],
+  result : Json,
+  changed : Bool,
+) -> Unit raise {
+  guard result
+    is {
+      "status": "ok",
+      "pixels": pixels,
+      "elapsedMs": Number(ms, ..),
+      "differentPixels": Number(count, ..),
+      "maxError": Number(max_error, ..),
+      "rmse": Number(rmse, ..),
+      ..
+    } &&
+    ms.is_finite() &&
+    ms >= 0 else {
+    fail("Missing backend result")
+  }
+  let actual : Array[Int32] = @json.from_json(pixels)
+  assert_eq(actual.length(), 96 * 96)
+  let mut differences = 0
+  let mut maximum = 0
+  let mut squares = 0
+  for index, value in actual {
+    assert_true(value >= 0 && value <= 255)
+    let delta = (expected[index] - value).abs()
+    if delta != 0 {
+      differences += 1
+    }
+    if delta > maximum {
+      maximum = delta
+    }
+    squares += delta * delta
+  }
+  assert_eq(differences, if changed { 2 } else { 0 })
+  assert_eq(maximum, if changed { 9 } else { 0 })
+  assert_eq(count, differences.to_double())
+  assert_eq(max_error, maximum.to_double())
+  assert_eq(rmse, (squares.to_double() / expected.length().to_double()).sqrt())
+}
+
+///|
+/// The negative control shifts the first two Native bytes by 1 and 9.
+async fn verify_downloads(site : String, shots : String) -> Unit {
+  let native = @json.parse(@fs.read_text("\{site}/repro/native.json"))
+  guard native
+    is {
+      "schema": 1,
+      "command": command,
+      "scienceVersion": version,
+      "scienceSha256": sha,
+      "cases": Array(cases),
+      ..
+    } &&
+    cases.length() == 12 else {
+    fail("Expected 12 Native cases")
+  }
+  for index in 0..<=12 {
+    let changed = index == 12
+    let sample = cases[if changed { 0 } else { index }]
+    guard sample
+      is {
+        "pixels": pixels,
+        "id": String(id),
+        "params": params,
+        "width": 96,
+        "height": 96,
+        ..
+      } else {
+      fail("Unexpected Native frame")
+    }
+    let expected : Array[Int32] = @json.from_json(pixels)
+    assert_eq(expected.length(), 96 * 96)
+    if changed {
+      expected[0] += 1
+      expected[1] -= 9
+    }
+    let name = if changed { "changed" } else { id }
+    let report = @json.parse(
+      @fs.read_text("\{shots}/\{name}.json"),
+      reject_duplicate_keys=true,
+    )
+    guard report
+      is {
+        "schema": 1,
+        "pixelFormat": "gray8",
+        "pixelOrder": "row-major",
+        "command": saved_command,
+        "scienceVersion": saved_version,
+        "scienceSha256": saved_sha,
+        "input": {
+          "id": String(saved_id),
+          "params": saved_params,
+          "width": 96,
+          "height": 96,
+          ..
+        },
+        "reference": { "backend": "native", "pixels": downloaded, .. },
+        "results": Object(results),
+        ..
+      } &&
+      saved_id == id &&
+      saved_params == params &&
+      saved_command == command &&
+      saved_version == version &&
+      saved_sha == sha &&
+      results.length() == 3 else {
+      fail("Invalid download metadata for \{name}")
+    }
+    let reference : Array[Int32] = @json.from_json(downloaded)
+    assert_true(reference == expected)
+    for backend in ["js", "wasm", "wasm-gc"] {
+      guard results.get(backend) is Some(result) else {
+        fail("Missing \{backend}")
+      }
+      verify_pixels(reference, result, changed)
+    }
+  }
+  println(
+    "PASS 12 UI downloads × 3 backends × 9216 pixels plus nonzero RMSE control",
+  )
+}
+
+///|
 /// Playwright bridge to the isolated browser and same-origin request monitor.
 let browser_check =
   #|import json, sys
   #|from pathlib import Path
   #|from urllib.parse import urlsplit
+  #|from itertools import product
   #|from playwright.sync_api import expect
   #|sys.path.insert(0, str(Path('tests').resolve()))
   #|from public_demo import Monitor, REPRO_FILES, assert_site_files, headless_browser, start_local_site
@@ -111,6 +247,110 @@ let browser_check =
   #|shots.mkdir(parents=True, exist_ok=True)
   #|prefix = '/gaborsight-lab/'
   #|server, base = start_local_site(site, prefix)
+  #|url = base + 'repro/'
+  #|native = json.loads((site / 'repro/native.json').read_text())
+  #|def save(page, name, selected, statuses):
+  #|    with page.expect_download() as download:
+  #|        page.locator('#download').press('Enter')
+  #|    path = shots / (name + '.json')
+  #|    download.value.save_as(path)
+  #|    data = json.loads(path.read_text())
+  #|    assert download.value.suggested_filename == 'gaborsight-repro-' + data['input']['id'] + '.json'
+  #|    assert data['selectedBackend'] == selected
+  #|    assert {k:v['status'] for k,v in data['results'].items()} == statuses
+  #|    for result in data['results'].values():
+  #|        if result['status'] != 'ok':
+  #|            assert set(result) == {'status', 'reason'} and result['reason']
+  #|    return data
+  #|
+  #|def canvas(page, name):
+  #|    return page.locator('#' + name).evaluate('''canvas => {
+  #|      const rgba = canvas.getContext('2d').getImageData(0, 0, 96, 96).data;
+  #|      return Array.from(rgba.filter((_, i) => i % 4 === 0));
+  #|    }''')
+  #|
+  #|def check_controls(page):
+  #|    page.locator('#download').focus()
+  #|    for target in ['input[name=backend]:checked', '#orientation', '#frequency', '#contrast', '#rerun', '#steps summary']:
+  #|        page.keyboard.press('Tab')
+  #|        expect(page.locator(target)).to_be_focused()
+  #|        if target.startswith('input'):
+  #|            page.keyboard.press('ArrowRight')
+  #|            expect(page.locator('input[value=wasm]')).to_be_checked()
+  #|        elif target == '#rerun':
+  #|            page.keyboard.press('Enter')
+  #|        elif target.startswith('#steps'):
+  #|            page.keyboard.press('Enter')
+  #|            expect(page.locator('#command')).to_have_text(native['command'])
+  #|            expect(page.locator('#source')).to_contain_text(native['scienceSha256'])
+  #|        else:
+  #|            page.keyboard.press('ArrowDown')
+  #|    expect(page.locator('#case-id')).to_have_text('gabor-7')
+  #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|
+  #|ok = dict.fromkeys(['js', 'wasm', 'wasm-gc'], 'ok')
+  #|
+  #|def check_faults(context):
+  #|    errors = []
+  #|    page = context.new_page()
+  #|    page.on('pageerror', lambda error: errors.append(str(error)))
+  #|    page.goto(url.rstrip('/'))
+  #|    expect(page).to_have_url(url)
+  #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|    # Hold the first GC request while newer inputs supersede it.
+  #|    pending = []
+  #|    page.route(url + 'gabor-gc.wasm', lambda route: pending.append(route))
+  #|    with page.expect_request(url + 'gabor-gc.wasm'):
+  #|        page.reload(wait_until='domcontentloaded')
+  #|    page.locator('input[value=wasm-gc]').check()
+  #|    page.evaluate('''() => {
+  #|      for (let i = 0; i < 12; i++) {
+  #|        for (const key of ['orientation','frequency','contrast']) {
+  #|          const select = document.getElementById(key);
+  #|          select.selectedIndex = i === 11 ? select.options.length - 1 : i % select.options.length;
+  #|          select.dispatchEvent(new Event('change'));
+  #|        }
+  #|      }
+  #|    }''')
+  #|    expect(page.locator('#summary')).to_have_attribute('data-status', 'loading')
+  #|    expect(page.locator('#actual')).to_be_hidden()
+  #|    assert len(pending) == 1
+  #|    pending[0].continue_()
+  #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|    last = save(page, 'rapid', 'wasm-gc', ok)
+  #|    assert last['input']['id'] == 'gabor-11'
+  #|    assert all(v['pixels'] == native['cases'][11]['pixels'] for v in last['results'].values())
+  #|    page.unroute(url + 'gabor-gc.wasm')
+  #|    page.route(url + 'gabor.wasm', lambda route: route.fulfill(status=404))
+  #|    page.reload()
+  #|    page.locator('input[value=wasm]').check()
+  #|    expect(page.locator('#summary')).to_have_attribute('data-status', 'error')
+  #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(2)
+  #|    expect(page.locator('#diff')).to_be_hidden()
+  #|    save(page, 'unavailable-file', 'wasm', dict(ok, wasm='error'))
+  #|    page.unroute(url + 'gabor.wasm')
+  #|    page.locator('#rerun').press('Enter')
+  #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|    expect(page.locator('#actual')).to_be_visible()
+  #|    page.route(url + 'native.json', lambda route: route.fulfill(status=404))
+  #|    page.reload()
+  #|    expect(page.locator('#failure')).to_be_visible()
+  #|    expect(page.locator('#download')).to_be_disabled()
+  #|    expect(page.locator('#native')).to_be_hidden()
+  #|    page.unroute(url + 'native.json')
+  #|    page.add_init_script('globalThis.WebAssembly = undefined')
+  #|    page.reload()
+  #|    expect(page.locator('#results tr[data-status=unsupported]')).to_have_count(2)
+  #|    page.locator('input[value=wasm-gc]').check()
+  #|    expect(page.locator('#summary')).to_contain_text('不支持')
+  #|    expect(page.locator('#actual')).to_be_hidden()
+  #|    save(page, 'unsupported', 'wasm-gc', {'js':'ok', 'wasm':'unsupported', 'wasm-gc':'unsupported'})
+  #|    page.locator('input[value=js]').check()
+  #|    expect(page.locator('#actual')).to_be_visible()
+  #|    assert not errors, errors
+  #|    page.close()
+  #|    print('PASS slash redirect, superseded runs, 404, retry and unsupported backends')
+  #|
   #|try:
   #|    assert_site_files(base, False, True)
   #|    with headless_browser() as browser:
@@ -118,8 +358,14 @@ let browser_check =
   #|        page = context.new_page()
   #|        monitor = Monitor(base[:-len(prefix)], prefix, with_repro=True)
   #|        monitor.attach(page, 'repro')
-  #|        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+  #|        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+  #|        redirect = context.request.get(url.rstrip('/'), max_redirects=0)
+  #|        assert redirect.status == 301 and redirect.headers['location'] == prefix + 'repro/'
+  #|        for missing in ['engine/build.mbtx', 'debug.map', '_build/repro/gabor.wasm', 'tests/preview.py']:
+  #|            assert context.request.get(url + missing).status == 404
+  #|        assert context.request.get(base[:-len(prefix)] + '/repro/').status == 404
   #|        for width, height in [(1440, 900), (390, 844)]:
+  #|            page.emulate_media(color_scheme='light')
   #|            page.set_viewport_size(dict(width=width, height=height))
   #|            for start, href, label in [('', './repro/', 'home'), ('gallery/', '../repro/', 'gallery')]:
   #|                page.goto(base + start)
@@ -138,34 +384,40 @@ let browser_check =
   #|                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
   #|                assert page.evaluate('!document.fullscreenElement && localStorage.length === 0')
   #|                monitor.assert_clean()
+  #|            expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|            page.screenshot(path=shots / f'repro-{width}.png', full_page=True)
-  #|        rows = page.evaluate('''async () => {
-  #|          const engine = await import('./engine.js');
-  #|          const ref = await (await fetch('./native.json')).json();
-  #|          const loaded = await engine.loadReference();
-  #|          if (ref.command !== loaded.command || ref.cases.length !== loaded.cases.length) throw Error('reference');
-  #|          const rows = [];
-  #|          for (const item of ref.cases) {
-  #|            if (!item.id || !item.width || !item.height || item.pixels.length !== item.width * item.height ||
-  #|                !item.pixels.every(p => Number.isInteger(p) && p >= 0 && p <= 255)) throw Error(item.id);
-  #|            for (const backend of ['js', 'wasm', 'wasm-gc']) {
-  #|              const got = await engine.runBackend(backend, item.id);
-  #|              if (!(got.pixels instanceof Uint8Array) || got.pixels.length !== item.pixels.length ||
-  #|                  !Number.isFinite(got.elapsedMs) || got.elapsedMs < 0) throw Error(item.id + ' ' + backend);
-  #|              const maxDelta = got.pixels.reduce((m, p, i) => Math.max(m, Math.abs(p - item.pixels[i])), 0);
-  #|              rows.push({id:item.id, params:item.params, backend, maxDelta, count:item.pixels.length});
-  #|            }
-  #|          }
-  #|          return rows;
-  #|        }''')
-  #|        (shots / 'comparison.json').write_text(json.dumps({'chromium':browser.version, 'rows':rows}, indent=2))
-  #|        for key in ('orientationDeg', 'frequencyCpd', 'contrast'):
-  #|            assert len({row['params'][key] for row in rows}) >= 2, key
-  #|        assert all(row['maxDelta'] == 0 for row in rows), rows
+  #|            check_controls(page)
+  #|            page.emulate_media(color_scheme='dark')
+  #|            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  #|            page.screenshot(path=shots / f'repro-dark-{width}.png', full_page=True)
+  #|        for index, values in enumerate(product([0,45,90], [2,4], [0.4,0.8])):
+  #|            for control, value in zip(['orientation', 'frequency', 'contrast'], values):
+  #|                page.locator('#' + control).select_option(str(value))
+  #|            backend = list(ok)[index % 3]
+  #|            page.locator(f'input[value="{backend}"]').check()
+  #|            expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|            expect(page.locator('#summary')).to_contain_text('全部一致')
+  #|            name = 'gabor-' + str(index)
+  #|            report = save(page, name, backend, ok)
+  #|            assert report['input']['id'] == name
+  #|            assert report['input']['params'] == dict(zip(['orientationDeg','frequencyCpd','contrast'], values), ppd=32, phaseDeg=0)
+  #|            assert canvas(page, 'native') == report['reference']['pixels']
+  #|            assert canvas(page, 'actual') == report['results'][backend]['pixels']
+  #|            assert not any(canvas(page, 'diff'))
+  #|        changed = json.loads(json.dumps(native))
+  #|        changed['cases'][0]['pixels'][0] += 1
+  #|        changed['cases'][0]['pixels'][1] -= 9
+  #|        page.route(url + 'native.json', lambda route: route.fulfill(json=changed))
+  #|        page.reload()
+  #|        expect(page.locator('#results tr[data-different=true]')).to_have_count(3)
+  #|        assert canvas(page, 'diff') == [32,255] + [0] * 9214
+  #|        save(page, 'changed', 'js', ok)
+  #|        page.unroute(url + 'native.json')
   #|        loaded = {urlsplit(url).path[len(prefix):] for _, url, _ in monitor.responses}
   #|        assert REPRO_FILES - {'repro/index.html'} <= loaded, loaded
   #|        monitor.assert_clean()
-  #|        print('PASS browser backend comparisons', len(rows), 'Chromium', browser.version)
+  #|        print('PASS keyboard, downloads and canvas readback, Chromium', browser.version)
+  #|        check_faults(context)
   #|        context.close()
   #|finally:
   #|    server.shutdown()
@@ -183,4 +435,5 @@ fn main {
       code == 0
     }),
   )
+  verify_downloads(site, shots)
 }

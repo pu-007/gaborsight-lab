@@ -1,6 +1,6 @@
 # GaborSight Lab
 
-[在线 Demo](https://pu-007.github.io/gaborsight-lab/) · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [本地运行](#本地运行) · [使用指南](docs/README.md)
+[在线 Demo](https://pu-007.github.io/gaborsight-lab/) · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/) · [本地运行](#本地运行) · [使用指南](docs/README.md)
 
 GaborSight 是基于 MoonBit 的跨平台视觉心理物理学实验工具链。Lab 是交互式实验与教学应用，当前版本 0.6.1 使用已发布的 Science 0.6.1 计算库。
 
@@ -97,7 +97,9 @@ Lab 0.6.1 用 MoonBit 和 Rabbita 0.18.0 构建浏览器应用，负责校准、
 
 Lab 适合用现成协议演示一题怎样影响下一题，再追溯每次尝试。需要自行编排实验流程时，可考察 PsychoPy 等成熟的通用实验设计套件。项目尚未完成同条件比较。
 
-跨后端复现页正在开发，未包含在 0.6.1 中。Workspace 汇集[复现证据](https://github.com/pu-007/gaborsight-workspace)和[长期路线](https://github.com/pu-007/gaborsight-workspace/blob/main/ROADMAP.md)。
+[Gabor 跨平台复现](https://pu-007.github.io/gaborsight-lab/repro/)可切换方向、频率和对比度，把浏览器中 JS、Wasm 和 Wasm GC 的灰度图逐像素与 Native 参考对照，下载 JSON 复算。页面随 `main` 站点提供，已发布的 Lab 0.6.1 源码包不含此页。[本地构建与复验](docs/pages.md#构建跨平台复现页)
+
+Workspace 汇集[复现证据](https://github.com/pu-007/gaborsight-workspace)和[长期路线](https://github.com/pu-007/gaborsight-workspace/blob/main/ROADMAP.md)。
 
 ## 用途与许可
 

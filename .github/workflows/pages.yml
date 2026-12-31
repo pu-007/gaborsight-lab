@@ -60,9 +60,13 @@ jobs:
             --stamp "$RUNNER_TEMP/science-stamp.json" --groups quick
       - name: Build Native reference and browser backends
         run: moonx repro/engine/build.mbtx
+      - run: moon -C repro/engine fmt --check
+      - run: moon -C repro/engine test --target all --deny-warn --frozen
       - name: Build public static site
         run: moonx scripts/build-site.mbtx --with-repro --output _site --commit "$GITHUB_SHA"
       - name: Repro artifact controls and local Chromium backends
+        run: moonx repro/engine/browser.mbtx
+      - name: Repro route, interaction, download and backend verification
         run: moonx tests/repro-site.mbtx _site _build/repro-visual
       - name: Verify visual gallery under the Pages subpath
         run: |
