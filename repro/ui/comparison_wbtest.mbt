@@ -1,4 +1,37 @@
 ///|
+test "a download needs the exact commit and complete manifest from this build" {
+  let revision = "a".repeat(40)
+  let digest = "b".repeat(64)
+  let assets : Map[String, Json] = Map([])
+  for
+    file in [
+      "index.html", "app.js", "engine.js", "repro.css", "native.json", "gabor.js",
+      "gabor.wasm", "gabor-gc.wasm",
+    ] {
+    assets["repro/" + file] = Json::string(digest)
+  }
+  let expected = Json::object(assets).stringify()
+  assert_true(matches_build(revision, assets, revision, expected, false))
+  assert_true(matches_build("local", assets, "local", expected, true))
+  assert_false(matches_build("local", assets, "local", expected, false))
+  assert_false(matches_build(" ", assets, " ", expected, true))
+  assert_false(matches_build(revision, assets, "c".repeat(40), expected, false))
+  assets["repro/app.js"] = Json::string("d".repeat(64))
+  assert_false(matches_build(revision, assets, revision, expected, false))
+  assets.remove("repro/app.js")
+  assert_false(matches_build(revision, assets, revision, expected, false))
+  assert_false(
+    matches_build(
+      revision,
+      assets,
+      revision,
+      Json::object(assets).stringify(),
+      false,
+    ),
+  )
+}
+
+///|
 test "sparse errors use raw gray8 for statistics and saturate only in the image" {
   let expected = [1, 4, 7, 8, 9]
   let actual = b"\x00\x00\x00\x00\x00"

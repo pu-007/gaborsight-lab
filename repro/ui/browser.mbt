@@ -1,7 +1,7 @@
 ///|
 /// Browser module and JSON transport. Keep paths relative to the deployed module.
 extern "js" fn fetch_inputs(
-  done : (String, String) -> Unit,
+  done : (String, String, String, String, Bool) -> Unit,
   failed : (String) -> Unit,
 ) -> Unit =
   #| async (done, failed) => {
@@ -11,9 +11,16 @@ extern "js" fn fetch_inputs(
   #|     resource = "native.json";
   #|     const reference = await loadReference();
   #|     resource = "version.json";
-  #|     const response = await fetch(new URL("../version.json", import.meta.url));
-  #|     if (!response.ok) throw new Error();
-  #|     done(JSON.stringify(reference), await response.text());
+  #|     const stamp = document.querySelector('meta[name="lab-commit"]');
+  #|     const assets = JSON.parse(stamp.dataset.assets);
+  #|     const [version, entry] = await Promise.all(["../version.json", "./index.html"].map(
+  #|       name => fetch(new URL(name, import.meta.url), {cache: "no-cache"})
+  #|     ));
+  #|     if (!version.ok || !entry.ok) throw new Error();
+  #|     const digest = await crypto.subtle.digest("SHA-256", await entry.arrayBuffer());
+  #|     assets["repro/index.html"] = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,"0")).join("");
+  #|     const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  #|     done(JSON.stringify(reference), await version.text(), stamp.content, JSON.stringify(assets), local);
   #|   } catch { failed(resource); }
   #| }
 

@@ -6,7 +6,7 @@
 
 ## 注册表构建与五模式验收
 
-Lab 0.6.1 从 Mooncakes 解析 Science 0.6.1。使用 WSL Linux、MoonBit RC3、Node.js、`unzip` 和装有 Playwright 1.66.0 的 Python 3.10 或更高版本。联网后在 Lab 根目录先执行 `export MOON_WORK=off`，再依次运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build`。下面的脚本用 `moon view` 核对 ZIP 摘要，在私有临时目录比对已安装源码，并检查 `cmd/web/science_stamp.mbt`。
+Lab 0.6.1 从 Mooncakes 解析 Science 0.6.1。使用 WSL Linux、MoonBit RC3、Node.js、`unzip`、`diff`、`sha256sum` 和装有 Playwright 1.66.0 的 Python 3.10 或更高版本。联网后在 Lab 根目录先执行 `export MOON_WORK=off`，再依次运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build`。下面的脚本用 `moon view` 核对 ZIP 摘要，在私有临时目录比对已安装源码，并检查 `cmd/web/science_stamp.mbt`。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
@@ -111,7 +111,7 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
 
 ## 复跑与下载复算
 
-在 WSL Linux 的 Lab 根目录准备 MoonBit RC3、Node.js 和 `unzip`。下列步骤需要联网访问 Mooncakes。把 `PYTHON` 设为安装了 Playwright 1.66.0 的 Linux Python 3.10 或更高版本的绝对路径，把 `CHROMIUM` 设为 Linux Chromium Headless Shell 的绝对路径。
+在 WSL Linux 的 Lab 根目录准备 MoonBit RC3、Node.js、`unzip`、`diff` 和 `sha256sum`。下列步骤需要联网访问 Mooncakes。把 `PYTHON` 设为安装了 Playwright 1.66.0 的 Linux Python 3.10 或更高版本的绝对路径，把 `CHROMIUM` 设为 Linux Chromium Headless Shell 的绝对路径。
 
 在同一终端先执行 `export MOON_WORK=off`，再依次运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 和 `moon test --deny-warn`。确认 `moon tree` 列出 Science 0.6.1。来源戳脚本用 `moon view` 核对注册表摘要，在 `TMPDIR` 下解压 ZIP 并与安装目录比对。
 

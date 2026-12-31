@@ -4,7 +4,11 @@ fn initialize(emit : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
     Loading,
     @cmd.custom_cmd(scheduler => {
       fetch_inputs(
-        (reference, version) => scheduler.add(emit(Loaded(reference, version))),
+        (reference, version, commit, assets, is_loopback) => {
+          scheduler.add(
+            emit(Loaded(reference, version, commit, assets, is_loopback)),
+          )
+        },
         path => scheduler.add(emit(StartupError(path))),
       )
     }),
@@ -12,22 +16,66 @@ fn initialize(emit : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
 }
 
 ///|
-fn load_panel(raw : String, version : String) -> Model {
+fn matches_build(
+  commit : String,
+  hashes : Map[String, Json],
+  page_commit : String,
+  assets : String,
+  is_loopback : Bool,
+) -> Bool {
+  guard commit == page_commit && hashes.length() == 8 else { return false }
+  let full_sha = commit.length() == 40 &&
+    commit.iter().all(c => c.is_ascii_hexdigit())
+  let preview = is_loopback &&
+    !commit.is_empty() &&
+    commit.length() <= 64 &&
+    commit
+    .iter()
+    .all(c => c == '-' || c.is_ascii_hexdigit() || c.is_ascii_lowercase())
+  guard full_sha || preview else { return false }
+  let expected = @json.parse(assets, reject_duplicate_keys=true) catch {
+    _ => return false
+  }
+  guard Json::object(hashes) == expected else { return false }
+  for
+    name in [
+      "index.html", "app.js", "engine.js", "repro.css", "native.json", "gabor.js",
+      "gabor.wasm", "gabor-gc.wasm",
+    ] {
+    guard hashes.get("repro/" + name) is Some(String(digest)) &&
+      digest.length() == 64 &&
+      digest.iter().all(c => c.is_ascii_hexdigit()) else {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn load_panel(
+  raw : String,
+  version : String,
+  page_commit : String,
+  assets : String,
+  is_loopback : Bool,
+) -> Model {
   let reference : Reference = @json.from_json(@json.parse(raw)) catch {
     _ => return LoadFailed("native.json")
   }
   // The adapter verifies the preset and byte contract. Cross-check the site stamp.
-  let stamp = @json.parse(version) catch {
+  let stamp = @json.parse(version, reject_duplicate_keys=true) catch {
     _ => return LoadFailed("version.json")
   }
   guard stamp
     is {
       "commit": String(commit),
+      "repro_sha256": Object(hashes),
+      "science_source": "registry",
       "science_version": String(science),
       "science_sha256": String(digest),
       ..
     } &&
-    !commit.is_empty() &&
+    matches_build(commit, hashes, page_commit, assets, is_loopback) &&
     reference.scienceVersion == science &&
     reference.scienceSha256 == digest else {
     return LoadFailed("version.json")
@@ -105,8 +153,8 @@ fn draw_selection(panel : Panel) -> @cmd.Cmd {
 fn update(model : Model, msg : Msg, emit : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
   match (model, msg) {
     (Loading, StartupError(path)) => (LoadFailed(path), @cmd.none)
-    (Loading, Loaded(raw, version)) => {
-      let loaded = load_panel(raw, version)
+    (Loading, Loaded(raw, version, commit, assets, is_loopback)) => {
+      let loaded = load_panel(raw, version, commit, assets, is_loopback)
       guard loaded is Ready(panel) else { return (loaded, @cmd.none) }
       start(panel, panel.sample, emit)
     }

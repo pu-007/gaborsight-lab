@@ -388,6 +388,16 @@ def assert_site_files(base, public, with_repro):
             status, headers, body = fetch(base + name)
             assert status == 200 and body, name
             assert hashlib.sha256(body).hexdigest() == info['repro_sha256'][name], name
+            if name == 'repro/index.html':
+                entry = body.decode('utf-8')
+                stamp = re.search(
+                    r"""<meta name="lab-commit" content="([^"]+)" data-assets='([^']+)'>""",
+                    entry,
+                )
+                assert stamp and stamp.group(1) == commit, 'Repro entry commit mismatch'
+                assets = dict(info['repro_sha256'])
+                del assets[name]
+                assert json.loads(stamp.group(2)) == assets, 'Repro entry asset mismatch'
             if name.endswith('.wasm'):
                 assert headers['Content-Type'].split(';')[0] == 'application/wasm', name
             if name == 'repro/native.json':

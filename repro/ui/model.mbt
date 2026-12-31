@@ -136,7 +136,7 @@ fn Parameter::value(self : Parameter, p : Params) -> Double {
 
 ///|
 priv enum Msg {
-  Loaded(String, String)
+  Loaded(String, String, String, String, Bool)
   StartupError(String)
   Select(Backend)
   Choose(Parameter, String)

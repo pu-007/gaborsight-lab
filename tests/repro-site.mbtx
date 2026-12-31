@@ -97,7 +97,8 @@ async fn negative_controls(site : String) -> Unit {
   let valid_reference = @fs.read_text(reference)
   let wrong_label = @json.parse(valid_reference)
   guard wrong_label is { "cases": Array(samples), .. } &&
-    samples[0] is { "params": Object(wrong_params), .. } else {
+    samples[0]
+    is { "params": Object(wrong_params), "pixels": Array(pixels), .. } else {
     fail("Missing first preset")
   }
   let mutations : Array[(String, Json)] = [
@@ -114,6 +115,17 @@ async fn negative_controls(site : String) -> Unit {
     site_command(root, build, reject="Native preset mismatch at gabor-0")
     wrong_params[key] = original
   }
+  wrong_params["unexpected"] = 1
+  @fs.write_text(reference, wrong_label.stringify())
+  site_command(root, build, reject="Native preset mismatch at gabor-0")
+  wrong_params.remove("unexpected")
+  let first_pixel = pixels[0]
+  for value in ([256, -1, 0.5, "0"] : Array[Json]) {
+    pixels[0] = value
+    @fs.write_text(reference, wrong_label.stringify())
+    site_command(root, build, reject="Native preset mismatch at gabor-0")
+  }
+  pixels[0] = first_pixel
   @fs.write_text(
     reference,
     valid_reference.replace(old="scienceSha256", new="wrongSha"),
@@ -141,24 +153,41 @@ async fn negative_controls(site : String) -> Unit {
   }
   @fs.write_binary(wasm, b"\x00", append=true)
   site_command(root, verify, reject="Repro SHA-256 mismatch")
-  // Even an internally consistent manifest must not certify a wrong label.
+  // A matching digest alone must not certify invalid gray8 data or labels.
   let version = "\{root}/site/version.json"
   let info = @json.parse(@fs.read_text(version))
-  guard info is { "repro_sha256": Object(hashes), .. } else {
+  guard info is Object(fields) && info is { "repro_sha256": Object(hashes), .. } else {
     fail("Missing repro hashes")
   }
-  wrong_params["phaseDeg"] = 90
-  let frame = "\{root}/site/repro/native.json"
-  @fs.write_text(frame, wrong_label.stringify())
-  hashes["repro/native.json"] = Json::string(
-    @hex.encode(@sha256.sum256(@fs.read_binary(frame))).to_lower(),
-  )
+  fields["commit"] = "stale"
   @fs.write_text(version, info.stringify())
-  site_command(
-    root,
-    ["--verify", "site"],
-    reject="Native preset mismatch at gabor-0",
-  )
+  site_command(root, ["--verify", "site"], reject="Site commit mismatch")
+  let build_info = "\{root}/site/build-info.js"
+  let script = @fs.read_text(build_info)
+  @fs.write_text(build_info, script.replace(old="fixture", new="stale"))
+  site_command(root, ["--verify", "site"], reject="Repro entry does not match")
+  @fs.write_text(build_info, script)
+  fields["commit"] = "fixture"
+  let frame = "\{root}/site/repro/native.json"
+  for defect in ["phase", "extra", "byte"] {
+    match defect {
+      "phase" => wrong_params["phaseDeg"] = 90
+      "extra" => wrong_params["unexpected"] = 1
+      _ => pixels[0] = 256
+    }
+    @fs.write_text(frame, wrong_label.stringify())
+    hashes["repro/native.json"] = Json::string(
+      @hex.encode(@sha256.sum256(@fs.read_binary(frame))).to_lower(),
+    )
+    @fs.write_text(version, info.stringify())
+    site_command(
+      root,
+      ["--verify", "site"],
+      reject="Native preset mismatch at gabor-0",
+    )
+    wrong_params["phaseDeg"] = 0
+    wrong_params.remove("unexpected")
+  }
   println("PASS repro input and artifact negative controls")
 }
 
@@ -311,7 +340,8 @@ let browser_check =
   #|server, base = start_local_site(site, prefix)
   #|url = base + 'repro/'
   #|native = json.loads((site / 'repro/native.json').read_text())
-  #|commit = json.loads((site / 'version.json').read_text())['commit']
+  #|version = json.loads((site / 'version.json').read_text())
+  #|commit = version['commit']
   #|def save(page, name, selected, statuses):
   #|    expect(page.locator('#download')).to_be_enabled()
   #|    with page.expect_download() as download:
@@ -357,6 +387,70 @@ let browser_check =
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|
   #|ok = dict.fromkeys(['js', 'wasm', 'wasm-gc'], 'ok')
+  #|
+  #|def check_deployment_cache(browser):
+  #|    # Playwright routing turns HTTP caching off. Serve two deployments on one
+  #|    # origin, in a separate context without routes or injected fetch code.
+  #|    previous = 'a' * 40 if commit != 'a' * 40 else 'b' * 40
+  #|    old = dict(version, commit=previous)
+  #|    del old['repro_sha256']
+  #|    served = []
+  #|    current = old
+  #|    httpd, origin = start_local_site(site, prefix)
+  #|    class Deployment(httpd.RequestHandlerClass):
+  #|        def do_GET(self):
+  #|            if self.path != prefix + 'version.json':
+  #|                return super().do_GET()
+  #|            if current is None:
+  #|                return self.send_error(404)
+  #|            body = json.dumps(current).encode()
+  #|            served.append(current['commit'])
+  #|            self.send_response(200)
+  #|            self.send_header('Content-Type', 'application/json')
+  #|            self.send_header('Cache-Control', 'max-age=600')
+  #|            self.send_header('Content-Length', str(len(body)))
+  #|            self.end_headers()
+  #|            self.wfile.write(body)
+  #|    httpd.RequestHandlerClass = Deployment
+  #|    context = browser.new_context(service_workers='block')
+  #|    try:
+  #|        page = context.new_page()
+  #|        page.goto(origin + 'version.json')
+  #|        current = version
+  #|        cached = page.evaluate('async () => (await (await fetch(location.href)).json()).commit')
+  #|        assert cached == previous and served == [previous], (cached,served)
+  #|        page.goto(origin + 'repro/')
+  #|        expect(page.locator('#download')).to_be_enabled()
+  #|        assert served == [previous,commit], served
+  #|        page.locator('#steps summary').click()
+  #|        expect(page.locator('#lab-commit')).to_have_text(commit)
+  #|        if re.fullmatch('[0-9a-f]{40}', commit):
+  #|            expect(page.locator('#setup')).to_contain_text('git checkout --detach ' + commit)
+  #|        save(page, 'warm-cache', 'js', ok)
+  #|        print('PASS 600s HTTP cache revalidated across deployments', served)
+  #|        hashes = version['repro_sha256']
+  #|        partial = hashes.copy()
+  #|        del partial['repro/gabor.wasm']
+  #|        errors = [None, old, dict(version, commit='  '), dict(version, commit=previous),
+  #|                  dict(version, science_sha256='0'*64), dict(version, repro_sha256=partial)]
+  #|        for file in ['repro/index.html','repro/app.js','repro/native.json']:
+  #|            errors.append(dict(version,repro_sha256={**hashes,file:'0'*64}))
+  #|        for current in errors:
+  #|            page.goto(origin + 'repro/')
+  #|            expect(page.locator('#failure')).to_contain_text('version.json')
+  #|            expect(page.locator('#download')).to_be_disabled()
+  #|            expect(page.locator('#setup')).to_have_count(0)
+  #|            expect(page.locator('#results tr[data-status=ok]')).to_have_count(0)
+  #|        page.screenshot(path=shots / 'version-mismatch.png')
+  #|        current = version
+  #|        page.locator('#failure a').click()
+  #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
+  #|        save(page, 'version-recovered', 'js', ok)
+  #|        print('PASS rejected unavailable, stale and inconsistent versions, recovered after refresh')
+  #|    finally:
+  #|        context.close()
+  #|        httpd.shutdown()
+  #|        httpd.server_close()
   #|
   #|def check_rendering(browser):
   #|    points = [(14,14,1), (40,40,4), (69,69,7), (80,80,8), (36,61,9)]
@@ -514,6 +608,7 @@ let browser_check =
   #|try:
   #|    assert_site_files(base, False, True)
   #|    with headless_browser() as browser:
+  #|        check_deployment_cache(browser)
   #|        context = browser.new_context(service_workers='block')
   #|        page = context.new_page()
   #|        monitor = Monitor(base[:-len(prefix)], prefix, with_repro=True)

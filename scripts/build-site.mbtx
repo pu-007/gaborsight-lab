@@ -4,6 +4,7 @@ import {
   "moonbitlang/core/async/process",
   "moonbitlang/core/crypto/sha256",
   "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 }
@@ -549,8 +550,18 @@ async fn check_repro_inputs(dir : String, expected : Array[String]) -> Unit {
 }
 
 ///|
+fn check_repro_text(file : String, text : String) -> Unit raise {
+  check_public_text(file, text)
+  guard !text.contains("_build/") &&
+    !text.contains("src=\"/") &&
+    !text.contains("href=\"/") else {
+    fail("Invalid repro asset reference: \{file}")
+  }
+}
+
+///|
 /// Record the exact input bytes in version.json and recheck them on upload.
-async fn repro_hashes(files : Array[(String, String)]) -> Json {
+async fn repro_hashes(files : Array[(String, String)]) -> Map[String, Json] {
   let hashes : Map[String, Json] = Map([])
   for (path, file) in files {
     let bytes = @fs.read_binary(path)
@@ -560,17 +571,25 @@ async fn repro_hashes(files : Array[(String, String)]) -> Json {
         fail("Invalid WebAssembly header: \{file}")
       }
     } else {
-      let text = @fs.read_text(path)
-      check_public_text(file, text)
-      guard !text.contains("_build/") &&
-        !text.contains("src=\"/") &&
-        !text.contains("href=\"/") else {
-        fail("Invalid repro asset reference: \{file}")
-      }
+      check_repro_text(file, @fs.read_text(path))
     }
     hashes[file] = Json::string(sha256_hex(bytes))
   }
-  Json::object(hashes)
+  hashes
+}
+
+///|
+/// Bind the seven runtime files to this entry. Only version.json can also
+/// include the final HTML digest, so the entry never has to hash itself.
+fn repro_stamp(commit : String, hashes : Map[String, Json]) -> String {
+  let assets : Map[String, Json] = Map([])
+  for name in hashes.keys().collect()..sort() {
+    if name != "repro/index.html" {
+      assets[name] = hashes[name]
+    }
+  }
+  let data = Json::object(assets).stringify()
+  "<meta name=\"lab-commit\" content=\"\{commit}\" data-assets='\{data}'>"
 }
 
 ///|
@@ -610,22 +629,31 @@ fn check_repro_reference(
         "id": String(id),
         "width": 96,
         "height": 96,
-        "params": {
-          "orientationDeg": Number(direction, ..),
-          "frequencyCpd": Number(frequency, ..),
-          "contrast": Number(contrast, ..),
-          "phaseDeg": 0,
-          "ppd": 32,
-          ..
-        },
+        "params": Object(params),
         "pixels": Array(pixels),
+        ..
+      } &&
+      params.length() == 5 &&
+      Json::object(params)
+      is {
+        "orientationDeg": Number(direction, ..),
+        "frequencyCpd": Number(frequency, ..),
+        "contrast": Number(contrast, ..),
+        "phaseDeg": 0,
+        "ppd": 32,
         ..
       } &&
       id == "gabor-\{index}" &&
       direction == [0.0, 45.0, 90.0][index / 4] &&
       frequency == [2.0, 4.0][index / 2 % 2] &&
       contrast == [0.4, 0.8][index % 2] &&
-      pixels.length() == 96 * 96 else {
+      pixels.length() == 96 * 96 &&
+      pixels.all(pixel => {
+        pixel is Number(value, ..) &&
+        value >= 0 &&
+        value <= 255 &&
+        value.to_int().to_double() == value
+      }) else {
       fail("Native preset mismatch at gabor-\{index}")
     }
   }
@@ -656,6 +684,15 @@ async fn verify_site(output : String, with_repro : Bool) -> Unit {
   let manifest_text = @fs.read_text("\{output}/gallery/assets/manifest.json")
   let gallery = @fs.read_text("\{output}/gallery/index.html")
   let build_info = @fs.read_text("\{output}/build-info.js")
+  let info = @json.parse(
+    @fs.read_text("\{output}/version.json"),
+    reject_duplicate_keys=true,
+  )
+  guard info is { "commit": String(commit), .. } &&
+    valid_commit_text(commit) &&
+    build_info.contains("\n  commit: \"\{commit}\",\n") else {
+    fail("Site commit mismatch in version.json and build-info.js")
+  }
   guard gallery.contains(repro_link) == with_repro &&
     build_info.contains("repro: \"./repro/\"") == with_repro else {
     fail("Repro navigation differs from the requested site profile")
@@ -664,16 +701,12 @@ async fn verify_site(output : String, with_repro : Bool) -> Unit {
     let files = expected
       .filter(file => file.has_prefix("repro/"))
       .map(file => ("\{output}/\{file}", file))
-    let info = @json.parse(
-      @fs.read_text("\{output}/version.json"),
-      reject_duplicate_keys=true,
-    )
     guard info
       is {
         "science_source": "registry",
         "science_version": String(version),
         "science_sha256": String(sha),
-        "repro_sha256": hashes,
+        "repro_sha256": Object(hashes),
         ..
       } &&
       hashes == repro_hashes(files) else {
@@ -684,6 +717,11 @@ async fn verify_site(output : String, with_repro : Bool) -> Unit {
       version,
       sha,
     )
+    let entry = @fs.read_text("\{output}/repro/index.html")
+    guard entry.contains(repro_stamp(commit, hashes)) &&
+      entry.split("name=\"lab-commit\"").count() == 2 else {
+      fail("Repro entry does not match the site commit and assets")
+    }
   }
   let entries = manifest_entries(manifest_text)
   let manifest_paths = entries.map(entry => entry.path)
@@ -875,11 +913,15 @@ async fn main {
   for (source, _) in copy_sources {
     guard @fs.exists(source) else { fail("Missing required file: \{source}") }
   }
+  let mut repro_html = ""
   if with_repro {
     let files = []
     for (dir, names) in repro_inputs {
       check_repro_inputs(dir, names)
       for name in names {
+        if dir == "repro" && name == "index.html" {
+          continue
+        }
         files.push(("\{dir}/\{name}", "repro/" + name))
       }
     }
@@ -888,7 +930,21 @@ async fn main {
       science_version,
       science_sha256,
     )
-    info["repro_sha256"] = repro_hashes(files)
+    let hashes = repro_hashes(files)
+    let template = @fs.read_text("repro/index.html")
+    check_repro_text("repro/index.html", template)
+    guard template.split("</head>").count() == 2 &&
+      !template.contains("name=\"lab-commit\"") else {
+      fail("Invalid repro entry template")
+    }
+    repro_html = template.replace(
+      old="</head>",
+      new="  \{repro_stamp(commit, hashes)}\n</head>",
+    )
+    hashes["repro/index.html"] = Json::string(
+      sha256_hex(@utf8.encode(repro_html)),
+    )
+    info["repro_sha256"] = Json::object(hashes)
     copy_sources.append(files)
   }
   let expected = expected_site_files(with_repro)
@@ -914,6 +970,9 @@ async fn main {
     }
   }
   @fs.write_text("\{output}/index.html", index_html)
+  if with_repro {
+    @fs.write_text("\{output}/repro/index.html", repro_html)
+  }
   @fs.write_text("\{output}/build-info.js", build_info)
   @fs.write_text("\{output}/web.js", web_js)
   @fs.write_text(

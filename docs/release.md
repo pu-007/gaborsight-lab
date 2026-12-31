@@ -33,7 +33,7 @@ Lab 的 `cmd/web` 是 JS 可执行包。安装回查验证源码交付及独立�
 
 脚本用 Git 索引按同一规则计算预期文件，检查实际 ZIP 的缺件、多件、重复路径和每个文件的内容。解包后运行 `python -B tests/gallery_site.py --static-only`，核对 17 项资产的固定来源、大小、摘要、页面引用及 FIG.04 复现链接与刻度。README 的 Lab 安装链接须匹配 `moon.mod` 版本。
 
-[Pages 站点](pages.md#静态站点内容)由 `scripts/build-site.mbtx` 另行生成，固定为 12 个基础文件和 21 个画廊文件。解包目录运行 `moon build` 后可用 `moonx scripts/build-site.mbtx --output _site --commit local` 和 `moonx scripts/build-site.mbtx --verify _site` 验证站点。固定图源重建和历史版本复验另需对应的 Git 对象。
+[静态站点](pages.md#静态站点内容)由 `scripts/build-site.mbtx` 另行生成。默认构建和源码包构建包含 12 个基础文件和 21 个画廊文件，共 33 项。Pages 从主线 Git 检出另加 8 项复现资产，共 41 项。解包目录运行 `moon build` 后可用 `moonx scripts/build-site.mbtx --output _site --commit local` 和 `moonx scripts/build-site.mbtx --verify _site` 验证默认站点。固定图源重建和历史版本复验另需对应的 Git 对象。
 
 ## 0.6.1 依赖核验
 

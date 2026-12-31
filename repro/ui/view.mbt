@@ -351,7 +351,11 @@ fn view(model : Model, emit : @cmd.Emit[Msg]) -> @rabbita.Html {
         heading(false, @cmd.none),
         @html.p(id="failure", attrs=@html.Attrs::build().role("alert"), [
           @html.text(
-            "\{path} 加载或校验失败，请检查网络后刷新页面。",
+            if path == "version.json" {
+              "version.json 加载失败或与当前页面版本不符。请刷新重试，站点更新期间请稍后再试。"
+            } else {
+              "\{path} 加载或校验失败，请检查网络后刷新页面。"
+            },
           ),
           @html.a(href="./", escape=true, "刷新重试"),
         ]),

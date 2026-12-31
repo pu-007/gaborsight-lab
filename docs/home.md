@@ -97,7 +97,7 @@
 - `tests/home_browser.py`：独立本地 HTTP + 无头 Chromium，覆盖 1440×900 DPR1、1920×1080 DPR2、1280×720、1024×768、390×844、200% 缩放等效视口（720×450 DPR2）与 `prefers-color-scheme: dark`；验证预览切换/交换、键盘焦点、三图协议展开、刷新与前进后退、全屏隐藏导航、窄屏菜单、卡片对齐与无横向滚动，并输出截图与 `report.json`。
 - `tests/preview.py`、`tests/calibration.py`：验证原有预览/校准确认流程；P6.2 改为按页面上下文区分入口按钮（首页 `main.gs-home` 内 `#enter` 名称精确为按钮「试用校准」，训练页为「全屏校准」，断言数量 1、tag 为 BUTTON、无模糊或另一名称），先聚焦再真实按 Enter 进入全屏，保留 Esc 还焦、重入与失焦清空；listener 计数计入持久共享 header 的 Escape 监听；`queued_change` 重入允许浏览器原生退全屏后的 `card-width`/`enter` 两个真实焦点目标。`preview.py` 在 P6.2 候选上 exit 0 / `PREVIEW_OK`（283 项证据）；校准界面、选择器与刺激不变。
 - `tests/quality_a11y.py`：首页 AX 断言更新为“主导航 / 探索视觉感知 / 进入单图练习 / 试用校准”，训练页面验证折叠 `nav.training-entry` 23 条链接默认 0 可见与紧凑空态。
-- `tests/public_demo.py` 检查首页入口、页脚、站点资源与本地子路径。站点的 33 个文件见[静态站点内容](pages.md#静态站点内容)。
+- `tests/public_demo.py` 检查首页入口、页脚、站点资源与本地子路径。默认构建和源码包构建共 33 项，Pages 加入 8 项复现资产后共 41 项。见[静态站点内容](pages.md#静态站点内容)。
 - `tests/gallery_site.py` 核对实际站点的画廊、17 项资产与 FIG.04 复现入口。
 - `tests/visual_audit_gate.py` 检查布局、焦点、对比度、交互目标尺寸和折叠状态，详见[独立视觉审计](visual-audit.md)。
 

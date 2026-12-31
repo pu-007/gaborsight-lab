@@ -70,6 +70,7 @@ JS/CSS、刷新、浏览器前进/后退、直接打开深链接、JSON/CSV 下�
 ## 版本来源与边界
 
 - 站点以 `moon.mod` 和 `cmd/web/science_stamp.mbt` 生成 `version.json` 和 `build-info.js`。核对部署时对照页脚、`commit` 和 Science 注册表 ZIP 摘要。构建前运行 `scripts/science-stamp.mbtx check-registry` 核对实际安装的依赖。
+- 组装时将提交和其余七项复现资产的摘要写进 `repro/index.html`，再把这份入口的摘要加入 `version.json`。复现页启动时强制重验证清单与入口，核对当前页面的提交、八项摘要和 Science 来源。版本缺失或错配时会禁用下载，请点「刷新重试」。站点刚更新时，可稍后再试。公开站点使用完整 Git SHA，本机回环预览可使用本地标签。
 - 历史源码包固定在各自发布提交。主线在 `12fa035` 后加入站点构建、首页和画廊，详见[发布记录](release.md#060-发布记录)与[变更记录](changelog.md)。
 - 页面明确说明这是实验性视觉心理物理应用，不构成医学诊断、视力检查或治疗建议，不声明
   训练有效性；建议使用桌面电脑、全屏和稳定显示环境，不适时立即停止。侧翼间距完整实验
@@ -144,7 +145,6 @@ python -B tests/public_demo.py --site _site --prefix /gaborsight-lab/ \
   --screenshots /tmp/gs-public-shots
 python -B tests/home_browser.py --output /tmp/gs-home-shots
 python -B tests/ui_controls.py "$PWD" /tmp/gs-ui-controls
-python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke --with-repro
 ```
 
 `tests/gallery_site.py` 在 `/gaborsight-lab/gallery/` 子路径验证 17 个带 SHA-256 清单的固定提交资产、深浅色/窄屏/200% 视口、灯箱焦点与返回 Lab；`tests/home_browser.py` 验证首页七种视口/深色、预览切换/交换、键盘焦点与导航；`tests/ui_controls.py` 验证设计 token、按钮/表单/焦点、对比度与测量区域隔离。
@@ -161,3 +161,12 @@ python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ --smoke 
 
 `docs/quality-matrix.md` 记录现有质量组入口；CI 的 `pages.yml` 在部署前运行同一本地
 子路径完整检查，并在部署后运行公网 smoke。
+
+## 部署后核验
+
+等待 Pages 部署完成，在对应部署提交的 Git 检出根目录执行。命令以当前检出的完整 SHA 为预期值，核对公网版本、复现入口、八项文件摘要和 Wasm 响应类型。
+
+```sh
+python -B tests/public_demo.py https://pu-007.github.io/gaborsight-lab/ \
+  --smoke --with-repro --expect-commit "$(git rev-parse HEAD)"
+```
