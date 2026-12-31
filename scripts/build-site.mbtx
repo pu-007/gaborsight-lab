@@ -719,6 +719,9 @@ async fn verify_site(output : String, with_repro : Bool) -> Unit {
     )
     let entry = @fs.read_text("\{output}/repro/index.html")
     guard entry.contains(repro_stamp(commit, hashes)) &&
+      entry.contains("import(\"./app.js?v=\{commit}\")") &&
+      entry.contains("href=\"./repro.css?v=\{commit}\"") &&
+      entry.contains("href=\"../ui-tokens.css?v=\{commit}\"") &&
       entry.split("name=\"lab-commit\"").count() == 2 else {
       fail("Repro entry does not match the site commit and assets")
     }
@@ -937,10 +940,9 @@ async fn main {
       !template.contains("name=\"lab-commit\"") else {
       fail("Invalid repro entry template")
     }
-    repro_html = template.replace(
-      old="</head>",
-      new="  \{repro_stamp(commit, hashes)}\n</head>",
-    )
+    repro_html = template
+      .replace_all(old="__LAB_COMMIT__", new=commit)
+      .replace(old="</head>", new="  \{repro_stamp(commit, hashes)}\n</head>")
     hashes["repro/index.html"] = Json::string(
       sha256_hex(@utf8.encode(repro_html)),
     )

@@ -168,6 +168,17 @@ async fn negative_controls(site : String) -> Unit {
   site_command(root, ["--verify", "site"], reject="Repro entry does not match")
   @fs.write_text(build_info, script)
   fields["commit"] = "fixture"
+  let entry = "\{root}/site/repro/index.html"
+  let html = @fs.read_text(entry)
+  let original_hash = hashes["repro/index.html"]
+  @fs.write_text(entry, html.replace(old="app.js?v=fixture", new="app.js"))
+  hashes["repro/index.html"] = Json::string(
+    @hex.encode(@sha256.sum256(@fs.read_binary(entry))).to_lower(),
+  )
+  @fs.write_text(version, info.stringify())
+  site_command(root, ["--verify", "site"], reject="Repro entry does not match")
+  @fs.write_text(entry, html)
+  hashes["repro/index.html"] = original_hash
   let frame = "\{root}/site/repro/native.json"
   for defect in ["phase", "extra", "byte"] {
     match defect {
@@ -236,7 +247,7 @@ fn verify_pixels(
 }
 
 ///|
-/// The negative control shifts the first two Native bytes by 1 and 9.
+/// The negative control shifts the first two backend bytes by 1 and 9.
 async fn verify_downloads(site : String, shots : String) -> Unit {
   guard @json.parse(@fs.read_text("\{site}/version.json"))
     is { "commit": String(commit), .. } &&
@@ -272,10 +283,6 @@ async fn verify_downloads(site : String, shots : String) -> Unit {
     }
     let expected : Array[Int32] = @json.from_json(pixels)
     assert_eq(expected.length(), 96 * 96)
-    if changed {
-      expected[0] += 1
-      expected[1] -= 9
-    }
     let name = if changed { "changed" } else { id }
     let report = @json.parse(
       @fs.read_text("\{shots}/\{name}.json"),
@@ -342,6 +349,22 @@ let browser_check =
   #|native = json.loads((site / 'repro/native.json').read_text())
   #|version = json.loads((site / 'version.json').read_text())
   #|commit = version['commit']
+  #|def asset(name):
+  #|    return url + name + '?v=' + commit
+  #|
+  #|def perturb_backends(page, points):
+  #|    # Inject a numerical difference after computation, keeping the original
+  #|    # Native response and the normal reference verification path intact.
+  #|    adapter = (site / 'repro/engine.js').read_text()
+  #|    adapter = adapter.replace('export async function runBackend(', 'async function calculate(')
+  #|    adapter += '''
+  #|      export async function runBackend(backend, id) {
+  #|        const result = await calculate(backend, id);
+  #|        for (const [x, y, delta] of %s) result.pixels[y * 96 + x] += delta;
+  #|        return result;
+  #|      }''' % json.dumps(points)
+  #|    page.route(asset('engine.js'), lambda route: route.fulfill(content_type='text/javascript', body=adapter))
+  #|
   #|def save(page, name, selected, statuses):
   #|    expect(page.locator('#download')).to_be_enabled()
   #|    with page.expect_download() as download:
@@ -396,18 +419,42 @@ let browser_check =
   #|    del old['repro_sha256']
   #|    served = []
   #|    current = old
+  #|    legacy = False
+  #|    requests = []
+  #|    reference = (site / 'repro/native.json').read_bytes()
+  #|    response = reference
   #|    httpd, origin = start_local_site(site, prefix)
   #|    class Deployment(httpd.RequestHandlerClass):
-  #|        def do_GET(self):
-  #|            if self.path != prefix + 'version.json':
-  #|                return super().do_GET()
-  #|            if current is None:
-  #|                return self.send_error(404)
-  #|            body = json.dumps(current).encode()
-  #|            served.append(current['commit'])
-  #|            self.send_response(200)
-  #|            self.send_header('Content-Type', 'application/json')
+  #|        def end_headers(self):
   #|            self.send_header('Cache-Control', 'max-age=600')
+  #|            super().end_headers()
+  #|
+  #|        def do_GET(self):
+  #|            path = self.path.removeprefix(prefix)
+  #|            requests.append(path)
+  #|            resource = urlsplit(path).path
+  #|            if legacy and resource == 'repro/':
+  #|                body = b'<script type="module" src="./app.js"></script>'
+  #|                mime = 'text/html'
+  #|            elif legacy and resource == 'repro/app.js':
+  #|                # Model the unversioned module and its warm subresources.
+  #|                body = b'''await Promise.all(['engine.js','gabor.js','gabor.wasm','gabor-gc.wasm',
+  #|                  'native.json','repro.css','../ui-tokens.css','../version.json'].map(name => fetch(name)));
+  #|                  document.title = 'previous';'''
+  #|                mime = 'text/javascript'
+  #|            elif resource == 'repro/native.json':
+  #|                body = response
+  #|                mime = 'application/json'
+  #|            elif resource == 'version.json':
+  #|                if current is None:
+  #|                    return self.send_error(404)
+  #|                body = json.dumps(current).encode()
+  #|                served.append(current['commit'])
+  #|                mime = 'application/json'
+  #|            else:
+  #|                return super().do_GET()
+  #|            self.send_response(200)
+  #|            self.send_header('Content-Type', mime)
   #|            self.send_header('Content-Length', str(len(body)))
   #|            self.end_headers()
   #|            self.wfile.write(body)
@@ -447,6 +494,43 @@ let browser_check =
   #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|        save(page, 'version-recovered', 'js', ok)
   #|        print('PASS rejected unavailable, stale and inconsistent versions, recovered after refresh')
+  #|        context.close()
+  #|        context = browser.new_context(service_workers='block')
+  #|        page = context.new_page()
+  #|        current = old
+  #|        legacy = True
+  #|        page.goto(origin + 'repro/')
+  #|        expect(page).to_have_title('previous')
+  #|        legacy = False
+  #|        current = version
+  #|        requests.clear()
+  #|        cached = page.evaluate('async () => (await fetch("./app.js")).text()')
+  #|        assert 'previous' in cached and 'repro/app.js' not in requests, requests
+  #|        page.goto(origin + 'repro/index.html')
+  #|        save(page, 'warm-repro', 'js', ok)
+  #|        page.locator('#steps summary').click()
+  #|        expect(page.locator('#lab-commit')).to_have_text(commit)
+  #|        if re.fullmatch('[0-9a-f]{40}', commit):
+  #|            expect(page.locator('#setup')).to_contain_text('git checkout --detach ' + commit)
+  #|        for name in (REPRO_FILES - {'repro/index.html'}) | {'ui-tokens.css'}:
+  #|            assert name + '?v=' + commit in requests, (name,requests)
+  #|        print('PASS warm repro/ to repro/index.html, current build requested', requests)
+  #|        # Change one decimal digit, keeping valid JSON, labels and gray8 range.
+  #|        digit = reference.index(b',', reference.index(b'[', reference.index(b'"pixels"'))) - 1
+  #|        altered = bytearray(reference)
+  #|        altered[digit] += 1 if altered[digit] < 57 else -1
+  #|        assert abs(json.loads(altered)['cases'][0]['pixels'][0] - native['cases'][0]['pixels'][0]) == 1
+  #|        for response in (bytes(altered), reference + b' '):
+  #|            page.goto(origin + 'repro/index.html')
+  #|            expect(page.locator('#failure')).to_contain_text('native.json')
+  #|            expect(page.locator('#download')).to_be_disabled()
+  #|            expect(page.locator('#results tr')).to_have_count(0)
+  #|            page.screenshot(path=shots / 'reference-mismatch.png')
+  #|        response = reference
+  #|        page.locator('#failure a').click()
+  #|        restored = save(page, 'reference-recovered', 'js', ok)
+  #|        assert restored['reference']['pixels'] == native['cases'][0]['pixels']
+  #|        print('PASS rejected single-byte and whitespace changes to Native, recovered from cached error')
   #|    finally:
   #|        context.close()
   #|        httpd.shutdown()
@@ -454,14 +538,11 @@ let browser_check =
   #|
   #|def check_rendering(browser):
   #|    points = [(14,14,1), (40,40,4), (69,69,7), (80,80,8), (36,61,9)]
-  #|    changed = json.loads((site / 'repro/native.json').read_text())
-  #|    for x, y, delta in points:
-  #|        changed['cases'][0]['pixels'][96*y+x] += delta
   #|    for width, height, dpr in [(390,844,1), (720,450,2), (1440,900,1), (1920,1080,2)]:
   #|        page = browser.new_page(viewport=dict(width=width,height=height), device_scale_factor=dpr,
   #|                                has_touch=width == 390, service_workers='block')
   #|        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
-  #|        page.route(url + 'native.json', lambda r: r.fulfill(json=changed))
+  #|        perturb_backends(page, points)
   #|        page.goto(url)
   #|        expect(page.locator('#results tr[data-different=true]')).to_have_count(3)
   #|        for theme in ['light', 'dark']:
@@ -495,6 +576,7 @@ let browser_check =
   #|        }''', [base64.b64encode(png).decode(),points])
   #|        assert peaks == [32,128,224,255,255], (width,peaks)
   #|        report = save(page, f'peaks-{width}', 'wasm-gc', ok)
+  #|        assert report['reference']['pixels'] == native['cases'][0]['pixels']
   #|        for result in report['results'].values():
   #|            assert result['differentPixels'] == 5 and result['maxError'] == 9
   #|            assert result['rmse'] == math.sqrt(211/9216)
@@ -504,8 +586,8 @@ let browser_check =
   #|def check_startup(context):
   #|    page = context.new_page()
   #|    for name in ['app.js', 'engine.js']:
-  #|        page.route(url + name, lambda route: route.fulfill(status=404))
-  #|        with page.expect_response(url + name) as failed:
+  #|        page.route(asset(name), lambda route: route.fulfill(status=404))
+  #|        with page.expect_response(asset(name)) as failed:
   #|            page.goto(url)
   #|        assert failed.value.status == 404
   #|        feedback = page.locator('#failure:visible, [role=alert]:visible').first
@@ -513,22 +595,29 @@ let browser_check =
   #|        expect(page.locator('body')).to_contain_text(re.compile('刷新|重试|重新加载'), use_inner_text=True)
   #|        expect(page.locator('#download')).to_be_disabled()
   #|        page.screenshot(path=shots / f'{name}-404.png')
-  #|        page.unroute(url + name)
+  #|        page.unroute(asset(name))
   #|        page.locator('#failure a').click()
   #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|        expect(page.locator('#download')).to_be_enabled()
   #|    for key, wrong in [('phaseDeg',90), ('ppd',64), ('orientationDeg',45), ('frequencyCpd',4), ('contrast',0.8)]:
   #|        data = json.loads((site / 'repro/native.json').read_text())
   #|        data['cases'][0]['params'][key] = wrong
-  #|        page.route(url + 'native.json', lambda route: route.fulfill(json=data))
+  #|        page.route(asset('native.json'), lambda route: route.fulfill(json=data))
   #|        page.reload()
   #|        expect(page.locator('#failure:visible, [role=alert]:visible').first).to_be_visible()
   #|        expect(page.locator('#download')).to_be_disabled()
   #|        expect(page.locator('#results tr[data-status=ok]')).to_have_count(0)
   #|        expect(page.locator('#actual')).to_be_hidden()
-  #|        page.unroute(url + 'native.json')
+  #|        page.unroute(asset('native.json'))
+  #|    page.add_init_script('''const digest = crypto.subtle.digest.bind(crypto.subtle);
+  #|      crypto.subtle.digest = (algorithm, bytes) => bytes.byteLength === %d
+  #|        ? Promise.reject(new Error('Native hash unavailable')) : digest(algorithm, bytes);'''
+  #|        % (site / 'repro/native.json').stat().st_size)
+  #|    page.reload()
+  #|    expect(page.locator('#failure')).to_contain_text('native.json')
+  #|    expect(page.locator('#download')).to_be_disabled()
   #|    page.close()
-  #|    print('PASS module 404 feedback, recovery and mislabeled Native presets')
+  #|    print('PASS module 404 feedback, recovery, mislabeled Native presets and unavailable digest')
   #|
   #|def check_faults(context):
   #|    errors = []
@@ -539,8 +628,8 @@ let browser_check =
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|    # Hold the first GC request while newer inputs supersede it.
   #|    pending = []
-  #|    page.route(url + 'gabor-gc.wasm', lambda route: pending.append(route))
-  #|    with page.expect_request(url + 'gabor-gc.wasm'):
+  #|    page.route(asset('gabor-gc.wasm'), lambda route: pending.append(route))
+  #|    with page.expect_request(asset('gabor-gc.wasm')):
   #|        page.reload(wait_until='domcontentloaded')
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(2)
   #|    expect(page.locator('#download')).to_be_disabled()
@@ -564,19 +653,19 @@ let browser_check =
   #|    last = save(page, 'rapid', 'wasm-gc', ok)
   #|    assert last['input']['id'] == 'gabor-11'
   #|    assert all(v['pixels'] == native['cases'][11]['pixels'] for v in last['results'].values())
-  #|    page.unroute(url + 'gabor-gc.wasm')
-  #|    page.route(url + 'gabor.wasm', lambda route: route.fulfill(status=404))
+  #|    page.unroute(asset('gabor-gc.wasm'))
+  #|    page.route(asset('gabor.wasm'), lambda route: route.fulfill(status=404))
   #|    page.reload()
   #|    page.locator('input[value=wasm]').check()
   #|    expect(page.locator('#summary')).to_have_attribute('data-status', 'error')
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(2)
   #|    expect(page.locator('#diff')).to_be_hidden()
   #|    save(page, 'unavailable-file', 'wasm', dict(ok, wasm='error'))
-  #|    page.unroute(url + 'gabor.wasm')
+  #|    page.unroute(asset('gabor.wasm'))
   #|    # A finished download was enabled. Hold the retry until it is disabled.
   #|    retry = []
-  #|    page.route(url + 'gabor.wasm', lambda route: retry.append(route))
-  #|    with page.expect_request(url + 'gabor.wasm'):
+  #|    page.route(asset('gabor.wasm'), lambda route: retry.append(route))
+  #|    with page.expect_request(asset('gabor.wasm')):
   #|        page.locator('#rerun').press('Enter')
   #|    expect(page.locator('#summary')).to_have_attribute('data-status', 'loading')
   #|    expect(page.locator('#download')).to_be_disabled()
@@ -585,13 +674,13 @@ let browser_check =
   #|    expect(page.locator('#results tr[data-status=ok]')).to_have_count(3)
   #|    expect(page.locator('#actual')).to_be_visible()
   #|    save(page, 'retried', 'wasm', ok)
-  #|    page.unroute(url + 'gabor.wasm')
-  #|    page.route(url + 'native.json', lambda route: route.fulfill(status=404))
+  #|    page.unroute(asset('gabor.wasm'))
+  #|    page.route(asset('native.json'), lambda route: route.fulfill(status=404))
   #|    page.reload()
   #|    expect(page.locator('#failure')).to_be_visible()
   #|    expect(page.locator('#download')).to_be_disabled()
   #|    expect(page.locator('#native')).to_be_hidden()
-  #|    page.unroute(url + 'native.json')
+  #|    page.unroute(asset('native.json'))
   #|    page.add_init_script('globalThis.WebAssembly = undefined')
   #|    page.reload()
   #|    expect(page.locator('#results tr[data-status=unsupported]')).to_have_count(2)
@@ -660,15 +749,12 @@ let browser_check =
   #|            assert canvas(page, 'native') == report['reference']['pixels']
   #|            assert canvas(page, 'actual') == report['results'][backend]['pixels']
   #|            assert not any(canvas(page, 'diff'))
-  #|        changed = json.loads(json.dumps(native))
-  #|        changed['cases'][0]['pixels'][0] += 1
-  #|        changed['cases'][0]['pixels'][1] -= 9
-  #|        page.route(url + 'native.json', lambda route: route.fulfill(json=changed))
+  #|        perturb_backends(page, [(0,0,1), (1,0,-9)])
   #|        page.reload()
   #|        expect(page.locator('#results tr[data-different=true]')).to_have_count(3)
   #|        assert canvas(page, 'diff') == [32,255] + [0] * 9214
   #|        save(page, 'changed', 'js', ok)
-  #|        page.unroute(url + 'native.json')
+  #|        page.unroute(asset('engine.js'))
   #|        loaded = {urlsplit(url).path[len(prefix):] for _, url, _ in monitor.responses}
   #|        assert REPRO_FILES - {'repro/index.html'} <= loaded, loaded
   #|        monitor.assert_clean()

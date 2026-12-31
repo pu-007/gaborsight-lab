@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="light dark">
   <title>Gabor 跨平台复现 · GaborSight Lab</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="../ui-tokens.css">
-  <link rel="stylesheet" href="./repro.css">
+  <link rel="stylesheet" href="../ui-tokens.css?v=__LAB_COMMIT__">
+  <link rel="stylesheet" href="./repro.css?v=__LAB_COMMIT__">
 </head>
 <body>
   <header>
@@ -36,12 +36,12 @@
         <button id="download" disabled>下载 JSON</button>
       </div>
       <p id="summary" role="status">正在加载图板…</p>
-      <p id="failure" role="alert" hidden>启动脚本加载失败，请检查网络后刷新页面。<a href="./">刷新重试</a></p>
+      <p id="failure" role="alert" hidden>启动脚本加载失败，请检查网络后刷新页面。<a href="">刷新重试</a></p>
       <noscript>请开启 JavaScript 后刷新。</noscript>
     </main>
   </div>
   <script type="module">
-    import("./app.js").catch(() => {
+    import("./app.js?v=__LAB_COMMIT__").catch(() => {
       const summary = document.getElementById("summary");
       summary.dataset.status = "error";
       summary.textContent = "图板未启动";

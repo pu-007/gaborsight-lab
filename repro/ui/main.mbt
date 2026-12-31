@@ -123,6 +123,7 @@ fn start(
         scheduler.add(emit(Received(generation, backend, outcome)))
       }
       compute_frame(
+        panel.commit,
         backend.key(),
         sample.id,
         (pixels, ms) => receive(measure(sample.pixels, pixels, ms)),

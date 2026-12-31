@@ -33,14 +33,29 @@ function mismatch(message) {
   throw error;
 }
 
-async function fetchAsset(name) {
-  const response = await fetch(new URL(name, import.meta.url));
+// Relative URLs discard a module's query. Forward the site's build identifier
+// to each child, keeping the standalone adapter usable without a site stamp.
+function assetURL(name) {
+  const url = new URL(name, import.meta.url);
+  url.search = new URL(import.meta.url).search;
+  return url;
+}
+
+async function fetchAsset(name, options) {
+  const response = await fetch(assetURL(name), options);
   if (!response.ok) throw new Error(name + " HTTP " + response.status);
   return response;
 }
 
-export async function loadReference() {
-  const data = await (await fetchAsset("native.json")).json();
+export async function loadReference(expectedSha256) {
+  const response = await fetchAsset("native.json", {cache: "no-cache"});
+  const bytes = await response.arrayBuffer();
+  if (expectedSha256 !== undefined || new URL(import.meta.url).searchParams.has("v")) {
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    if (actual !== expectedSha256) mismatch("Native 参考文件与构建摘要不符。");
+  }
+  const data = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
   if (data?.schema !== 1 || data.scienceVersion !== "0.6.1" ||
       data.scienceSha256 !== scienceSha256 || data.command !== command ||
       !Array.isArray(data.cases) || data.cases.length !== labels.length) {
@@ -64,7 +79,7 @@ export async function loadReference() {
 }
 
 async function loadEngine(backend) {
-  if (backend === "js") return import("./gabor.js");
+  if (backend === "js") return import(assetURL("gabor.js"));
   if (backend !== "wasm" && backend !== "wasm-gc") throw new Error("Unknown backend");
 
   // Probe the runtime independently of the downloaded binary. A malformed
