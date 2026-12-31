@@ -1,0 +1,7 @@
+import {
+  "pu-007/gaborsight-repro" @repro,
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"

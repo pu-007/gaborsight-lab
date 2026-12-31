@@ -1,0 +1,121 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+/// Run from the Lab root after moon update. Requires RC3, a native C
+/// toolchain, sha256sum, unzip and diff. Copy only the four files in
+/// _build/repro/ to the site alongside the adapter and UI.
+let engine = "repro/engine"
+
+///|
+let output = "_build/repro"
+
+///|
+let science = "pu-007/gaborsight-science"
+
+///|
+let version = "0.6.1"
+
+///|
+/// Mooncakes result.metadata.checksum from:
+/// moon view pu-007/gaborsight-science@0.6.1 --json
+/// This identifies the released source ZIP, not the generated frames.
+let digest = "d6a63f908ab72ed85bbd9bf7fa32321c81e66c66c8a26d11174b011db6d270ed"
+
+///|
+async fn command(program : String, args : Array[String]) -> String {
+  let result = @process.run(
+    program,
+    args,
+    extra_env={ "MOON_WORK": "off" },
+    stdout=Collect,
+    accepted_exit_code=code => code == 0,
+  )
+  result.stdout_text()
+}
+
+///|
+async fn verify_science() -> Unit {
+  let tree = command("moon", ["-C", engine, "tree", "--json"])
+  guard @json.parse(tree)
+    is { "status": "success", "modules": Array(modules), .. } &&
+    modules.any(entry => {
+      entry
+      is {
+        "name": String(name),
+        "version": String(resolved),
+        "source": { "kind": "registry", .. },
+        ..
+      } &&
+      name == science &&
+      resolved == version
+    }) else {
+    fail("Expected \{science}@\{version} from Mooncakes")
+  }
+  // Resolve and extract before comparing, then build with --frozen.
+  ignore(
+    command("moon", [
+      "-C", engine, "check", "--target", "all", "--deny-warn", "--no-mbti",
+    ]),
+  )
+  let home = match @env.get_env_var("MOON_HOME") {
+    Some(path) => path
+    None => @env.get_env_var("HOME").unwrap() + "/.moon"
+  }
+  let zip = "\{home}/registry/cache/\{science}/\{version}.zip"
+  guard command("sha256sum", [zip]).has_prefix(digest + " ") else {
+    fail("Cached Science ZIP differs from the pinned Mooncakes checksum")
+  }
+  let extracted = @fs.tmpdir(prefix="gabor-repro-")
+  defer @fs.remove(extracted, recursive=true)
+  ignore(command("unzip", ["-q", zip, "-d", extracted]))
+  ignore(
+    command("diff", [
+      "-qr",
+      "--exclude=_build",
+      "\{engine}/.mooncakes/\{science}",
+      extracted,
+    ]),
+  )
+}
+
+///|
+fn main {
+  verify_science()
+  ignore(
+    command("moon", [
+      "-C", engine, "build", "--target", "all", "--release", "--deny-warn", "--frozen",
+    ]),
+  )
+  let build = engine + "/_build"
+  let cases = @json.parse(
+    command(build + "/native/release/build/cmd/reference/reference.exe", []),
+  )
+  let reference : Json = {
+    "schema": 1,
+    "scienceVersion": version,
+    "scienceSha256": digest,
+    "command": "moonx repro/engine/build.mbtx",
+    "cases": cases,
+  }
+  @fs.mkdir(output, recursive=true, allow_existing=true)
+  for
+    (target, file, asset) in [
+      ("js", "gabor.js", "gabor.js"),
+      ("wasm", "gabor.wasm", "gabor.wasm"),
+      ("wasm-gc", "gabor.wasm", "gabor-gc.wasm"),
+    ] {
+    let binary = @fs.read_binary(
+      "\{build}/\{target}/release/build/cmd/gabor/\{file}",
+    )
+    @fs.write_binary("\{output}/\{asset}", binary)
+  }
+  @fs.write_text(output + "/native.json", reference.stringify() + "\n")
+  println("Built \{output} with \{science}@\{version} (ZIP SHA-256 \{digest})")
+}
