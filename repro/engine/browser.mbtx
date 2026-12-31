@@ -1,0 +1,98 @@
+----
+import {
+  "moonbitlang/core/async/process",
+}
+----
+
+///|
+/// After build.mbtx, run from the Lab root with Linux Playwright installed.
+/// Serve only the built assets and adapter via a synthetic Pages subpath.
+let probe =
+  #|import json, sys
+  #|from pathlib import Path
+  #|sys.path.insert(0, 'tests')
+  #|from browser import headless_browser
+  #|
+  #|assets = Path('_build/repro')
+  #|reference = json.loads((assets / 'native.json').read_text())
+  #|backends = {'js':'gabor.js', 'wasm':'gabor.wasm', 'wasm-gc':'gabor-gc.wasm'}
+  #|prefix = 'http://127.0.0.1/gaborsight-lab/repro/'
+  #|
+  #|def serve(route):
+  #|    url = route.request.url
+  #|    if url == prefix:
+  #|        return route.fulfill(content_type='text/html', body='<!doctype html>')
+  #|    name = url.removeprefix(prefix)
+  #|    if name == 'engine.js':
+  #|        return route.fulfill(path='repro/engine.js')
+  #|    if name == 'native.json':
+  #|        return route.fulfill(json=reference)
+  #|    if name in backends.values():
+  #|        return route.fulfill(path=assets / name)
+  #|    route.abort()
+  #|
+  #|with headless_browser() as browser:
+  #|    print('Linux headless Chromium', browser.version)
+  #|    page = browser.new_page()
+  #|    page.route('**/*', serve)
+  #|    page.goto(prefix)
+  #|    errors = []
+  #|    page.on('pageerror', lambda error: errors.append(str(error)))
+  #|    check = '''async backend => {
+  #|        const {loadReference, runBackend} = await import('./engine.js');
+  #|        const {cases} = await loadReference();
+  #|        const frames = await Promise.all(cases.map(c => runBackend(backend, c.id)));
+  #|        let count = 0, mismatches = 0, maxError = 0;
+  #|        for (const [i, {pixels, elapsedMs}] of frames.entries()) {
+  #|            if (!(pixels instanceof Uint8Array) || pixels.length !== cases[i].pixels.length ||
+  #|                !Number.isFinite(elapsedMs) || elapsedMs < 0) throw Error('Bad result');
+  #|            for (const [j, value] of pixels.entries()) {
+  #|                const delta = Math.abs(value - cases[i].pixels[j]);
+  #|                count++;
+  #|                if (delta) mismatches++;
+  #|                maxError = Math.max(maxError, delta);
+  #|            }
+  #|        }
+  #|        return [count, mismatches, maxError];
+  #|    }'''
+  #|    for changed in (0, 1):
+  #|        reference['cases'][0]['pixels'][0] += changed
+  #|        for backend in backends:
+  #|            result = page.evaluate(check, backend)
+  #|            print(backend, 'samples, mismatches, maxError', result)
+  #|            assert result == [12 * 96 * 96, changed, changed]
+  #|    assert not errors, errors
+  #|    attempt = '''async backend => {
+  #|        const {runBackend} = await import('./engine.js');
+  #|        try { await runBackend(backend, 'gabor-0'); return 'ok'; }
+  #|        catch (error) { return error.code === 'UNSUPPORTED' ? 'unsupported' : 'error'; }
+  #|    }'''
+  #|    for backend, name in backends.items():
+  #|        page.reload()
+  #|        page.route(prefix + name, lambda route: route.abort())
+  #|        assert page.evaluate(attempt, backend) == 'error'
+  #|        page.unroute(prefix + name)
+  #|    page.reload()
+  #|    page.route(prefix + 'gabor-gc.wasm', lambda route: route.fulfill(body=b'bad wasm'))
+  #|    assert page.evaluate(attempt, 'wasm-gc') == 'error'
+  #|    page.unroute(prefix + 'gabor-gc.wasm')
+  #|    assert page.evaluate(attempt, 'wasm-gc') == 'ok'
+  #|    page.reload()
+  #|    page.evaluate('WebAssembly.validate = () => false')
+  #|    assert page.evaluate(attempt, 'wasm-gc') == 'unsupported'
+  #|    assert page.evaluate(attempt, 'wasm') == 'ok'
+  #|    page.reload()
+  #|    page.evaluate('globalThis.WebAssembly = undefined')
+  #|    assert page.evaluate(attempt, 'wasm') == 'unsupported'
+  #|    assert page.evaluate(attempt, 'wasm-gc') == 'unsupported'
+  #|    assert page.evaluate(attempt, 'js') == 'ok'
+  #|    print('Disconnected assets, corrupt GC binary, retry, missing GC and missing WebAssembly passed')
+
+///|
+fn main {
+  ignore(
+    @process.run("python", ["-B", "-c", probe], accepted_exit_code=code => {
+      code == 0
+    }),
+  )
+}

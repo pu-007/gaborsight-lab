@@ -1,0 +1,9 @@
+import {
+  "pu-007/gaborsight-science/gabor",
+  "pu-007/gaborsight-science/photometry",
+  "pu-007/gaborsight-science/quantization",
+}
+
+import {
+  "pu-007/gaborsight-repro" @repro,
+} for "test"

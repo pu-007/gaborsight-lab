@@ -1,0 +1,11 @@
+import {
+  "pu-007/gaborsight-repro" @repro,
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js+wasm+wasm-gc"
+
+options(
+  link: { "js": { "format": "esm" } },
+)
