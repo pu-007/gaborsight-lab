@@ -10,7 +10,7 @@
   公开 GitHub Pages 静态站点分发编译后的 JS，因此站点输出附带
   `third-party/rabbita-LICENSE.txt`（Apache-2.0 全文，源文件 `docs/licenses/Apache-2.0.txt`）
   和 `THIRD-PARTY.md` 声明。
-- **Science `0.6.0`**：同一作者的 MIT MoonBit 库，由 Mooncakes 注册表解析；
+- **Science `0.6.1`**：同一作者的 MIT MoonBit 库，由 Mooncakes 注册表解析；
   `scripts/science-stamp.mbtx` 核对版本与 ZIP SHA-256。Lab 不复制 Science 公式
   或阶梯实现，只调用公开接口（包括 `photometry.contrast_sensitivity`）。公开静态
   站点输出附带 `third-party/science-LICENSE.txt`（MIT 文本副本）。

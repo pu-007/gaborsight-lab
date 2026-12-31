@@ -182,8 +182,22 @@ fn training_checkpoint_with(
         None => default_config_for(Single, storage.slot)
       }
       if uses_science_session(storage.build) {
+        let initial = single_session_initial(storage.slot, config=cfg)
+        // The original 0.3/0.4 single-target serializer had no step_domain.
+        // Start the replay in that exact shape so every before/after snapshot
+        // still has to match, including the original geometric multipliers.
+        let initial = if (
+            storage.build == science_030_build ||
+            storage.build == science_040_build
+          ) &&
+          trial_session_config(trial) is Some({ step_domain: None, .. }) {
+          let geometric = { ..cfg.staircase_record(), step_domain: None, }
+          { ..initial, session: Some(new_session_record(geometric)), }
+        } else {
+          initial
+        }
         (
-          single_session_initial(storage.slot, config=cfg),
+          initial,
           (id, state) => {
             Some(
               single_plan(

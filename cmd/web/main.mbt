@@ -131,15 +131,7 @@ fn lab(
     }
     _ => false
   }
-  let has_legacy_050 = match storage {
-    Some(store) if store.build != science_050_build => {
-      let previous : TrialStorage = { ..store, build: science_050_build, }
-      previous.key() != store.key() &&
-      previous.key() != store.legacy_key() &&
-      !read_trial_checkpoint(previous.key()).is_empty()
-    }
-    _ => false
-  }
+  let previous_links = storage.map(legacy_registry_links).unwrap_or([])
   let has_legacy_single_source = match storage {
     Some(store) if store.mode == SingleTarget &&
       store.build == training_source_build =>
@@ -543,19 +535,23 @@ fn lab(
                   "恢复预演 · 会话 " + storage.slot.name()
                 },
               ),
-              @html.div(class="tools", [
-                // A new document must read the selected slot and recalibrate.
-                @html.a(
-                  href=storage.mode.href(SessionA),
-                  escape=true,
-                  "会话 a",
-                ),
-                @html.a(
-                  href=storage.mode.href(SessionB),
-                  escape=true,
-                  "会话 b",
-                ),
-              ]),
+              @html.div(
+                class="tools",
+                [
+                  // A new document must read the selected slot and recalibrate.
+                  @html.a(
+                    href=storage.mode.href(SessionA),
+                    escape=true,
+                    "会话 a",
+                  ),
+                  @html.a(
+                    href=storage.mode.href(SessionB),
+                    escape=true,
+                    "会话 b",
+                  ),
+                  ..previous_links,
+                ],
+              ),
               ..if has_legacy {
                 [
                   @html.a(
@@ -598,18 +594,6 @@ fn lab(
                       "&history=registry-040",
                     escape=true,
                     "查看 0.4.0 旧会话",
-                  ),
-                ]
-              } else {
-                []
-              },
-              ..if has_legacy_050 {
-                [
-                  @html.a(
-                    href=storage.mode.href(storage.slot) +
-                      "&history=registry-050",
-                    escape=true,
-                    "查看 0.5.0 旧会话",
                   ),
                 ]
               } else {
@@ -664,6 +648,11 @@ fn main {
     let slot = if query_value("session") == "b" { SessionB } else { SessionA }
     let history = query_value("history")
     let legacy = history == "legacy"
+    let previous_build = match history {
+      "registry-050" => Some(science_050_build)
+      "registry-060" => Some(science_060_build)
+      _ => None
+    }
     let mode = query_value("mode")
     if query_value("configure") == "1" && history.is_empty() {
       match ExperimentKind::from_query(mode, query_value("protocol")) {
@@ -692,8 +681,8 @@ fn main {
         if history == "registry-040" {
           return legacy_history(single_storage(slot, science_040_build))
         }
-        if history == "registry-050" {
-          return legacy_history(single_storage(slot, science_050_build))
+        if previous_build is Some(build) {
+          return legacy_registry_history(SingleTarget, slot, build)
         }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true)
@@ -703,11 +692,8 @@ fn main {
         Some(single_training(slot, build, config~))
       }
       "clear-full" => {
-        if history == "registry-050" {
-          return legacy_history({
-            ..single_storage(slot, science_050_build),
-            mode: ClearFullImage,
-          })
+        if previous_build is Some(build) {
+          return legacy_registry_history(ClearFullImage, slot, build)
         }
         let (config, notice) = resolve_config_for_training(ClearFull, slot)
         config_notice = notice.unwrap_or("")
@@ -739,11 +725,8 @@ fn main {
             mode: ClearImage,
           })
         }
-        if history == "registry-050" {
-          return legacy_history({
-            ..single_storage(slot, science_050_build),
-            mode: ClearImage,
-          })
+        if previous_build is Some(build) {
+          return legacy_registry_history(ClearImage, slot, build)
         }
         let training = clear_training(slot)
         return lab(training?, clear_requested=true)
@@ -776,10 +759,8 @@ fn main {
             triplet_storage(protocol, slot, build=science_040_build),
           )
         }
-        if history == "registry-050" {
-          return legacy_history(
-            triplet_storage(protocol, slot, build=science_050_build),
-          )
+        if previous_build is Some(build) {
+          return legacy_registry_history(Triplet(protocol), slot, build)
         }
         let config = if protocol.is_full() {
           let (cfg, notice) = resolve_config_for_training(
@@ -811,8 +792,8 @@ fn main {
         if history == "registry-040" {
           return legacy_history(moving_storage(slot, science_040_build))
         }
-        if history == "registry-050" {
-          return legacy_history(moving_storage(slot, science_050_build))
+        if previous_build is Some(build) {
+          return legacy_registry_history(MovingGabor, slot, build)
         }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, moving_requested=true)
@@ -828,8 +809,8 @@ fn main {
         if history == "registry-040" {
           return legacy_history(crowding_storage(slot, science_040_build))
         }
-        if history == "registry-050" {
-          return legacy_history(crowding_storage(slot, science_050_build))
+        if previous_build is Some(build) {
+          return legacy_registry_history(Crowding, slot, build)
         }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, crowding_requested=true)
@@ -842,10 +823,8 @@ fn main {
         )
       }
       "crowding-direction" => {
-        if history == "registry-050" {
-          return legacy_history(
-            crowding_direction_storage(slot, science_050_build),
-          )
+        if previous_build is Some(build) {
+          return legacy_registry_history(CrowdingDirection, slot, build)
         }
         guard installed_science() is Some(build) else {
           return lab(source_pending=true, crowding_direction_requested=true)

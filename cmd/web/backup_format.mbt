@@ -116,10 +116,7 @@ fn backup_build_known(build : ScienceBuild) -> Bool {
   build == triplet_legacy_build ||
   build == training_source_build ||
   build == science_020_build ||
-  build == science_030_build ||
-  build == science_040_build ||
-  build == science_050_build ||
-  build == science_060_build
+  uses_science_session(build)
 }
 
 ///|
@@ -130,7 +127,7 @@ fn backup_build_supported(mode : TrainingMode, build : ScienceBuild) -> Bool {
       if protocol.is_full() {
         supports_adaptive_sessions(build)
       } else {
-        backup_build_known(build)
+        build != single_legacy_build && backup_build_known(build)
       }
     ClearImage => clear_build_supported(build)
     ClearFullImage => supports_adaptive_sessions(build)
@@ -358,7 +355,7 @@ fn backup_expected_result_json(slot : SessionSlot, trial : Trial) -> Json {
 fn backup_check_result_against(
   expected : Json,
   actual : Json,
-  require_contrast~ : Bool,
+  build : ScienceBuild,
 ) -> String? {
   guard backup_json_object(expected) is Some(expected_map) else {
     return Some("expected result is not an object")
@@ -378,7 +375,19 @@ fn backup_check_result_against(
   let has_any_contrast = contrast_keys
     .iter()
     .any(key => actual_map.contains(key))
+  // 0.6.0 also re-exported earlier checkpoints. Only the conversion
+  // attribution may differ. All values still have to match the replay.
+  let require_contrast = build == science_060_build ||
+    build == science_061_build
   for (key, value) in actual_map {
+    if key == "contrast_sensitivity_source" &&
+      build != science_061_build &&
+      value
+      is Json::String(
+        "pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity",
+      ) {
+      continue
+    }
     match expected_map.get(key) {
       Some(want) =>
         if !backup_json_close(want, value) {
@@ -388,7 +397,7 @@ fn backup_check_result_against(
     }
   }
   for (key, _) in expected_map {
-    if !actual_map.contains(key) && key != "staircase_config" {
+    if !actual_map.contains(key) {
       let optional_legacy_contrast = !require_contrast &&
         !has_any_contrast &&
         contrast_keys.contains(key)

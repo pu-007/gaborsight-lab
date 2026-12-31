@@ -13,9 +13,9 @@ from pathlib import Path
 from full_mode_reference import estimate_from_sim, simulate
 
 SCIENCE_CURRENT = {
-    'version': '0.6.0',
+    'version': '0.6.1',
     'kind': 'registry',
-    'sha256': '3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc',
+    'sha256': 'd6a63f908ab72ed85bbd9bf7fa32321c81e66c66c8a26d11174b011db6d270ed',
 }
 SCIENCE_020_SHA = '303d302d0f223dbb4fcb281a8a37b4fec3660b8e5371053ef3f9a33703cde689'
 ARCHIVE_INDEX_KEY = 'gabor-sight:history:index:v1'

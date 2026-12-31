@@ -771,7 +771,7 @@ def main():
     options = parser.parse_args()
     STAMP = json.loads(options.stamp.read_text())
     assert set(STAMP) == {'version', 'kind', 'sha256'}, STAMP
-    assert STAMP['version'] == '0.6.0', STAMP
+    assert STAMP['version'] == '0.6.1', STAMP
     for directory in options.directory:
         width, height, dpr = map(
             int, directory.name.replace('-dpr', 'x').split('x'))

@@ -1,7 +1,7 @@
 ///|
 /// Lab version displayed in the public application. The static site build also
 /// records the deployed commit and Science package identity in build-info.js.
-let compiled_lab_version : String = "0.6.0"
+let compiled_lab_version : String = "0.6.1"
 
 ///|
 let lab_repository_url : String = "https://github.com/pu-007/gaborsight-lab"

@@ -378,7 +378,8 @@ fn backup_validate_entry(
         artifact.version != "0.3.0" &&
         artifact.version != "0.4.0" &&
         artifact.version != "0.5.0" &&
-        artifact.version != "0.6.0"
+        artifact.version != "0.6.0" &&
+        artifact.version != "0.6.1"
       None => false
     }
     if future_version {
@@ -410,15 +411,17 @@ fn backup_validate_entry(
     )
   }
   let trial = decoded.trial
+  if entry is Some(map) &&
+    map.get("storage_key") is Some(claimed) &&
+    claimed != @json.to_json(storage.key()) {
+    return BackupRejected(
+      false, "corrupt_storage_key", "原存储键与检查点来源、槽位或配置不一致。",
+    )
+  }
   let expected_result = backup_expected_result_json(decoded.slot, trial)
   match wrapper_result {
     Some(actual) =>
-      match
-        backup_check_result_against(
-          expected_result,
-          actual,
-          require_contrast=build == science_060_build,
-        ) {
+      match backup_check_result_against(expected_result, actual, build) {
         Some(detail) => return BackupRejected(false, "result_mismatch", detail)
         None => ()
       }
@@ -462,6 +465,13 @@ fn backup_validate_entry(
   let config_json : Json? = match trial_session_config(trial) {
     Some(config) => Some(@json.to_json(config))
     None => None
+  }
+  if entry is Some(map) &&
+    map.get("config") is Some(claimed) &&
+    !backup_json_close(config_json.unwrap_or(Json::null()), claimed) {
+    return BackupRejected(
+      false, "corrupt_config", "阶梯配置与检查点不一致。",
+    )
   }
   BackupAccepted({
     record_id: backup_record_id(canonical_json),

@@ -21,7 +21,7 @@ def applicable(kind, protocol):
     )
 
 
-def expected(kind, protocol, threshold, version='0.6.0'):
+def expected(kind, protocol, threshold, version='0.6.1'):
     source = (
         f'pu-007/gaborsight-science@{version}/'
         'photometry.contrast_sensitivity'
@@ -74,7 +74,7 @@ def close(a, b, tol=2e-12):
         abs(float(a) - float(b)) <= tol * max(1.0, abs(float(b)))
 
 
-def assert_result(result, kind, protocol, version='0.6.0'):
+def assert_result(result, kind, protocol, version='0.6.1'):
     expected_fields = expected(kind, protocol, result.get('threshold'), version)
     for key, value in expected_fields.items():
         actual = result.get(key, '<missing>')
@@ -84,7 +84,7 @@ def assert_result(result, kind, protocol, version='0.6.0'):
             assert actual == value, (key, actual, value)
 
 
-def assert_csv_row(row, kind, protocol, threshold, version='0.6.0'):
+def assert_csv_row(row, kind, protocol, threshold, version='0.6.1'):
     expected_fields = expected(kind, protocol, threshold, version)
     for key in CONTRAST_COLUMNS:
         value = expected_fields[key]

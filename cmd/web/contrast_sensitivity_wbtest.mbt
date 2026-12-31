@@ -34,7 +34,7 @@ fn cs_full_triplet(
 ) -> Trial {
   let initial = triplet_session_initial(protocol, SessionA)
   let fresh = trial_state(
-    triplet_plan(protocol, 1, initial, build=science_060_build),
+    triplet_plan(protocol, 1, initial, build=science_061_build),
     staircase=initial,
     frequency_cpd=6,
   )
@@ -48,7 +48,7 @@ fn cs_full_triplet(
 ///|
 test "contrast sensitivity converts only single and unflanked detection thresholds" {
   let seven = [true, true, true, false, true, true, true]
-  let single = single_training(SessionA, science_060_build)
+  let single = single_training(SessionA, science_061_build)
   let single_fresh = contrast_sensitivity_for_trial(single.fresh)
   assert_true(single_fresh.applicable)
   assert_true(single_fresh.value is None)
@@ -81,7 +81,7 @@ test "contrast sensitivity converts only single and unflanked detection threshol
 
   let demo_initial = triplet_initial(UnflankedControl, SessionA)
   let demo_trial = trial_state(
-    triplet_plan(UnflankedControl, 1, demo_initial, build=science_060_build),
+    triplet_plan(UnflankedControl, 1, demo_initial, build=science_061_build),
     staircase=demo_initial,
     frequency_cpd=6,
   )
@@ -92,9 +92,9 @@ test "contrast sensitivity converts only single and unflanked detection threshol
   let center = cs_full_triplet(CenterContrastFull, seven)
   let spacing = cs_full_triplet(FlankerSpacingFull, seven)
   let clear = clear_full_training(SessionA).unwrap()
-  let moving = moving_training(SessionA, science_060_build)
-  let crowding = crowding_training(SessionA, science_060_build)
-  let direction = crowding_direction_training(SessionA, science_060_build)
+  let moving = moving_training(SessionA, science_061_build)
+  let crowding = crowding_training(SessionA, science_061_build)
+  let direction = crowding_direction_training(SessionA, science_061_build)
   let cases : Array[(String, Trial)] = [
     ("center", center),
     ("spacing", spacing),
@@ -136,7 +136,7 @@ test "contrast sensitivity maps invalid and overflowing thresholds explicitly" {
 ///|
 test "contrast sensitivity export preserves source, unit, reasons and threshold" {
   let seven = [true, true, true, false, true, true, true]
-  let single = single_training(SessionA, science_060_build)
+  let single = single_training(SessionA, science_061_build)
   let trial = cs_play(single.fresh, seven, single.advance)
   let threshold = session_estimate(trial).unwrap().threshold.unwrap()
   let parsed : Json = @json.parse(session_json(SessionA, trial)) catch {
@@ -160,7 +160,7 @@ test "contrast sensitivity export preserves source, unit, reasons and threshold"
       assert_true((value - 1.0 / threshold).abs() < 1.0e-12)
       assert_eq(unit, "contrast_sensitivity")
       assert_eq(
-        source, "pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity",
+        source, "pu-007/gaborsight-science@0.6.1/photometry.contrast_sensitivity",
       )
       assert_eq(reason, "estimated")
     }
@@ -178,7 +178,7 @@ test "contrast sensitivity export preserves source, unit, reasons and threshold"
   assert_eq(cells[cells.length() - 3], "contrast_sensitivity")
   assert_eq(
     cells[cells.length() - 2],
-    "pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity",
+    "pu-007/gaborsight-science@0.6.1/photometry.contrast_sensitivity",
   )
   assert_eq(cells[cells.length() - 1], "estimated")
   let csv_value : Double = @string.parse_double(cells[cells.length() - 4][:]) catch {
@@ -203,7 +203,7 @@ test "contrast sensitivity export preserves source, unit, reasons and threshold"
   assert_eq(spacing_cells[spacing_cells.length() - 3], "contrast_sensitivity")
   assert_eq(
     spacing_cells[spacing_cells.length() - 2],
-    "pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity",
+    "pu-007/gaborsight-science@0.6.1/photometry.contrast_sensitivity",
   )
   assert_eq(
     spacing_cells[spacing_cells.length() - 1],
@@ -239,10 +239,10 @@ test "old Science 0.5.0 records stay read-only and keep their source" {
   assert_eq(derived.reason, "estimated")
   assert_true(derived.value is Some(_))
 
-  let current_training = single_training(SessionA, science_060_build)
+  let current_training = single_training(SessionA, science_061_build)
   let current_source = history_source_for_storage(current_training.storage)
   assert_false(current_source.legacy)
-  assert_true(current_source.key.contains(":registry:3d93a390"))
+  assert_true(current_source.key.contains(":registry:d6a63f90"))
   let mut saw_050 = false
   let mut saw_060 = false
   for source in history_known_sources() {
@@ -250,6 +250,7 @@ test "old Science 0.5.0 records stay read-only and keep their source" {
       saw_050 = true
     }
     if source.key.contains(":registry:3d93a390") {
+      assert_true(source.legacy)
       saw_060 = true
     }
   }

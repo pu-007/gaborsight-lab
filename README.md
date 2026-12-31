@@ -2,7 +2,7 @@
 
 [在线体验](https://pu-007.github.io/gaborsight-lab/) · [视觉科学画廊](https://pu-007.github.io/gaborsight-lab/gallery/) · [运行源码](#本地运行)
 
-[![Lab CI](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml) [![Lab quality](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml) [![Lab Pages](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml) [![Mooncakes](https://img.shields.io/badge/Mooncakes-0.6.0-155d52)](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Lab CI](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/ci.yml) [![Lab quality](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/quality.yml) [![Lab Pages](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/pu-007/gaborsight-lab/actions/workflows/pages.yml) [![Mooncakes](https://img.shields.io/badge/Mooncakes-0.6.1-155d52)](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.1) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 用两个时段做一次视觉辨别练习，看看每次作答怎样改变下一题的难度。GaborSight Lab 用 MoonBit 和 [Rabbita](https://mooncakes.io/docs/moonbit-community/rabbita) 构建，科学计算来自 GaborSight Science。
 
@@ -45,7 +45,7 @@
 
 使用 [MoonBit](https://www.moonbitlang.com/download)（已验证 `moon 0.1.20261218`、`moonc v1.0.0-rc3`）、Node.js 和 Python 3。
 
-[Mooncakes 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.0)的版本和依赖见 [moon.mod](moon.mod)。已解压源码时，直接在含 `moon.mod` 和 `index.html` 的目录构建。要体验开发主线，先克隆仓库。
+[Mooncakes 源码包](https://mooncakes.io/docs/pu-007/gaborsight-lab@0.6.1)的版本和依赖见 [moon.mod](moon.mod)。已解压源码时，直接在含 `moon.mod` 和 `index.html` 的目录构建。要体验开发主线，先克隆仓库。
 
 ```sh
 git clone https://github.com/pu-007/gaborsight-lab.git
@@ -63,7 +63,7 @@ moon build
 python3 -m http.server 4178 --bind 127.0.0.1
 ```
 
-打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science `0.6.0` 和 Rabbita `0.18.0`；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0` 与 `0.5.0` 会话保留只读查看入口（0.3.0 之前不含移图与拥挤模式）。
+打开 <http://127.0.0.1:4178/>。修改 `.mbt` 后重新运行 `moon build` 并刷新。构建从 Mooncakes 解析 Science `0.6.1` 和 Rabbita `0.18.0`；`cmd/web/science_stamp.mbt` 记录经核验的依赖版本、解析方式和 ZIP 摘要。旧 `0.1.0`、`0.2.0`、`0.3.0`、`0.4.0`、`0.5.0` 与 `0.6.0` 会话保留只读查看入口（0.3.0 之前不含移图与拥挤模式）。
 
 在 Linux 或 WSL 的 Python 虚拟环境中安装 `playwright==1.66.0` 和 Chromium，运行 `python -B tests/preview.py`。浏览器测试使用独立的无头上下文，`CHROMIUM_PATH` 可指定 Linux Chromium。完整复算和质量矩阵需先[核对注册表来源戳](docs/testing.md#注册表构建与五模式验收)。Windows 已验证 RC3 格式、构建和单测，macOS 待验证。[质量矩阵](docs/quality-matrix.md) · [贡献与验证入口](docs/contributing.md)
 
@@ -73,7 +73,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 ## 单图训练
 
-单图训练按时间顺序显示两个时段，用 `1` / `2` 选择出现 Gabor 的时段。每道题可以因失焦、迟帧、超时或页面重启留下多次尝试，只有有效回答才更新阶梯；阈值取所用反转水平的几何均值，至少需要 2 次反转，缺失时保留具体原因（如 `no_valid_responses`、`user_stopped`、`insufficient_reversals`）。当前依赖调用已发布 Science `0.6.0` 的公开 `staircase.Session` 与 `photometry.contrast_sensitivity`（仅为单图检测与三图无侧翼对照展示/导出 1/C 对比敏感度，不表示视力或临床结果）。键盘路径、中断恢复与下载复算见[单图键盘操作](docs/training.md#单图键盘操作)、[恢复记录](docs/application.md#单图恢复记录)与[复跑与下载复算](docs/testing.md#复跑与下载复算)。
+单图训练按时间顺序显示两个时段，用 `1` / `2` 选择出现 Gabor 的时段。每道题可以因失焦、迟帧、超时或页面重启留下多次尝试，只有有效回答才更新阶梯；阈值取所用反转水平的几何均值，至少需要 2 次反转，缺失时保留具体原因（如 `no_valid_responses`、`user_stopped`、`insufficient_reversals`）。当前依赖调用已发布 Science `0.6.1` 的公开 `staircase.Session` 与 `photometry.contrast_sensitivity`（仅为单图检测与三图无侧翼对照展示/导出 1/C 对比敏感度，不表示视力或临床结果）。键盘路径、中断恢复与下载复算见[单图键盘操作](docs/training.md#单图键盘操作)、[恢复记录](docs/application.md#单图恢复记录)与[复跑与下载复算](docs/testing.md#复跑与下载复算)。
 
 ## 三图与清晰图像的完整实验模式
 
@@ -81,7 +81,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 
 ## 移图与拥挤演示
 
-移图在单时段呈现三个 Gabor：两个参考固定在偏移轴的垂直方向，中心视标向四个方向之一偏移；拥挤在两时段各呈现 5×5 Tumbling E 阵列，中心格仅在目标时段有 Tumbling E。方向识别使用独立 4AFC 协议、独立存储键和独立导出。三者均支持练习、会话历史、失焦/超时/重载恢复和 JSON/CSV 下载；条件、布局和帧渲染调用 Science `0.6.0` 的 `moving_gabor` 与 `crowding` 公开接口。操作映射与回归见[移图与拥挤回归](docs/testing.md#移图与拥挤回归)。
+移图在单时段呈现三个 Gabor：两个参考固定在偏移轴的垂直方向，中心视标向四个方向之一偏移；拥挤在两时段各呈现 5×5 Tumbling E 阵列，中心格仅在目标时段有 Tumbling E。方向识别使用独立 4AFC 协议、独立存储键和独立导出。三者均支持练习、会话历史、失焦/超时/重载恢复和 JSON/CSV 下载；条件、布局和帧渲染调用 Science `0.6.1` 的 `moving_gabor` 与 `crowding` 公开接口。操作映射与回归见[移图与拥挤回归](docs/testing.md#移图与拥挤回归)。
 
 ## 实验配置、历史中心与本地备份
 
@@ -92,7 +92,7 @@ python3 -m http.server 4178 --bind 127.0.0.1
 | 层 | 位置 | 实现/工具 | 职责 |
 |---|---|---|---|
 | 生产应用 | `cmd/web/*.mbt` → `web.js` | MoonBit + Rabbita 0.18.0 | 配置快照、校准流程、阶段与消息状态机、练习/正式隔离、恢复、历史和导出 |
-| 科学计算 | 已发布 `pu-007/gaborsight-science@0.6.0` | MoonBit（native / JavaScript / Wasm / Wasm GC 共用源码） | 显示几何、刺激帧、试次计划、阶梯动作与阈值估计、对比敏感度 |
+| 科学计算 | 已发布 `pu-007/gaborsight-science@0.6.1` | MoonBit（native / JavaScript / Wasm / Wasm GC 共用源码） | 显示几何、刺激帧、试次计划、阶梯动作与阈值估计、对比敏感度 |
 | 独立参考与下载复算 | `tests/*reference.py`、`tests/recompute*.mbtx` | 独立 Python 实现与 MoonBit 脚本 | 不共享产品实现，复算实际下载的 JSON/CSV 并拒绝篡改 |
 | 浏览器回归 | `tests/*.py` | Python Playwright + Linux 无头 Chromium | 真实键盘/焦点、触屏模拟、下载、恢复与视觉检查 |
 

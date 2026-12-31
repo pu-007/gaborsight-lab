@@ -71,14 +71,14 @@ def load_json(path):
     return json.loads(Path(path).read_text())
 
 
-def verify_backup_structure(document, expected_records=None):
+def verify_backup_structure(document, expected_records=None, *, app_version='0.6.1'):
     assert isinstance(document, dict), 'backup must be an object'
     assert_equal(document.get('format'), 'gabor-sight-backup', 'format')
     assert_equal(document.get('backup_version'), 1, 'backup_version')
     assert isinstance(document.get('created_at'), str) and document['created_at'], (
         'created_at missing'
     )
-    assert_equal(document.get('app_version'), '0.6.0', 'app_version')
+    assert_equal(document.get('app_version'), app_version, 'app_version')
     records = document.get('records')
     assert isinstance(records, list), 'records must be an array'
     if expected_records is not None:
@@ -150,7 +150,7 @@ def verify_single_reexport(export_path, original_record=None):
                  'used_reversal_count')
     assert_json_close(result.get('staircase_config'), SINGLE_CONFIG,
                       'staircase_config')
-    assert_result(result, 'single', 'single_target_2ifc', '0.6.0')
+    assert_result(result, 'single', 'single_target_2ifc', '0.6.1')
     if original_record is not None:
         assert_json_close(checkpoint, original_record.get('checkpoint'),
                           'roundtrip.checkpoint')
@@ -201,13 +201,13 @@ def verify_legacy_reexport(export_path, original_fixture_path, expected_protocol
         if key not in CONTRAST_COLUMNS
     }
     assert_json_close(current_result, original_result, 'legacy.result')
-    assert_result(obj.get('result'), 'single', 'single_target_2ifc', '0.6.0')
+    assert_result(obj.get('result'), 'single', 'single_target_2ifc', '0.6.1')
     return obj
 
 
 def verify_partial_corrupt_fixture(path):
     document = load_json(path)
-    records = verify_backup_structure(document, expected_records=3)
+    records = verify_backup_structure(document, expected_records=3, app_version='0.6.0')
     valid_threshold = records[0]['result']['threshold']
     assert_close(valid_threshold, 0.28284271247461906, 'valid threshold')
     assert_close(records[1]['result']['threshold'], 0.5, 'tampered threshold')
@@ -220,7 +220,7 @@ def verify_partial_corrupt_fixture(path):
 
 def verify_current_fixture(path):
     document = load_json(path)
-    records = verify_backup_structure(document, expected_records=2)
+    records = verify_backup_structure(document, expected_records=2, app_version='0.6.0')
     single = records[0]
     assert_equal(single.get('protocol'), 'single_target_2ifc', 'single protocol')
     assert_close(single['result']['threshold'], math.sqrt(0.2 * 0.4),

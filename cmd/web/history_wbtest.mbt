@@ -40,7 +40,7 @@ fn history_single_record(
   slot : SessionSlot,
   responses : Array[Bool],
 ) -> (TrialStorage, Trial, String) {
-  let training = single_training(slot, science_060_build)
+  let training = single_training(slot, science_061_build)
   let trial = history_play_with_cal(
     training.fresh,
     responses,
@@ -56,7 +56,7 @@ fn history_triplet_full_trial(
   protocol : TripletProtocol,
   responses : Array[Bool],
 ) -> Trial {
-  let build = science_060_build
+  let build = science_061_build
   let initial = triplet_session_initial(protocol, SessionA)
   let plan = triplet_plan(protocol, 1, initial, build~)
   let fresh = trial_state(plan, staircase=initial, frequency_cpd=6)
@@ -65,7 +65,7 @@ fn history_triplet_full_trial(
 
 ///|
 test "history projects completed single session threshold, reversals and markers" {
-  let storage : TrialStorage = single_storage(SessionA, science_060_build)
+  let storage : TrialStorage = single_storage(SessionA, science_061_build)
   let (_, trial, raw) = history_single_record(SessionA, [
     true, true, true, false, true, true, true,
   ])
@@ -115,7 +115,7 @@ test "history projects completed single session threshold, reversals and markers
 
 ///|
 test "history keeps invalid attempts and does not advance the staircase" {
-  let training = single_training(SessionA, science_060_build)
+  let training = single_training(SessionA, science_061_build)
   let storage = training.storage
   let begun = trial_transition(training.fresh, Begin(Some(1), true, 100))
   let with_cal = {
@@ -190,7 +190,7 @@ test "history keeps invalid attempts and does not advance the staircase" {
 
 ///|
 test "history marks missing thresholds explicitly without inventing values" {
-  let training = single_training(SessionB, science_060_build)
+  let training = single_training(SessionB, science_061_build)
   let begun = trial_transition(training.fresh, Begin(Some(1), true, 100))
   let with_cal = {
     ..begun,
@@ -295,7 +295,7 @@ test "history comparability refuses mixed modes protocols frequencies units and 
   ])
   let source_a = history_source_for_storage(storage_a)
   let source_b = history_source_for_storage(
-    single_storage(SessionB, science_060_build),
+    single_storage(SessionB, science_061_build),
   )
   let session_a = history_session_from_trial(
     source_a,
@@ -346,10 +346,10 @@ test "history comparability refuses mixed modes protocols frequencies units and 
     true, true, true, false, true, true, true,
   ])
   let contrast_source = history_source_for_storage(
-    triplet_storage(CenterContrastFull, SessionA, build=science_060_build),
+    triplet_storage(CenterContrastFull, SessionA, build=science_061_build),
   )
   let spacing_source = history_source_for_storage(
-    triplet_storage(FlankerSpacingFull, SessionA, build=science_060_build),
+    triplet_storage(FlankerSpacingFull, SessionA, build=science_061_build),
   )
   let contrast_session = history_session_from_trial(
     contrast_source,
@@ -392,9 +392,9 @@ test "history comparability refuses mixed modes protocols frequencies units and 
   )
   assert_eq(history_task_family(session_a), "2ifc")
   let moving_source = history_source_for_storage(
-    moving_storage(SessionA, science_060_build),
+    moving_storage(SessionA, science_061_build),
   )
-  let moving_trial = moving_training(SessionA, science_060_build).fresh
+  let moving_trial = moving_training(SessionA, science_061_build).fresh
   let moving_session = history_session_from_trial(
     moving_source,
     "hm1",
@@ -438,7 +438,7 @@ test "history trend groups only comparable thresholds and lists missing reasons"
     Some(1_700_100_600_000.0),
     Some(1_700_101_000_000.0),
   )
-  let training_b = single_training(SessionB, science_060_build)
+  let training_b = single_training(SessionB, science_061_build)
   let trial_b = history_play_with_cal(
     training_b.fresh,
     [true, true, true, false, true, true, true],
@@ -497,7 +497,7 @@ test "history condition comparison allows only shared unit/task/calibration cond
   ])
   let mk = (protocol, trial, id, time) => {
     let source = history_source_for_storage(
-      triplet_storage(protocol, SessionA, build=science_060_build),
+      triplet_storage(protocol, SessionA, build=science_061_build),
     )
     history_session_from_trial(
       source,
@@ -631,7 +631,7 @@ test "history filters, date range, sorting and state updates are deterministic" 
 ///|
 test "history detects corrupted checkpoints explicitly and axis scales are monotonic" {
   let source = history_source_for_storage(
-    single_storage(SessionA, science_060_build),
+    single_storage(SessionA, science_061_build),
   )
   let (bad, reason) = history_decode_source(source, "{not json")
   assert_true(bad is None)

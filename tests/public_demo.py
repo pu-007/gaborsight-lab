@@ -44,10 +44,10 @@ from quality_harness import (
 )
 from quality_reference import verify_download
 
-LAB_VERSION = '0.6.0'
-SCIENCE_VERSION = '0.6.0'
+LAB_VERSION = '0.6.1'
+SCIENCE_VERSION = '0.6.1'
 SCIENCE_SHA = (
-    '3d93a390fec88943ae62afce25046cdbdcfb6a5d40a143d06a079dd14ca64ffc'
+    'd6a63f908ab72ed85bbd9bf7fa32321c81e66c66c8a26d11174b011db6d270ed'
 )
 ALLOWED_FILES = {
     'index.html', 'lab.css', 'history.css', 'home.css', 'ui-tokens.css', 'web.js',

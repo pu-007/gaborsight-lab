@@ -873,7 +873,7 @@ def verify_download(spec, json_path, csv_path, stamp=None, width=1440,
     if last_plan is not None and auto_finished:
         assert strip_none(trial['plan']) == strip_none(last_plan), (
             spec['protocol'], strip_none(trial['plan']), strip_none(last_plan))
-    version = stamp['version'] if stamp else '0.6.0'
+    version = stamp['version'] if stamp else '0.6.1'
     assert_result(result, spec['kind'], spec['protocol'], version)
     for row in rows:
         assert_csv_row(row, spec['kind'], spec['protocol'],

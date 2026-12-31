@@ -358,8 +358,8 @@ test "current version backup, single export and checkpoint import idempotently" 
 ///|
 test "all supported current and legacy builds import as read-only history" {
   let single_builds = [
-    single_legacy_build, science_020_build, science_030_build, science_040_build,
-    science_050_build, science_060_build,
+    single_legacy_build, triplet_legacy_build, training_source_build, science_020_build,
+    science_030_build, science_040_build, science_050_build, science_060_build, science_061_build,
   ]
   for build in single_builds {
     let training = single_training(SessionA, build)
@@ -377,8 +377,8 @@ test "all supported current and legacy builds import as read-only history" {
     }
   }
   let triplet_builds = [
-    triplet_legacy_build, science_020_build, science_030_build, science_040_build,
-    science_050_build, science_060_build,
+    triplet_legacy_build, training_source_build, science_020_build, science_030_build,
+    science_040_build, science_050_build, science_060_build, science_061_build,
   ]
   for build in triplet_builds {
     let training = triplet_training(
@@ -398,7 +398,7 @@ test "all supported current and legacy builds import as read-only history" {
   }
   let clear_builds = [
     training_source_build, science_020_build, science_030_build, science_040_build,
-    science_050_build, science_060_build,
+    science_050_build, science_060_build, science_061_build,
   ]
   for build in clear_builds {
     let training = backup_test_clear_training(SessionA, build)
@@ -410,7 +410,10 @@ test "all supported current and legacy builds import as read-only history" {
     assert_eq(preview.records[0].state, BackupImportable)
     assert_eq(preview.records[0].protocol, "clear_image_2ifc_linear_demo_v1")
   }
-  for build in [science_040_build, science_050_build, science_060_build] {
+  for
+    build in [
+      science_040_build, science_050_build, science_060_build, science_061_build,
+    ] {
     let moving = moving_training(SessionA, build)
     let stopped = backup_test_play(moving, [true]).stop()
     let preview = backup_preview(
@@ -428,7 +431,7 @@ test "all supported current and legacy builds import as read-only history" {
     assert_eq(preview.records[0].state, BackupImportable)
     assert_eq(preview.records[0].protocol, "crowding_letter_array_2ifc_v1")
   }
-  for build in [science_050_build, science_060_build] {
+  for build in [science_050_build, science_060_build, science_061_build] {
     let direction = crowding_direction_training(SessionA, build)
     let stopped = backup_test_play(direction, [true]).stop()
     let preview = backup_preview(
@@ -438,6 +441,31 @@ test "all supported current and legacy builds import as read-only history" {
     assert_eq(preview.records[0].state, BackupImportable)
     assert_eq(preview.records[0].protocol, "crowding_opening_direction_4afc_v1")
   }
+}
+
+///|
+test "backup source must support the recorded protocol and match the registry digest" {
+  assert_false(
+    backup_build_supported(Triplet(CenterContrast), single_legacy_build),
+  )
+  assert_false(backup_build_supported(ClearImage, triplet_legacy_build))
+  assert_false(backup_build_supported(MovingGabor, science_030_build))
+  assert_false(backup_build_supported(Crowding, science_030_build))
+  for
+    mode in [
+      TrainingMode::CrowdingDirection,
+      ClearFullImage,
+      Triplet(CenterContrastFull),
+    ] {
+    assert_false(backup_build_supported(mode, science_040_build))
+    assert_true(backup_build_supported(mode, science_050_build))
+  }
+  let old = science_060_build.artifact.unwrap()
+  let forged = {
+    ..science_061_build,
+    artifact: Some({ ..old, version: "0.6.1", }),
+  }
+  assert_false(backup_build_supported(SingleTarget, forged))
 }
 
 ///|
@@ -927,4 +955,130 @@ test "legacy 0.5 result fields import but 0.6 contrast fields are mandatory" {
   )
   assert_eq(tampered_preview.records[0].state, BackupCorrupt)
   assert_eq(tampered_preview.records[0].code, "result_mismatch")
+}
+
+///|
+test "0.6.0 derived fields round-trip across upgrades without changing plan identity" {
+  let old = "pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity"
+  let current = "pu-007/gaborsight-science@0.6.1/photometry.contrast_sensitivity"
+  for
+    build in [
+      single_legacy_build, science_020_build, science_030_build, science_040_build,
+      science_050_build, science_060_build,
+    ] {
+    let training = single_training(SessionA, build)
+    let trial = backup_test_play(training, [true]).stop()
+    let root = backup_test_parse_object(session_json(SessionA, trial))
+    let result = backup_test_child_object(root, "result")
+    result["contrast_sensitivity_source"] = @json.to_json(old)
+    let raw = Json::object(root).stringify()
+    let store = backup_memory_store([])
+    let preview = backup_preview(raw, store)
+    assert_eq(preview.importable, 1)
+    assert_eq(backup_commit(preview, store).imported, 1)
+    let key = backup_history_prefix + preview.records[0].record_id
+    let reexport = backup_reexport_stored_key(store, key).unwrap()
+    let updated = backup_test_parse_object(reexport)
+    assert_true(updated.get("checkpoint") == root.get("checkpoint"))
+    assert_true(
+      backup_test_child_object(updated, "result").get(
+        "contrast_sensitivity_source",
+      ) ==
+      Some(@json.to_json(current)),
+    )
+    assert_eq(backup_preview(reexport, store).existing, 1)
+    let actual = result.get("contrast_sensitivity").unwrap()
+    result["contrast_sensitivity"] = @json.to_json(999.0)
+    assert_eq(
+      backup_preview(Json::object(root).stringify(), store).records[0].code,
+      "result_mismatch",
+    )
+    result["contrast_sensitivity"] = actual
+    result["contrast_sensitivity_source"] = @json.to_json(old + "/unknown")
+    assert_eq(
+      backup_preview(Json::object(root).stringify(), store).records[0].code,
+      "result_mismatch",
+    )
+  }
+}
+
+///|
+test "only the original 0.3 and 0.4 single sessions can omit the geometric domain" {
+  for
+    build in [
+      science_030_build, science_040_build, science_050_build, science_060_build,
+      science_061_build,
+    ] {
+    let training = single_training(SessionA, build)
+    let trial = backup_test_play(training, [true]).stop()
+    let root = backup_test_parse_object(session_json(SessionA, trial))
+    let result = backup_test_child_object(root, "result")
+    backup_test_child_object(result, "staircase_config").remove("step_domain")
+    let checkpoint = backup_test_child_object(root, "checkpoint")
+    let state = backup_test_child_object(checkpoint, "trial")
+    let attempt = backup_test_object_value(
+      backup_test_child_array(state, "attempts")[0],
+    )
+    // Match the configuration serialized by the original packages at each step.
+    for
+      (owner, field) in [
+        (state, "staircase"),
+        (attempt, "staircase_before"),
+        (attempt, "staircase_after"),
+      ] {
+      let session = backup_test_child_object(
+        backup_test_child_object(owner, field),
+        "session",
+      )
+      backup_test_child_object(session, "config").remove("step_domain")
+    }
+    let store = backup_memory_store([])
+    let preview = backup_preview(Json::object(root).stringify(), store)
+    if build == science_030_build || build == science_040_build {
+      assert_eq(preview.importable, 1)
+      let before = backup_test_child_object(attempt, "staircase_before")
+      let session = backup_test_child_object(before, "session")
+      backup_test_child_object(session, "config")["decrease_ratio"] = @json.to_json(
+        0.6,
+      )
+      assert_eq(
+        backup_preview(Json::object(root).stringify(), store).records[0].code,
+        "checkpoint_invalid",
+      )
+    } else {
+      assert_eq(preview.records[0].code, "checkpoint_invalid")
+    }
+  }
+}
+
+///|
+test "0.6.1 rejects older conversion sources and missing session configuration" {
+  for
+    build in [
+      science_030_build, science_040_build, science_050_build, science_060_build,
+      science_061_build,
+    ] {
+    let training = single_training(SessionA, build)
+    let trial = backup_test_play(training, [true]).stop()
+    let root = backup_test_parse_object(session_json(SessionA, trial))
+    let result = backup_test_child_object(root, "result")
+    let store = backup_memory_store([])
+    if build == science_061_build {
+      result["contrast_sensitivity_source"] = @json.to_json(
+        "pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity",
+      )
+      assert_eq(
+        backup_preview(Json::object(root).stringify(), store).records[0].code,
+        "result_mismatch",
+      )
+      result["contrast_sensitivity_source"] = @json.to_json(
+        contrast_sensitivity_source(),
+      )
+    }
+    result.remove("staircase_config")
+    assert_eq(
+      backup_preview(Json::object(root).stringify(), store).records[0].code,
+      "result_mismatch",
+    )
+  }
 }

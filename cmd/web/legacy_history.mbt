@@ -69,3 +69,54 @@ fn legacy_history(storage : TrialStorage) -> @rabbita.Val[@rabbita.Html] {
     )
   })
 }
+
+///|
+fn legacy_registry_links(storage : TrialStorage) -> Array[@rabbita.Html] {
+  let links = []
+  for
+    (build, route, version) in [
+      (science_050_build, "registry-050", "0.5.0"),
+      (science_060_build, "registry-060", "0.6.0"),
+    ] {
+    if storage.build == build {
+      continue
+    }
+    let previous = { ..storage, build, }
+    if read_trial_checkpoint(previous.key()).is_empty() {
+      continue
+    }
+    let suffix = match storage.config_fingerprint {
+      Some(fingerprint) => "&cfg=" + fingerprint
+      None => ""
+    }
+    links.push(
+      @html.a(
+        href=storage.mode.href(storage.slot) + "&history=" + route + suffix,
+        escape=true,
+        "查看 " + version + " 旧会话",
+      ),
+    )
+  }
+  links
+}
+
+///|
+/// A draft can change between opening a link and downloading the original.
+/// Recover the historical frequency and configuration from its snapshot.
+fn legacy_registry_history(
+  mode : TrainingMode,
+  slot : SessionSlot,
+  build : ScienceBuild,
+) -> @rabbita.Val[@rabbita.Html] {
+  let base = backup_storage_for(mode, slot, build)
+  let fingerprint = query_value("cfg")
+  if fingerprint.is_empty() {
+    return legacy_history(base)
+  }
+  let storage = { ..base, config_fingerprint: Some(fingerprint), }
+  let raw = read_trial_checkpoint(storage.key())
+  match history_custom_source(base.key(), fingerprint, raw) {
+    Some(source) => legacy_history(source.storage)
+    None => legacy_history(storage)
+  }
+}

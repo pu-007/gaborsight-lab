@@ -314,8 +314,8 @@ def check_home_content(page, label):
 
     footer = page.locator("footer")
     expect(footer).to_contain_text("本应用不提供医学评估")
-    expect(footer).to_contain_text("GaborSight Lab 0.6.0")
-    expect(footer).to_contain_text("Science 0.6.0")
+    expect(footer).to_contain_text("GaborSight Lab 0.6.1")
+    expect(footer).to_contain_text("Science 0.6.1")
     expect(footer).to_contain_text("静态托管方可能保留服务器访问日志")
 
 

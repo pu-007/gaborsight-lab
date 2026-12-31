@@ -84,19 +84,30 @@ let science_060_build : ScienceBuild = {
 }
 
 ///|
+let science_061_build : ScienceBuild = {
+  revision: None,
+  artifact: Some({
+    version: "0.6.1",
+    kind: "registry",
+    sha256: "d6a63f908ab72ed85bbd9bf7fa32321c81e66c66c8a26d11174b011db6d270ed",
+  }),
+}
+
+///|
 fn uses_science_session(build : ScienceBuild) -> Bool {
   build == science_030_build ||
   build == science_040_build ||
-  build == science_050_build ||
-  build == science_060_build
+  supports_adaptive_sessions(build)
 }
 
 ///|
 /// Builds that bundle the adaptive full-mode protocols (moving, crowding,
-/// crowding direction, clear full and full triplet sessions). Science 0.5.0
-/// and 0.6.0 share these public contracts; 0.4.0 remains demo-only.
+/// crowding direction, clear full and full triplet sessions). This includes
+/// Lab main builds using Science 0.5.0 before the Lab 0.6.0 release.
 fn supports_adaptive_sessions(build : ScienceBuild) -> Bool {
-  build == science_050_build || build == science_060_build
+  build == science_050_build ||
+  build == science_060_build ||
+  build == science_061_build
 }
 
 ///|

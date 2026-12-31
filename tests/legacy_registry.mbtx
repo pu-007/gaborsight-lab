@@ -30,7 +30,7 @@ let workflow =
   #|    assert {k: v for k, v in result.items() if k not in contrast_keys} == original
   #|    assert result.get('contrast_sensitivity') is None
   #|    assert result.get('contrast_sensitivity_unit') == 'contrast_sensitivity'
-  #|    assert result.get('contrast_sensitivity_source') == 'pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity'
+  #|    assert result.get('contrast_sensitivity_source') == 'pu-007/gaborsight-science@0.6.1/photometry.contrast_sensitivity'
   #|    assert result.get('contrast_sensitivity_reason') == reason
   #|
   #|cases = [
@@ -93,7 +93,7 @@ let workflow =
   #|                               else 'not_applicable_protocol')
   #|            assert_legacy_result(report['result'], document['result'], contrast_reason)
   #|            assert all(row['contrast_sensitivity'] == '' and row['contrast_sensitivity_unit'] == 'contrast_sensitivity'
-  #|                       and row['contrast_sensitivity_source'] == 'pu-007/gaborsight-science@0.6.0/photometry.contrast_sensitivity'
+  #|                       and row['contrast_sensitivity_source'] == 'pu-007/gaborsight-science@0.6.1/photometry.contrast_sensitivity'
   #|                       and row['contrast_sensitivity_reason'] == contrast_reason for row in rows), name
   #|            assert report['checkpoint']['trial']['attempts'] == attempts, name
   #|            assert len(rows) == len(attempts), (name, len(rows), len(attempts))

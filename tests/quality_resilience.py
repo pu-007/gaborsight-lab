@@ -517,6 +517,7 @@ def scenario_timeout_duplicates(browser, origin, dest, spec, stamp):
             page.keyboard.press(key)
         assert all_records(page) == before_idle
         # Synchronous double click on stop must commit one stop state.
+        expect(page.locator('#trial-stop')).to_be_enabled()
         page.evaluate("""() => {
             const b = document.getElementById('trial-stop');
             b.click(); b.click();

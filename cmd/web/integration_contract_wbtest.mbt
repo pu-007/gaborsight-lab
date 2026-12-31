@@ -143,6 +143,54 @@ test "backup validation and builder accept custom configurations and archives" {
 }
 
 ///|
+test "registry upgrades preserve custom checkpoint and reject conflicting backup metadata" {
+  let config = config_test_custom(Single, SessionA)
+  let unsupported = single_training(SessionA, science_040_build, config~)
+  let forged = history_record(unsupported.storage, unsupported.fresh)
+  assert_true(restore_trial(unsupported.storage, forged) is None)
+  for build in [science_060_build, science_061_build] {
+    let training = single_training(SessionA, build, config~)
+    let trial = backup_test_play(training, [true]).stop()
+    let raw = history_record(training.storage, trial)
+    let key = training.storage.key()
+    let source = history_source_by_key_with_raw(key, raw).unwrap()
+    assert_eq(source.legacy, build == science_060_build)
+    assert_eq(source.storage.frequency_cpd, Some(config.stimulus.frequency_cpd))
+    assert_true(restore_trial(source.storage, raw) is Some(_))
+    let wrong = single_storage(SessionA, build).key()
+    assert_true(restore_trial(single_storage(SessionA, build), raw) is None)
+    let store = backup_memory_store([(key, raw), (wrong, raw)])
+    let backup = backup_build_from_store(store, "2026-12-31T00:00:00Z")
+    let doc = backup_test_parse_object(backup)
+    assert_eq(backup_test_child_array(doc, "quarantine").length(), 1)
+    let records = backup_test_child_array(doc, "records")
+    assert_eq(records.length(), 1)
+    let record = backup_test_object_value(records[0])
+    let empty = backup_memory_store([])
+    let preview = backup_preview(backup, empty)
+    assert_eq(backup_commit(preview, empty).imported, 1)
+    let imported = backup_imported_records(empty)[0]
+    let exported = backup_reexport_stored_key(empty, imported.key).unwrap()
+    assert_true(
+      backup_test_parse_object(exported).get("checkpoint") ==
+      Some(@json.parse(raw)),
+    )
+    assert_eq(backup_preview(exported, empty).existing, 1)
+    record["storage_key"] = @json.to_json(wrong)
+    assert_eq(
+      backup_preview(backup_test_history_document(records), empty).records[0].code,
+      "corrupt_storage_key",
+    )
+    record["storage_key"] = @json.to_json(key)
+    record["config"] = Json::null()
+    assert_eq(
+      backup_preview(backup_test_history_document(records), empty).records[0].code,
+      "corrupt_config",
+    )
+  }
+}
+
+///|
 test "history index merge keeps concurrent entries and newest updates" {
   let base : HistoryIndexFile = {
     schema_version: 1,

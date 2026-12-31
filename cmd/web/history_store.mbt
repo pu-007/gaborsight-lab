@@ -69,7 +69,7 @@ extern "js" fn history_now_ms() -> Double = "() => Date.now()"
 fn history_current_build() -> ScienceBuild {
   match compiled_science {
     Some(build) => build
-    None => science_060_build
+    None => science_061_build
   }
 }
 
@@ -231,18 +231,18 @@ fn history_known_sources() -> Array[HistorySource] {
   let seen : Map[String, Bool] = Map([])
   let single_builds = [
     single_legacy_build, triplet_legacy_build, training_source_build, science_020_build,
-    science_030_build, science_040_build, science_050_build, science_060_build,
+    science_030_build, science_040_build, science_050_build, science_060_build, science_061_build,
   ]
   let triplet_builds = [
-    triplet_legacy_build, science_020_build, science_030_build, science_040_build,
-    science_050_build, science_060_build,
+    triplet_legacy_build, training_source_build, science_020_build, science_030_build,
+    science_040_build, science_050_build, science_060_build, science_061_build,
   ]
   let clear_builds = [
     training_source_build, science_020_build, science_030_build, science_040_build,
-    science_050_build, science_060_build,
+    science_050_build, science_060_build, science_061_build,
   ]
   let adaptive_builds = [
-    science_040_build, science_050_build, science_060_build,
+    science_040_build, science_050_build, science_060_build, science_061_build,
   ]
   for slot in [SessionA, SessionB] {
     for build in single_builds {
@@ -255,7 +255,7 @@ fn history_known_sources() -> Array[HistorySource] {
     }
     for
       protocol in [CenterContrastFull, FlankerSpacingFull, UnflankedControlFull] {
-      for build in [science_050_build, science_060_build] {
+      for build in [science_050_build, science_060_build, science_061_build] {
         history_push_source(out, seen, triplet_storage(protocol, slot, build~))
       }
     }
@@ -265,7 +265,7 @@ fn history_known_sources() -> Array[HistorySource] {
         mode: ClearImage,
       })
     }
-    for build in [science_050_build, science_060_build] {
+    for build in [science_050_build, science_060_build, science_061_build] {
       history_push_source(out, seen, {
         ..single_storage(slot, build),
         mode: ClearFullImage,
@@ -275,7 +275,7 @@ fn history_known_sources() -> Array[HistorySource] {
       history_push_source(out, seen, moving_storage(slot, build))
       history_push_source(out, seen, crowding_storage(slot, build))
     }
-    for build in [science_050_build, science_060_build] {
+    for build in [science_050_build, science_060_build, science_061_build] {
       history_push_source(out, seen, crowding_direction_storage(slot, build))
     }
   }
@@ -422,60 +422,22 @@ fn history_live_entries() -> Array[(HistorySource, String)] {
 }
 
 ///|
-fn history_protocol_from_id(id : String) -> TripletProtocol? {
-  match id {
-    "triplet_center_contrast_2ifc" => Some(CenterContrast)
-    "triplet_flanker_spacing_2ifc" => Some(FlankerSpacing)
-    "triplet_unflanked_control_2ifc" => Some(UnflankedControl)
-    "triplet_center_contrast_2ifc_full_v1" => Some(CenterContrastFull)
-    "triplet_flanker_spacing_2ifc_full_v1" => Some(FlankerSpacingFull)
-    "triplet_unflanked_control_2ifc_full_v1" => Some(UnflankedControlFull)
-    _ => None
-  }
-}
-
-///|
 fn history_storage_from_record(rec : HistoryArchiveRecord) -> TrialStorage? {
-  match history_source_by_key_with_raw(rec.source_key, rec.raw) {
-    Some(source) => return Some(source.storage)
-    None => ()
+  guard history_source_by_key_with_raw(rec.source_key, rec.raw) is Some(source) else {
+    return None
   }
-  let slot = if rec.slot == "b" { SessionB } else { SessionA }
-  let build : ScienceBuild = match rec.build_revision {
-    Some(revision) => { revision: Some(revision), artifact: None, }
-    None =>
-      match (rec.build_version, rec.build_kind, rec.build_sha256) {
-        (Some(version), Some(kind), Some(sha256)) =>
-          { revision: None, artifact: Some({ version, kind, sha256, }), }
-        _ => return None
-      }
+  let build = source.storage.build
+  guard rec.mode == source.mode_id &&
+    rec.protocol == source.protocol_id &&
+    rec.protocol_version == source.protocol_version &&
+    rec.slot == source.slot &&
+    rec.build_revision == build.revision &&
+    rec.build_version == build.artifact.map(pkg => pkg.version) &&
+    rec.build_kind == build.artifact.map(pkg => pkg.kind) &&
+    rec.build_sha256 == build.artifact.map(pkg => pkg.sha256) else {
+    return None
   }
-  let mode : TrainingMode? = match rec.mode {
-    "single" => Some(SingleTarget)
-    "triplet" =>
-      match history_protocol_from_id(rec.protocol) {
-        Some(protocol) => Some(Triplet(protocol))
-        None => None
-      }
-    "clear" => Some(ClearImage)
-    "clear_full" => Some(ClearFullImage)
-    "moving" => Some(MovingGabor)
-    "crowding" => Some(Crowding)
-    "crowding_direction" => Some(CrowdingDirection)
-    _ => None
-  }
-  match mode {
-    Some(SingleTarget) => Some(single_storage(slot, build))
-    Some(Triplet(protocol)) => Some(triplet_storage(protocol, slot, build~))
-    Some(ClearImage) =>
-      Some({ ..single_storage(slot, build), mode: ClearImage, })
-    Some(ClearFullImage) =>
-      Some({ ..single_storage(slot, build), mode: ClearFullImage, })
-    Some(MovingGabor) => Some(moving_storage(slot, build))
-    Some(Crowding) => Some(crowding_storage(slot, build))
-    Some(CrowdingDirection) => Some(crowding_direction_storage(slot, build))
-    _ => None
-  }
+  Some(source.storage)
 }
 
 ///|

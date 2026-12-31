@@ -167,22 +167,21 @@ pub fn backup_build_from_store(
           continue
         }
       }
-      match backup_json_object(parsed) {
-        Some(map) =>
-          match map.get("raw") {
-            Some(Json::String(checkpoint_raw)) =>
-              match (@json.parse(checkpoint_raw) catch { _ => Json::null() }) {
-                Json::Object(_) as checkpoint =>
-                  match backup_validate_entry(checkpoint, None, false) {
-                    BackupAccepted(validated) =>
-                      backup_push_unique_record(records, seen, validated)
-                    BackupRejected(_, _, _) => quarantined.push(checkpoint_raw)
-                  }
-                _ => quarantined.push(checkpoint_raw)
-              }
-            _ => quarantined.push(raw)
-          }
-        None => quarantined.push(raw)
+      let record : HistoryArchiveRecord = @json.from_json(parsed) catch {
+        _ => {
+          quarantined.push(raw)
+          continue
+        }
+      }
+      guard history_storage_from_record(record) is Some(storage) else {
+        quarantined.push(raw)
+        continue
+      }
+      let checkpoint = @json.parse(record.raw) catch { _ => Json::null() }
+      match backup_validate_entry(checkpoint, None, false) {
+        BackupAccepted(validated) if validated.storage_key == storage.key() =>
+          backup_push_unique_record(records, seen, validated)
+        _ => quarantined.push(raw)
       }
       continue
     }
@@ -207,9 +206,9 @@ pub fn backup_build_from_store(
           }
         } else {
           match backup_validate_entry(parsed, None, false) {
-            BackupAccepted(validated) =>
+            BackupAccepted(validated) if validated.storage_key == key =>
               backup_push_unique_record(records, seen, validated)
-            BackupRejected(_, _, _) => quarantined.push(raw)
+            _ => quarantined.push(raw)
           }
         }
       None => ()

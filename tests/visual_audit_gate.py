@@ -1612,6 +1612,28 @@ def tab_training_links(page, expected):
     return seen
 
 
+def capture_single_states(browser, base):
+    # Capture both sides of an interruption from the running build. The
+    # archived fixtures retain their original Science keys and snapshots.
+    context, page, errors = new_page(browser, 1440, 900)
+    try:
+        spec = modes()['single-a']
+        goto(page, base.rstrip('/') + spec['url'])
+        calibrate(page)
+        practice(page, spec)
+        activate(page, '#trial-start')
+        wait_presentation(page, spec['kind'])
+        key, opened = stored(page, spec['prefix'])
+        assert opened['trial']['active']
+        page.keyboard.press('Escape')
+        expect(page.locator('#session-phase-status')).to_have_text('已中断')
+        same_key, invalid = stored(page, spec['prefix'])
+        assert same_key == key and not errors, errors
+        return {'only-invalid': (key, invalid), 'recovered': (key, opened)}
+    finally:
+        context.close()
+
+
 def check_training_states(audit, browser, base):
     viewports = [('1440x900', 1440, 900, 1), ('390x844', 390, 844, 1)]
     for label, width, height, dpr in viewports:
@@ -1723,9 +1745,12 @@ def check_training_states(audit, browser, base):
          '上一次尝试无效'),
         ('recovered', 'recovered-single.json', '等待恢复',
          '页面关闭或刷新')]
+    current_states = capture_single_states(browser, base)
     for state_name, filename, phase_part, reason_part in fixtures:
         fixture = VISUAL_FIXTURES / filename
         payload = json.loads(fixture.read_text(encoding='utf-8'))['entries']
+        key, checkpoint = current_states[state_name]
+        payload[key] = json.dumps(checkpoint)
         for label, width, height, dpr in viewports:
             context, page, errors = new_page(browser, width, height, dpr)
             try:
@@ -1741,6 +1766,7 @@ def check_training_states(audit, browser, base):
                 check_contrast(audit, page, f'single-entry:{state_name}',
                                label, state=state_name)
                 info = page.evaluate(STATE_SEMANTIC_JS)
+                expect(page.get_by_role('link', name='查看 0.6.0 旧会话')).to_have_count(1)
                 audit.report['checks'][
                     f'state:single-entry:{state_name}:{label}'] = info
                 combined = ' '.join(info['resultText']) + ' ' + \

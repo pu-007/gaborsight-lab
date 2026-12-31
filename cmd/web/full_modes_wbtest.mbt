@@ -232,7 +232,7 @@ test "triplet full checkpoint replays and rejects other protocols" {
 test "clear full keeps its own protocol, staircase and exports" {
   guard clear_full_training(SessionA) is Some(training) else { return }
   guard clear_training(SessionA) is Some(demo) else { return }
-  let build = science_060_build
+  let build = training.storage.build
   assert_true(training.storage.key().contains("gabor-sight:clear:full:v1:"))
   assert_true(training.storage.key() != demo.storage.key())
   assert_true(training.fresh.staircase.unwrap().session is Some(_))

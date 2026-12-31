@@ -156,7 +156,8 @@ fn storage_config_state(
     Some(kind) =>
       match snapshot {
         Some(config) =>
-          if config.kind != kind ||
+          if !supports_adaptive_sessions(storage.build) ||
+            config.kind != kind ||
             config.protocol_id != kind.protocol_id() ||
             config.protocol_version != 1 ||
             !validate_config(config).is_empty() ||

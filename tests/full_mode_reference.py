@@ -250,7 +250,7 @@ def expected_package(stamp, key):
         }
     else:
         assert suffix is not None, f'missing registry suffix in {key}'
-        package = {'version': '0.6.0', 'kind': 'registry', 'sha256': suffix}
+        package = {'version': '0.6.1', 'kind': 'registry', 'sha256': suffix}
     if suffix is not None:
         assert package['sha256'] == suffix, (
             f'package sha {package["sha256"]} != key suffix {suffix}'
@@ -606,7 +606,7 @@ def verify_json(spec, obj, plan_targets, key, stamp, width, height, dpr,
             suffix = key.rsplit(':registry:', 1)[1]
             assert_equal(package['sha256'], suffix,
                          'package sha vs key suffix')
-    result_version = stamp['version'] if stamp is not None else '0.6.0'
+    result_version = stamp['version'] if stamp is not None else '0.6.1'
     assert_close(trial.get('frequency_cpd'), spec['frequency'],
                  'trial.frequency_cpd')
     assert_equal(trial.get('stopped'), None, 'trial.stopped')

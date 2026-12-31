@@ -13,7 +13,7 @@
 | 每种模式/协议按会话槽 `a`/`b` 保存一份 `localStorage` 检查点 | 同一槽开始新会话会覆盖；长期只能留下最后一份 | 新归档键保存不可变快照；旧槽键保持原样 |
 | 检查点只含页面内 `performance.now()` 相对时间 | 没有绝对实验时间，无法按日期排序/筛选旧记录 | 旧记录显示「归档时间（未含绝对实验时间）」；新保存通过 hook 记录 `started_at_ms` / `ended_at_ms`；导入记录显示导入时间而不伪造实验时间 |
 | 记录含 `required_calibration_epoch` | 它是当前页面启动门槛，不是历史试次校准事实 | 详情只读取每题的 `calibration` 与 `calibration_epoch` |
-| 旧 0.1.0/0.2.0/固定源码/0.3.0/0.4.0/0.5.0 键与当前 0.6.0 键并存，并新增自定义配置 `:cfg:<fingerprint>` 键 | 需要按各自来源、协议与配置校验，不能只枚举固定旧键 | 历史中心枚举已知来源键，并扫描本地存储发现带 `:cfg:` 后缀的检查点键；从检查点内的 `config_snapshot` 重建配置身份，不读取当前草稿；用现有重放校验器校验，旧记录标为「旧版只读」 |
+| 旧 0.1.0/0.2.0/固定源码/0.3.0/0.4.0/0.5.0/0.6.0 键与当前 0.6.1 键并存，并新增自定义配置 `:cfg:<fingerprint>` 键 | 需要按各自来源、协议与配置校验，不能只枚举固定旧键 | 历史中心枚举已知来源键，并扫描本地存储发现带 `:cfg:` 后缀的检查点键；从检查点内的 `config_snapshot` 重建配置身份，不读取当前草稿；用现有重放校验器校验，旧记录标为「旧版只读」 |
 | 损坏或未知版本记录 | 不能静默丢弃或覆盖 | 明确列入「记录提示」，原值保持原状 |
 
 ## 持久化契约（schema_version 1）
@@ -31,7 +31,7 @@
   "entries": [
     {
       "id": "h1798557643967",
-      "source_key": "gabor-sight:triplet_center_contrast_2ifc_full_v1:v1:a:registry:<0.6.0 ZIP SHA-256>",
+      "source_key": "gabor-sight:triplet_center_contrast_2ifc_full_v1:v1:a:registry:<0.6.1 ZIP SHA-256>",
       "mode": "triplet",
       "protocol": "triplet_center_contrast_2ifc_full_v1",
       "protocol_version": 1,
@@ -61,9 +61,9 @@
   "mode": "triplet",
   "protocol": "triplet_center_contrast_2ifc_full_v1",
   "protocol_version": 1,
-  "build_version": "0.6.0",
+  "build_version": "0.6.1",
   "build_kind": "registry",
-  "build_sha256": "<0.6.0 ZIP SHA-256>",
+  "build_sha256": "<0.6.1 ZIP SHA-256>",
   "slot": "a",
   "kind": "full",
   "started_at_ms": 1797757200000,
@@ -115,7 +115,7 @@
 - 空间频率、刺激条件、阶梯配置（起始值、上下界、步长、反转/有效试次停止条件、丢弃初始反转等）、Science 来源、来源键；
 - 有效、错误、无效、未结算数量；实际反转次数、估计使用反转数、边界命中数；
 - 阈值与单位，或缺失原因；`log10_sd`；不存在的值显示缺失原因而不是 0；
-- 适用协议（单图检测、三图无侧翼对照）的对比敏感度（1/C）派生显示，附「不表示视力或临床结果」说明；非适用协议不显示。旧 0.5.0 只读记录保留原阈值、来源键与只读标识；
+- 适用协议（单图检测、三图无侧翼对照）的对比敏感度（1/C）派生显示，附「不表示视力或临床结果」说明；非适用协议不显示。旧 0.5.0、0.6.0 只读记录保留原阈值、来源键与只读标识；
 - 逐题呈现参数（目标时段/方向/开口、对比度/间距/相对增量/偏移、固定参考与两段对比度等）、回答、有效/无效原因、阶梯前后状态、阶梯变化、应答用时和校准批次；
 - 每题只显示该尝试实际记录的 `calibration_epoch` 与校准几何；页面运行时的 `required_calibration_epoch` 不作为历史试次事实使用。
 

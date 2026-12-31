@@ -6,7 +6,7 @@
 
 ## 注册表构建与五模式验收
 
-Lab 主线从 Mooncakes 解析 Science 0.6.0。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像、移图和拥挤中心存在性与方向识别演示。
+Lab 主线从 Mooncakes 解析 Science 0.6.1。`cmd/web/science_stamp.mbt` 保存经核验的版本、解析方式和 ZIP 摘要；`scripts/science-stamp.mbtx` 在 `MOON_WORK=off` 下核对实际下载并生成或检查该来源戳。运行 `moon update`、`moon tree`、`moon check --deny-warn` 和 `moon build` 后，首页可进入单图、两套三图及匹配对照、清晰图像、移图和拥挤中心存在性与方向识别演示。
 
 ~~~sh
 export TMPDIR=$(mktemp -d /var/tmp/gs.XXXXXX)
@@ -15,7 +15,7 @@ MOON_WORK=off moonx scripts/science-stamp.mbtx check-registry "$PWD" "$stamp"
 python -m http.server 4178 --bind 127.0.0.1
 ~~~
 
-打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.3.0 起构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键；旧 0.1.0、固定源码、0.2.0、0.3.0、0.4.0 与 0.5.0 的记录保留原键，并从对应只读入口查看、导出原始检查点与 JSON/CSV（0.4.0 的移图/拥挤为无会话四题演练，0.3.0 不含移图与拥挤模式）。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
+打开 <http://127.0.0.1:4178/>。全屏确认观看条件后，完成所选条件的练习与正式作答。切换条件时使用训练链接重新进入会话。0.3.0 起构建使用带 `:registry:<ZIP SHA-256>` 后缀的独立存储键；旧 0.1.0、固定源码、0.2.0、0.3.0、0.4.0、0.5.0 与 0.6.0 的记录保留原键，并从对应只读入口查看、导出原始检查点与 JSON/CSV（0.4.0 的移图/拥挤为无会话四题演练，0.3.0 不含移图与拥挤模式）。失焦或退出全屏后重试要求重新校准。详见[恢复与旧会话](application.md#science-来源与旧会话)。
 
 从 Lab 根目录运行以下命令。`python_bin` 指安装 Playwright 的 WSL Linux Python，`chromium_bin` 指 Linux Chromium Headless Shell。`events` 是尚未创建的证据目录。当前构建下，单图、三图、清晰图像、移图与拥挤的下载复算都使用同一下载来源戳。
 
@@ -111,7 +111,7 @@ python3 -m http.server 4178 --bind 127.0.0.1 --directory "$build_dir"
 
 ## 复跑与下载复算
 
-在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。当前 0.6.0 依赖由 `scripts/science-stamp.mbtx check-registry` 在 CI 中核对实际下载 ZIP，并复跑单图（几何步长会话）、三图、旧记录升级与移图/拥挤/方向识别浏览器脚本。
+在干净检出运行 `moon update`、`moon tree`、`moon fmt --check`、`moon check --deny-warn`、`moon build` 与 `moon test --deny-warn`。Lab 的 [21268a5 基线](https://github.com/pu-007/gaborsight-lab/blob/21268a5d77cd5134c77cf6be3e0f4cadd141e6a5/moon.mod)缺少 Science 声明。接入时从空注册表缓存独立运行 `moon add pu-007/gaborsight-science@0.1.0`。下载的 144 个文件与[首发源码 1c5ae77](https://github.com/pu-007/gaborsight-science/tree/1c5ae7764b2d479d2c2916fbb76e544935b936f0)逐一匹配，其中所需接口均通过 JS 严格检查。Science 主线基线 `0b99240` 是后续版本的源码快照。Lab 首发 0.1.0 仍提供预览。当前 0.6.1 依赖由 `scripts/science-stamp.mbtx check-registry` 在 CI 中核对实际下载 ZIP，并复跑单图（几何步长会话）、三图、旧记录升级与移图/拥挤/方向识别浏览器脚本。
 
 在 WSL Linux 设置 `PYTHON` 为安装 Playwright 的 Linux Python 绝对路径，`CHROMIUM` 为 Chromium Headless Shell 的 Linux ELF 文件。CI 在 Linux 执行同一回归。每档新建浏览器配置，只有本档重启步骤复用配置。输出目录由脚本新建。合成样本只写入浏览器配置和证据目录。
 
@@ -140,7 +140,7 @@ moonx tests/single-demo.mbtx "$PWD" "$evidence" "$PYTHON" "$CHROMIUM" "$stamp"
 
 ## 移图与拥挤回归
 
-`tests/modes-browser.mbtx` 在 1440×900 DPR 1 与 1920×1080 DPR 2 下分别检查移图、拥挤中心存在性和拥挤方向识别页面：校准后完成练习，再按 `[对, 对, 对, 错, 对, 对, 对]` 做 7 次正式尝试直到反转目标 2，读取 Canvas 局部帧确认存在非背景像素与背景 188，核对移图方向序列（Left/Right/Up/Down/Left/Right/Up）、单时段无间隔和第二时段时间字段缺席，拥挤开口序列（Right/Down/Left/Up/…）、两时段时序，以及方向识别单时段、`crowding_direction`、正确/作答开口与键位映射；三个页面分别显示估计阈值约 `0.948683°`、`0.447214（Michelson 对比度）` 与 `0.447214（Michelson 对比度）`。会话 b 覆盖移图窗口失焦后重新校准并重试同一计划、重载后的开放尝试结算，拥挤应答超时后的无效尝试与原计划保留，以及方向识别应答超时后重载仍保留原计划和阶梯。真实下载的 JSON/CSV 由 `tests/recompute_modes_demo.py` 独立重放：从显式种子检查抽题、线性阶梯会话的 Hold/Decrease/Increase、反转、边界、停止与估计，校验方向/开口序列、目标映射、校准、响应窗、条件 JSON、全部 CSV 列（含末尾对比敏感度四列）、Science 0.6.0 来源戳，并拒绝 12 类 JSON/CSV 篡改。`cmd/web/moving_crowding_wbtest.mbt` 另外覆盖计划生成、会话推进与重放、旧 0.4.0 无会话路径、单时段状态机、方向键与数字键映射、无效重试、PageRestart 恢复、超时、重放与篡改拒绝、方向识别独立存储键和拥挤帧窗口与中心有无差异。
+`tests/modes-browser.mbtx` 在 1440×900 DPR 1 与 1920×1080 DPR 2 下分别检查移图、拥挤中心存在性和拥挤方向识别页面：校准后完成练习，再按 `[对, 对, 对, 错, 对, 对, 对]` 做 7 次正式尝试直到反转目标 2，读取 Canvas 局部帧确认存在非背景像素与背景 188，核对移图方向序列（Left/Right/Up/Down/Left/Right/Up）、单时段无间隔和第二时段时间字段缺席，拥挤开口序列（Right/Down/Left/Up/…）、两时段时序，以及方向识别单时段、`crowding_direction`、正确/作答开口与键位映射；三个页面分别显示估计阈值约 `0.948683°`、`0.447214（Michelson 对比度）` 与 `0.447214（Michelson 对比度）`。会话 b 覆盖移图窗口失焦后重新校准并重试同一计划、重载后的开放尝试结算，拥挤应答超时后的无效尝试与原计划保留，以及方向识别应答超时后重载仍保留原计划和阶梯。真实下载的 JSON/CSV 由 `tests/recompute_modes_demo.py` 独立重放：从显式种子检查抽题、线性阶梯会话的 Hold/Decrease/Increase、反转、边界、停止与估计，校验方向/开口序列、目标映射、校准、响应窗、条件 JSON、全部 CSV 列（含末尾对比敏感度四列）、Science 0.6.1 来源戳，并拒绝 12 类 JSON/CSV 篡改。`cmd/web/moving_crowding_wbtest.mbt` 另外覆盖计划生成、会话推进与重放、旧 0.4.0 无会话路径、单时段状态机、方向键与数字键映射、无效重试、PageRestart 恢复、超时、重放与篡改拒绝、方向识别独立存储键和拥挤帧窗口与中心有无差异。
 
 窄屏预览由 `python tests/preview.py` 覆盖。训练渲染要求缓冲双轴至少 512 像素，360×820 DPR 1 下练习提示未开始并且未写入记录。浏览器记录软件时间和画布字节。每轮证据可用 `python -B tests/evidence_manifest.py OUTPUT_ROOT` 生成 `case.json` 与根 `summary.json`，自动扫描并登记实际 PNG（含 `00-entry`、`07-history`、`08-all-invalid` 等晚出现截图），不靠手维护列表。未验实体观看条件、发光时间、光度、屏幕阅读器或跨标签竞争。按 MoonBit 证明技能评估，递增编号、校准批次和一次提交属于纯规则，可用契约建模。Lab JS 包当前无非空证明目标，以上结论来自状态测试和浏览器回归。
 
