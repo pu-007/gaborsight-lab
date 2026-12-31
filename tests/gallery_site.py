@@ -202,10 +202,19 @@ def check_gallery_tree(repo: Path) -> dict:
             raise GalleryFailure(f"asset source does not match its repository: {relative}")
         if relative == "figures/staircase-robustness.svg":
             figure = html.partition('id="fig-robust-title"')[2].partition("</article>")[0]
-            base = f"https://github.com/pu-007/gaborsight-science/blob/{commit}/docs"
-            for doc in ("tutorials/staircase-reliability.md", "gallery.md"):
-                if f'href="{base}/{doc}"' not in figure:
-                    raise GalleryFailure(f"FIG.04 link differs from its Science source: {doc}")
+            tutorial = (
+                f"https://github.com/pu-007/gaborsight-science/blob/{commit}/"
+                "docs/tutorials/staircase-reliability.md"
+            )
+            expected_links = {
+                "原始文档": tutorial,
+                "复现入口": f"{tutorial}#limits-version-notes-and-references",
+                "原始 SVG": f"assets/{relative}",
+            }
+            for label, href in expected_links.items():
+                link = rf'<a\b[^>]*\shref="{re.escape(href)}"[^>]*>\s*{label}\s*<'
+                if not re.search(link, figure):
+                    raise GalleryFailure(f"FIG.04 {label} must link to {href}")
     actual = {
         path.relative_to(gallery / "assets").as_posix()
         for path in (gallery / "assets").rglob("*")
